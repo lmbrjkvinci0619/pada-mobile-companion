@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from "react";
 import { FlatList, View, TouchableOpacity, RefreshControl } from "react-native";
+import { Image } from "expo-image";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, Redirect } from "expo-router";
@@ -9,11 +10,11 @@ import { useTeams } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { ReadOnlyBanner } from "@/components/ui/ReadOnlyBanner";
 import { PageHeader } from "@/components/ui/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { TeamName, Body, Eyebrow, Subtitle, EyebrowTight } from "@/components/ui";
+import { Segmented } from "@/components/ui/SegmentedControl";
 import type { Team } from "@/types";
 
 const TEAM_ACCENT_KEYS = ["primary", "secondary", "success", "warning", "magenta", "purple"] as const;
@@ -32,7 +33,16 @@ const TeamCard = React.memo(function TeamCard({ team, onPress }: { team: Team; o
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} className="mb-4">
       <Card variant="raised" className="overflow-hidden">
         <View style={{ backgroundColor: accent }}>
-          <View className="p-4 flex-row items-start justify-between">
+          <View className="p-4 flex-row items-start justify-between gap-3">
+            {team.logoUrl && (
+              <Image
+                source={{ uri: team.logoUrl }}
+                style={{ width: 44, height: 44, backgroundColor: colors.surfaceRaised }}
+                contentFit="contain"
+                transition={200}
+                cachePolicy="disk"
+              />
+            )}
             <View className="flex-1">
               <EyebrowTight style={{ color: colors.txtInverse }} className="tracking-[0.2em]">
                 {team.sport ?? "Ultimate"}
@@ -49,28 +59,49 @@ const TeamCard = React.memo(function TeamCard({ team, onPress }: { team: Team; o
           </View>
         </View>
 
-        <Card.Content>
-          <EyebrowTight tone="secondary">
-            {team.division ?? "Division Not Set"}
-          </EyebrowTight>
+        {(team.division || team.isRegistered !== undefined || team.roster) && (
+          <Card.Content>
+            {(team.division || team.isRegistered !== undefined) && (
+              <View className="flex-row items-center justify-between">
+                {team.division ? (
+                  <EyebrowTight tone="secondary">{team.division}</EyebrowTight>
+                ) : (
+                  <View />
+                )}
+                {team.isRegistered !== undefined && (
+                  <Badge
+                    label={team.isRegistered ? "on roster" : "not on roster"}
+                    variant={team.isRegistered ? "success" : "ghost"}
+                  />
+                )}
+              </View>
+            )}
 
-          <View className="flex-row items-center gap-4 mt-3 pt-3 border-t border-surface-border">
-            <View className="flex-row items-center gap-1.5">
-              <Ionicons name="people" size={14} color={colors.txtSecondary} />
-              <Subtitle tone="secondary">
-                {team.roster?.length || 0} members
-              </Subtitle>
-            </View>
-          </View>
-        </Card.Content>
+            {team.roster && (
+              <View className="flex-row items-center gap-4 mt-3 pt-3 border-t border-surface-border">
+                <View className="flex-row items-center gap-1.5">
+                  <Ionicons name="people" size={14} color={colors.txtSecondary} />
+                  <Subtitle tone="secondary">
+                    {`${team.roster.length} members`}
+                  </Subtitle>
+                </View>
+              </View>
+            )}
+          </Card.Content>
+        )}
       </Card>
     </TouchableOpacity>
   );
 });
 
 export default function TeamsScreen() {
-  const { isAuthenticated } = useAuthStore();
-  const { data: teams = [], isLoading, refetch } = useTeams();
+  const { user, isAuthenticated } = useAuthStore();
+  const [scope, setScope] = useState<"active" | "all">("active");
+  const { data: teams = [], isLoading, refetch } = useTeams({
+    personId: user?.id,
+    active: scope === "active",
+    perPage: 100,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const colors = useColors();
 
@@ -87,8 +118,7 @@ export default function TeamsScreen() {
   if (isLoading && !refreshing) {
     return (
       <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
-        <PageHeader title="my teams" subtitle="pada.org" />
-        <ReadOnlyBanner />
+        <PageHeader title="my teams" subtitle="PADA.org" />
         <LoaderBar visible />
       </SafeAreaView>
     );
@@ -98,8 +128,18 @@ export default function TeamsScreen() {
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <PageHeader title="my teams" subtitle="pada.org" />
 
-      <ReadOnlyBanner />
       <LoaderBar visible={refreshing} />
+
+      <View className="px-5 pt-3 pb-2">
+        <Segmented
+          options={[
+            { key: "active", label: "current" },
+            { key: "all", label: "all teams" },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
+      </View>
 
       <FlatList
         data={teams}
@@ -120,8 +160,12 @@ export default function TeamsScreen() {
           <View className="mt-8">
             <EmptyState
               icon="people-outline"
-              title="no teams found"
-              subtitle="Register on the pada.org website to see your teams here."
+              title={scope === "active" ? "no current teams" : "no teams found"}
+              subtitle={
+                scope === "active"
+                  ? "You are not on an active team right now. Check All Teams for past seasons."
+                  : "Register on the PADA.org website to see your teams here."
+              }
               accent="muted"
             />
           </View>

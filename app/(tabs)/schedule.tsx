@@ -2,43 +2,109 @@ import React, { useState, useMemo, useCallback } from "react";
 import { View, ScrollView, RefreshControl, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Calendar, DateData } from "react-native-calendars";
-import { format, parseISO, isSameDay } from "date-fns";
+import {
+  format,
+  parseISO,
+  isSameDay,
+  addDays,
+  addWeeks,
+  addMonths,
+  startOfWeek,
+} from "date-fns";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useEvents } from "@/hooks/useApi";
+import { useAuthStore } from "@/store/authStore";
+import { usePersonGames, useUserTeamIds } from "@/hooks/useApi";
+import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useColors } from "@/lib/tokens";
 import type { Event } from "@/types";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Segmented } from "@/components/ui/SegmentedControl";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
-import { Body, EyebrowTight, TileTitle } from "@/components/ui";
+import { Body, EyebrowTight, Score, TileTitle } from "@/components/ui";
+import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 
-function isSameDayLocal(eventDateStr: string | undefined, selectedDateStr: string): boolean {
-  if (!eventDateStr) return false;
-  const eventDate = parseISO(eventDateStr);
-  const selectedDate = parseISO(selectedDateStr + "T12:00:00");
-  return isSameDay(eventDate, selectedDate);
+type ScheduleView = "week" | "month";
+
+function dayKey(value: string | undefined): string | null {
+  if (!value) return null;
+  return value.slice(0, 10);
 }
 
-const EventCard = React.memo(function EventCard({ event, onPress }: { event: Event; onPress: () => void }) {
-  const start = event.startDate ? format(parseISO(event.startDate), "h:mm") : "--:--";
-  const ampm = event.startDate ? format(parseISO(event.startDate), "a") : "";
+const GameCard = React.memo(function GameCard({
+  game,
+  userTeamIds,
+  onPress,
+}: {
+  game: Event;
+  userTeamIds: ReadonlySet<string>;
+  onPress: () => void;
+}) {
   const colors = useColors();
+  const start = game.startDate ? parseISO(game.startDate) : null;
+  const dateLabel = start ? format(start, "MMM d") : "TBD";
+  const time = start ? format(start, "h:mm") : "--:--";
+  const ampm = start ? format(start, "a") : "";
+  const played = game.status === "completed" && game.score;
+  const homeName = game.teamName ?? game.score?.homeTeamName;
+  const awayName = game.opponentName ?? game.score?.awayTeamName;
+  const { isHomeUserTeam, isAwayUserTeam, homeScoreTone, awayScoreTone } = getGameScoreDisplay(
+    game,
+    userTeamIds,
+  );
+
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} className="mb-3">
       <View className="flex-row bg-surface border border-surface-border">
-        <View className="w-16 items-center justify-center py-4 border-r border-surface-border" style={{ backgroundColor: colors.primary }}>
-          <EyebrowTight style={{ color: colors.txtInverse }} className="text-base">{start}</EyebrowTight>
+        <View
+          className="w-16 items-center justify-center py-4 border-r border-surface-border"
+          style={{ backgroundColor: colors.primary }}
+        >
+          <EyebrowTight style={{ color: colors.txtInverse }} className="mb-1 opacity-90">
+            {dateLabel}
+          </EyebrowTight>
+          <EyebrowTight style={{ color: colors.txtInverse }} className="text-base">{time}</EyebrowTight>
           <EyebrowTight style={{ color: colors.txtInverse }}>{ampm}</EyebrowTight>
         </View>
         <View className="flex-1 p-4">
-          <TileTitle tone="primary" numberOfLines={1}>
-            {event.title.toLowerCase()}
-          </TileTitle>
-          <EyebrowTight tone="secondary" className="mt-1">
-            {event.teamName ?? "team tbd"}
+          <View className="gap-2">
+            <View className="flex-row items-center gap-2">
+              <Avatar uri={game.homeTeamLogoUrl} name={homeName ?? "Home"} size="xs" border={false} />
+              <TileTitle
+                tone={isHomeUserTeam ? "primaryAccent" : "primary"}
+                numberOfLines={1}
+                className="flex-1 text-sm"
+                style={isHomeUserTeam ? { color: colors.primary } : undefined}
+              >
+                {homeName ?? "Home"}
+              </TileTitle>
+              {played && (
+                <Score tone={homeScoreTone} className="text-xl">
+                  {game.score!.homeScore}
+                </Score>
+              )}
+            </View>
+            <View className="flex-row items-center gap-2">
+              <Avatar uri={game.awayTeamLogoUrl} name={awayName ?? "Away"} size="xs" border={false} />
+              <TileTitle
+                tone={isAwayUserTeam ? "primaryAccent" : "secondary"}
+                numberOfLines={1}
+                className="flex-1 text-sm"
+                style={isAwayUserTeam ? { color: colors.primary } : undefined}
+              >
+                {awayName ?? "Away"}
+              </TileTitle>
+              {played && (
+                <Score tone={awayScoreTone} className="text-xl">
+                  {game.score!.awayScore}
+                </Score>
+              )}
+            </View>
+          </View>
+          <EyebrowTight tone="secondary" className="mt-2" numberOfLines={1}>
+            {[game.eventName, game.fieldName].filter(Boolean).join(" · ") || "PADA.org"}
           </EyebrowTight>
         </View>
         <View className="pr-4 self-center">
@@ -50,32 +116,92 @@ const EventCard = React.memo(function EventCard({ event, onPress }: { event: Eve
 });
 
 export default function ScheduleScreen() {
-  const { data: events = [], isLoading, refetch } = useEvents();
-  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuthStore();
+  const [view, setView] = useState<ScheduleView>("week");
   const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
-  const [view, setView] = useState<"day" | "list">("day");
+  const [anchor, setAnchor] = useState<Date>(new Date());
+  const [refreshing, setRefreshing] = useState(false);
   const colors = useColors();
 
-  const eventDates = useMemo(() => {
-    const dates = new Set<string>();
-    for (const ev of events) {
-      if (ev.startDate) dates.add(format(parseISO(ev.startDate), "yyyy-MM-dd"));
+  const range = useMemo(() => {
+    const now = new Date();
+    return {
+      from: format(addMonths(now, -18), "yyyy-MM-dd"),
+      to: format(addMonths(now, 18), "yyyy-MM-dd"),
+    };
+  }, []);
+
+  const { data: games = [], isLoading, refetch } = usePersonGames(user?.id, range);
+  const userTeamIds = useUserTeamIds();
+
+  const datedGames = useMemo(
+    () =>
+      games
+        .filter((g) => !!g.startDate)
+        .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? "")),
+    [games],
+  );
+
+  const gamesByDay = useMemo(() => {
+    const map = new Map<string, Event[]>();
+    for (const game of datedGames) {
+      const key = dayKey(game.startDate);
+      if (!key) continue;
+      const bucket = map.get(key);
+      if (bucket) bucket.push(game);
+      else map.set(key, [game]);
     }
-    return dates;
-  }, [events]);
+    return map;
+  }, [datedGames]);
+
+  const selectedGames = gamesByDay.get(selectedDate) ?? [];
+
+  const recentFirst = useMemo(
+    () => [...datedGames].reverse(),
+    [datedGames],
+  );
 
   const markedDates = useMemo(() => {
-    const marks: Record<string, { marked?: boolean; dotColor?: string; selected?: boolean; selectedColor?: string }> = {};
-    for (const dateStr of eventDates) {
-      marks[dateStr] = { marked: true, dotColor: colors.primary };
+    const marks: Record<string, {
+      selected?: boolean;
+      customStyles?: {
+        container?: Record<string, unknown>;
+        text?: Record<string, unknown>;
+      };
+    }> = {};
+    for (const key of gamesByDay.keys()) {
+      marks[key] = {
+        customStyles: {
+          container: {
+            borderWidth: 1.5,
+            borderColor: colors.primary,
+            backgroundColor: colors.primary50,
+            borderRadius: 4,
+          },
+          text: {
+            color: colors.primary,
+            fontWeight: "600",
+          },
+        },
+      };
     }
     marks[selectedDate] = {
-      ...(marks[selectedDate] || {}),
       selected: true,
-      selectedColor: colors.primary,
+      customStyles: {
+        container: {
+          backgroundColor: colors.primary,
+          borderRadius: 4,
+          borderWidth: gamesByDay.has(selectedDate) ? 1.5 : 0,
+          borderColor: colors.primary,
+        },
+        text: {
+          color: colors.txtInverse,
+          fontWeight: "600",
+        },
+      },
     };
     return marks;
-  }, [eventDates, selectedDate, colors.primary]);
+  }, [gamesByDay, selectedDate, colors.primary, colors.primary50, colors.txtInverse]);
 
   const calendarTheme = useMemo(
     () =>
@@ -101,18 +227,38 @@ export default function ScheduleScreen() {
     [colors],
   );
 
-  const selectedEvents = useMemo(
-    () => events.filter((e) => e.startDate && isSameDayLocal(e.startDate, selectedDate)),
-    [events, selectedDate],
+  const weekDays = useMemo(() => {
+    const weekStart = startOfWeek(anchor, { weekStartsOn: 0 });
+    return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  }, [anchor]);
+
+  const weekLabel = useMemo(
+    () => `${format(weekDays[0], "MMM d")} – ${format(weekDays[6], "MMM d, yyyy")}`,
+    [weekDays],
   );
 
-  const sortedEvents = useMemo(
-    () =>
-      [...events]
-        .filter((e) => e.startDate)
-        .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? "")),
-    [events],
-  );
+  const shiftWeek = useCallback((direction: 1 | -1) => {
+    setAnchor((current) => addWeeks(current, direction));
+  }, []);
+
+  const goToToday = useCallback(() => {
+    const today = new Date();
+    setAnchor(today);
+    setSelectedDate(format(today, "yyyy-MM-dd"));
+  }, []);
+
+  const goToLatestGame = useCallback(() => {
+    const latest = recentFirst[0];
+    if (!latest?.startDate) return;
+    const date = parseISO(latest.startDate);
+    setAnchor(date);
+    setSelectedDate(format(date, "yyyy-MM-dd"));
+  }, [recentFirst]);
+
+  const handleDayPress = useCallback((day: DateData) => {
+    setSelectedDate(day.dateString);
+    setAnchor(parseISO(day.dateString));
+  }, []);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -120,14 +266,10 @@ export default function ScheduleScreen() {
     setRefreshing(false);
   }, [refetch]);
 
-  const handleDayPress = useCallback((day: DateData) => {
-    setSelectedDate(day.dateString);
-  }, []);
-
   if (isLoading && !refreshing) {
     return (
       <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
-        <PageHeader title="schedule" subtitle="timeline" />
+        <PageHeader title="schedule" subtitle="your games" />
         <LoaderBar visible />
       </SafeAreaView>
     );
@@ -135,18 +277,37 @@ export default function ScheduleScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
-      <PageHeader title="schedule" subtitle="timeline" />
+      <PageHeader title="schedule" subtitle="your games" />
       <LoaderBar visible={refreshing} />
 
-      <View className="px-5 pt-3 pb-2">
-        <Segmented
-          options={[
-            { key: "day", label: "day" },
-            { key: "list", label: "all events" },
-          ]}
-          value={view}
-          onChange={setView}
-        />
+      <View className="px-5 pt-3 pb-2 flex-row items-center gap-2">
+        <View className="flex-1">
+          <Segmented
+            options={[
+              { key: "week", label: "week" },
+              { key: "month", label: "month" },
+            ]}
+            value={view}
+            onChange={setView}
+          />
+        </View>
+        <TouchableOpacity
+          onPress={goToLatestGame}
+          activeOpacity={0.85}
+          accessibilityLabel="jump to latest game"
+          disabled={recentFirst.length === 0}
+          className="border border-surface-border px-3 py-3 bg-surface"
+        >
+          <EyebrowTight tone="secondary">latest</EyebrowTight>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={goToToday}
+          activeOpacity={0.85}
+          accessibilityLabel="jump to today"
+          className="border border-surface-border px-3 py-3 bg-surface"
+        >
+          <EyebrowTight tone="secondary">today</EyebrowTight>
+        </TouchableOpacity>
       </View>
 
       <ScrollView
@@ -154,56 +315,131 @@ export default function ScheduleScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        {view === "day" ? (
-          <>
-            <View className="mx-4 mt-3 border border-surface-border bg-surface">
-              <Calendar theme={calendarTheme} markedDates={markedDates} onDayPress={handleDayPress} />
+        <View className="mx-4 mt-3 border border-surface-border bg-surface">
+          {view === "week" && (
+            <View className="flex-row items-center justify-between px-3 pt-3">
+              <TouchableOpacity onPress={() => shiftWeek(-1)} activeOpacity={0.85} className="p-2">
+                <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
+              </TouchableOpacity>
+              <EyebrowTight tone="primary" className="tracking-[0.14em]">
+                {weekLabel}
+              </EyebrowTight>
+              <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2">
+                <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
+              </TouchableOpacity>
             </View>
+          )}
 
-            <View className="px-5 py-4">
-              <SectionLabel>
-                {format(parseISO(selectedDate), "EEEE, MMMM d").toLowerCase()}
-              </SectionLabel>
-
-              {selectedEvents.length === 0 ? (
-                <EmptyState
-                  icon="calendar-outline"
-                  title="no events on this day"
-                  subtitle="Pick another day or switch to All Events to see the full season."
-                  accent="muted"
-                />
-              ) : (
-                selectedEvents.map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    onPress={() => router.push(`/events/${event.id}`)}
-                  />
-                ))
-              )}
+          {view === "week" ? (
+            <View className="flex-row px-2 pb-3 pt-1">
+              {weekDays.map((day) => {
+                const key = format(day, "yyyy-MM-dd");
+                const isSelected = key === selectedDate;
+                const isToday = isSameDay(day, new Date());
+                const hasGames = gamesByDay.has(key);
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => handleDayPress({ dateString: key, day: day.getDate(), month: day.getMonth() + 1, year: day.getFullYear(), timestamp: day.getTime() })}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={hasGames ? `${format(day, "EEEE, MMMM d")}, game scheduled` : format(day, "EEEE, MMMM d")}
+                    className={cn(
+                      "flex-1 items-center py-2 mx-0.5 border",
+                      isSelected || hasGames ? "border-primary" : "border-transparent",
+                    )}
+                    style={
+                      isSelected
+                        ? { backgroundColor: colors.primary }
+                        : hasGames
+                          ? { backgroundColor: colors.primary50 }
+                          : undefined
+                    }
+                  >
+                    <EyebrowTight
+                      tone="secondary"
+                      style={isSelected ? { color: colors.txtInverse } : undefined}
+                    >
+                      {format(day, "EEE")}
+                    </EyebrowTight>
+                    <Body
+                      tone={isSelected ? "inverse" : isToday ? "primary" : "secondary"}
+                      className={cn("text-base mt-0.5", isToday && !isSelected ? "font-semibold" : "")}
+                    >
+                      {format(day, "d")}
+                    </Body>
+                    <View
+                      className="w-2 h-2 rounded-full mt-1"
+                      style={{
+                        backgroundColor: hasGames
+                          ? isSelected
+                            ? colors.txtInverse
+                            : colors.primary
+                          : "transparent",
+                      }}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-          </>
-        ) : (
-          <View className="px-5 py-4">
-            <SectionLabel>all upcoming</SectionLabel>
-            {sortedEvents.length === 0 ? (
-              <EmptyState
-                icon="calendar-outline"
-                title="no events"
-                subtitle="The season calendar is empty right now."
-                accent="muted"
+          ) : (
+            <Calendar
+              key={format(anchor, "yyyy-MM")}
+              current={format(anchor, "yyyy-MM-dd")}
+              theme={calendarTheme}
+              markingType="custom"
+              markedDates={markedDates}
+              onDayPress={handleDayPress}
+              onMonthChange={(month: DateData) => setAnchor(parseISO(month.dateString))}
+            />
+          )}
+        </View>
+
+        <View className="px-5 py-4">
+          <SectionLabel>
+            {format(parseISO(selectedDate), "EEEE, MMMM d").toLowerCase()}
+          </SectionLabel>
+
+          {selectedGames.length === 0 ? (
+            <EmptyState
+              icon="calendar-outline"
+              title="no games on this day"
+              subtitle="Pick another day, or expand to month view to find your games."
+              accent="muted"
+            />
+          ) : (
+            selectedGames.map((game) => (
+              <GameCard
+                key={game.id}
+                game={game}
+                userTeamIds={userTeamIds}
+                onPress={() => router.push(`/games/${game.id}`)}
               />
-            ) : (
-              sortedEvents.map((event) => (
-                <EventCard
-                  key={event.id}
-                  event={event}
-                  onPress={() => router.push(`/events/${event.id}`)}
-                />
-              ))
-            )}
-          </View>
-        )}
+            ))
+          )}
+        </View>
+
+        <View className="px-5 pb-8">
+          <SectionLabel>all games</SectionLabel>
+          {recentFirst.length === 0 ? (
+            <EmptyState
+              icon="calendar-outline"
+              title="no games yet"
+              subtitle="Games appear here once your team's schedule is posted on PADA.org."
+              accent="muted"
+            />
+          ) : (
+            recentFirst.map((game) => (
+              <GameCard
+                key={game.id}
+                game={game}
+                userTeamIds={userTeamIds}
+                onPress={() => router.push(`/games/${game.id}`)}
+              />
+            ))
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
