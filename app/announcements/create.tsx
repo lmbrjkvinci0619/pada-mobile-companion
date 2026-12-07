@@ -11,8 +11,16 @@ import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Body, Eyebrow, EyebrowTight, Title, TileTitle } from "@/components/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { createAnnouncement } from "@/services/announcements";
-import { fetchTeams } from "@/services/topscore";
+import { fetchTeams, fetchEvents, fetchPersonEvents } from "@/services/topscore";
+import {
+  canCreateAnnouncement,
+  canManageLeagueOrEvent,
+  getManagedTeamIds,
+  isOrgAdmin,
+} from "@/lib/permissions";
+import { queryKeys } from "@/lib/queryKeys";
 import { AnnouncementTargetType, AnnouncementType, Team } from "@/types";
 
 const TITLE_MAX_LENGTH = 100;
@@ -60,6 +68,7 @@ export default function CreateAnnouncementScreen() {
   useAuthRedirect();
   const colors = useColors();
   const { user } = useAuthStore();
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [isUrgent, setIsUrgent] = useState(false);
@@ -74,51 +83,89 @@ export default function CreateAnnouncementScreen() {
   const [divisionTargets, setDivisionTargets] = useState<{ id: string; name: string }[]>([]);
   const [leagueTargets, setLeagueTargets] = useState<{ id: string; name: string }[]>([]);
 
-  const isLeagueAdmin = user?.isCoordinator || user?.isAdmin;
-  const isCaptain = user?.role === "captain";
-  const canPost = isLeagueAdmin || isCaptain;
+  const hasOrgAdmin = isOrgAdmin(user);
+  const isLeagueAdmin = canManageLeagueOrEvent(user);
+  const managedTeamIds = useMemo(() => getManagedTeamIds(teams, user?.id), [teams, user?.id]);
+  const selectableTeams = useMemo(() => {
+    if (isLeagueAdmin) return teams;
+    const managed = teams.filter((t) => managedTeamIds.has(t.id));
+    return managed.length > 0 ? managed : teams;
+  }, [isLeagueAdmin, teams, managedTeamIds]);
+  const canPost = canCreateAnnouncement(user, teams);
 
   useEffect(() => {
-    if (canPost) loadTeams();
-  }, [canPost]);
+    if (user?.id) loadTargets(user.id);
+    else setIsLoadingTeams(false);
+  }, [user?.id]);
 
   useEffect(() => {
-    if (targetType === "team" && teams.length > 0 && !teams.some((t) => t.id === targetId)) setTargetId(teams[0].id);
-    if (targetType === "division" && divisionTargets.length > 0 && !divisionTargets.some((d) => d.id === targetId)) setTargetId(divisionTargets[0].id);
-    if (targetType === "league") {
-      if (targetId !== PADA_GLOBAL_TARGET_ID && leagueTargets.length > 0 && !leagueTargets.some((l) => l.id === targetId)) {
-        setTargetId(leagueTargets[0].id);
-      } else if (!targetId) setTargetId(PADA_GLOBAL_TARGET_ID);
+    if (targetType === "team" && selectableTeams.length > 0 && !selectableTeams.some((t) => t.id === targetId)) {
+      setTargetId(selectableTeams[0].id);
     }
-  }, [targetType, teams, divisionTargets, leagueTargets, targetId]);
+    if (targetType === "division" && divisionTargets.length > 0 && !divisionTargets.some((d) => d.id === targetId)) {
+      setTargetId(divisionTargets[0].id);
+    }
+    if (targetType === "league") {
+      if (leagueTargets.length > 0 && !leagueTargets.some((l) => l.id === targetId)) {
+        setTargetId(leagueTargets[0].id);
+      } else if (leagueTargets.length === 0 && !targetId) {
+        setTargetId(PADA_GLOBAL_TARGET_ID);
+      }
+    }
+  }, [targetType, selectableTeams, divisionTargets, leagueTargets, targetId]);
 
   useEffect(() => {
     if (!isLeagueAdmin && targetType !== "team") setTargetType("team");
   }, [isLeagueAdmin, targetType]);
 
-  const loadTeams = async () => {
+  const loadTargets = async (personId: string) => {
     try {
-      const result = await fetchTeams();
-      const data = result.data;
-      setTeams(data);
-      if (data.length > 0 && !targetId && targetType === "team") setTargetId(data[0].id);
+      const [activeTeamsRes, currentEventsRes, myEvents] = await Promise.all([
+        fetchTeams({ personId, active: true, perPage: 100 }),
+        isLeagueAdmin ? fetchEvents({ start: "current", orderBy: "date_desc", perPage: 100 }) : Promise.resolve({ data: [] }),
+        isLeagueAdmin ? fetchPersonEvents(personId, { start: "all", orderBy: "date_desc", perPage: 100 }) : Promise.resolve([]),
+      ]);
+
+      let teamList = activeTeamsRes.data;
+      if (teamList.length === 0) {
+        const allTeamsRes = await fetchTeams({ personId, perPage: 100 });
+        teamList = allTeamsRes.data;
+      }
+      setTeams(teamList);
+
       const divs = new Map<string, { id: string; name: string }>();
-      for (const t of data) {
+      for (const t of teamList) {
         if (t.division && !divs.has(t.division)) divs.set(t.division, { id: t.division, name: t.division });
       }
-      setDivisionTargets(Array.from(divs.values()));
+
       const leagues = new Map<string, { id: string; name: string }>();
-      for (const t of data) {
-        const lid = (t as Team & { leagueId?: string }).leagueId;
-        if (lid && !leagues.has(lid)) leagues.set(lid, { id: lid, name: lid });
+      if (hasOrgAdmin) {
+        leagues.set(PADA_GLOBAL_TARGET_ID, { id: PADA_GLOBAL_TARGET_ID, name: "All PADA (Global)" });
       }
+      for (const ev of [...currentEventsRes.data, ...myEvents]) {
+        if (ev.type === "game") continue;
+        if (ev.division && !divs.has(ev.division)) {
+          divs.set(ev.division, { id: ev.division, name: ev.division });
+        }
+        if (!leagues.has(ev.id)) {
+          leagues.set(ev.id, { id: ev.id, name: ev.title });
+        }
+      }
+      if (leagues.size === 0 && isLeagueAdmin) {
+        leagues.set(PADA_GLOBAL_TARGET_ID, { id: PADA_GLOBAL_TARGET_ID, name: "All PADA (Global)" });
+      }
+
+      setDivisionTargets(Array.from(divs.values()));
       const leagueList = Array.from(leagues.values());
       setLeagueTargets(leagueList);
-      if (isLeagueAdmin && targetType === "league" && !targetId && targetId !== PADA_GLOBAL_TARGET_ID && leagueList.length > 0) {
+
+      if (targetType === "team" && teamList.length > 0 && !targetId) {
+        setTargetId(teamList[0].id);
+      } else if (isLeagueAdmin && targetType === "league" && !targetId && leagueList.length > 0) {
         setTargetId(leagueList[0].id);
       }
     } catch (err) {
-      console.error("Error loading teams:", err);
+      console.error("Error loading announcement targets:", err);
     } finally {
       setIsLoadingTeams(false);
     }
@@ -154,7 +201,7 @@ export default function CreateAnnouncementScreen() {
       const profile = divisionTargets.find((d) => d.id === targetId);
       if (!profile) return "Selected division is invalid";
     }
-    if (announcementType === "pada_org" && !isLeagueAdmin) return "Only league admins can create PADA organization announcements";
+    if (announcementType === "pada_org" && !hasOrgAdmin) return "Only PADA organization admins can create PADA org announcements";
     return null;
   };
 
@@ -184,8 +231,12 @@ export default function CreateAnnouncementScreen() {
       expiresAt: calculateExpiresAt(expirationHours),
     });
     setIsSubmitting(false);
-    if (success) Alert.alert("Success", "Announcement posted!", [{ text: "OK", onPress: () => router.back() }]);
-    else Alert.alert("Error", "Failed to post announcement. Please try again.");
+    if (success) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+      Alert.alert("Success", "Announcement posted!", [{ text: "OK", onPress: () => router.back() }]);
+    } else {
+      Alert.alert("Error", "Failed to post announcement. Please try again.");
+    }
   };
 
   const titleCharCount = title.length;
@@ -193,6 +244,14 @@ export default function CreateAnnouncementScreen() {
   const isTitleOverLimit = titleCharCount > TITLE_MAX_LENGTH;
   const isContentOverLimit = contentCharCount > CONTENT_MAX_LENGTH;
   const canSubmit = !isTitleOverLimit && !isContentOverLimit && title.trim() && content.trim() && (targetType !== "team" || targetId);
+
+  if (isLoadingTeams) {
+    return (
+      <SafeAreaView className="flex-1 bg-bg items-center justify-center px-6">
+        <ActivityIndicator size="large" color={colors.primary} />
+      </SafeAreaView>
+    );
+  }
 
   if (!canPost) {
     return (
@@ -302,7 +361,7 @@ export default function CreateAnnouncementScreen() {
           <SectionLabel>announcement type</SectionLabel>
           <View className="gap-3 mb-6">
             {ANNOUNCEMENT_TYPE_OPTIONS.map((option) => {
-              const isDisabled = option.type === "pada_org" && !isLeagueAdmin;
+              const isDisabled = option.type === "pada_org" && !hasOrgAdmin;
               const isSelected = announcementType === option.type;
               const accent = announcementAccent(option.type, colors);
               return (
@@ -386,7 +445,7 @@ export default function CreateAnnouncementScreen() {
                   <EyebrowTight tone="secondary" className="tracking-[0.2em]">loading teams</EyebrowTight>
                   <View className="h-px w-8 bg-primary" />
                 </View>
-              ) : teams.length === 0 ? (
+              ) : selectableTeams.length === 0 ? (
                 <Card variant="default">
                   <View className="p-6 items-center">
                     <Ionicons name="people-outline" size={32} color={colors.txtMuted} />
@@ -398,10 +457,46 @@ export default function CreateAnnouncementScreen() {
               ) : (
                 <ChipGroup
                   layout="scroll"
-                  options={teams.map((t) => ({ key: t.id, label: t.name }))}
+                  options={selectableTeams.map((t) => ({ key: t.id, label: t.name }))}
                   value={targetId}
                   onChange={setTargetId}
                   accessibilityLabel="team"
+                />
+              )}
+            </View>
+          )}
+
+          {targetType === "league" && leagueTargets.length > 0 && (
+            <View className="mb-6">
+              <SectionLabel>select league / event</SectionLabel>
+              <ChipGroup
+                layout="scroll"
+                options={leagueTargets.map((l) => ({ key: l.id, label: l.name }))}
+                value={targetId}
+                onChange={setTargetId}
+                accessibilityLabel="league"
+              />
+            </View>
+          )}
+
+          {targetType === "division" && (
+            <View className="mb-6">
+              <SectionLabel>select division</SectionLabel>
+              {divisionTargets.length === 0 ? (
+                <Card variant="default">
+                  <View className="p-6 items-center">
+                    <Body tone="muted" className="text-sm">
+                      No divisions available
+                    </Body>
+                  </View>
+                </Card>
+              ) : (
+                <ChipGroup
+                  layout="scroll"
+                  options={divisionTargets.map((d) => ({ key: d.id, label: d.name }))}
+                  value={targetId}
+                  onChange={setTargetId}
+                  accessibilityLabel="division"
                 />
               )}
             </View>

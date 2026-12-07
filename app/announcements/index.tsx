@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { View, FlatList, TouchableOpacity, RefreshControl, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
@@ -12,8 +12,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Body, EyebrowTight, Label, TileTitle } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { fetchAnnouncements, hideAnnouncement } from "@/services/announcements";
+import { useTeams } from "@/hooks/useApi";
+import { filterAnnouncementsByPreferences } from "@/lib/alerts";
+import { canCreateAnnouncement } from "@/lib/permissions";
+import { fetchAnnouncements, hideAnnouncement, subscribeToAnnouncements } from "@/services/announcements";
 import { queryKeys } from "@/lib/queryKeys";
 import { PageHeader } from "@/components/ui/Page";
 import { Announcement, AnnouncementType } from "@/types";
@@ -144,9 +148,11 @@ const AnnouncementItem = React.memo(function AnnouncementItem({
 export default function AnnouncementsListScreen() {
   useAuthRedirect();
   const { user } = useAuthStore();
+  const { notifications } = useSettingsStore();
   const queryClient = useQueryClient();
   const colors = useColors();
-  const canPost = user?.isCoordinator || user?.isAdmin || user?.role === "captain";
+  const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
+  const canPost = canCreateAnnouncement(user, myTeams);
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -186,7 +192,12 @@ export default function AnnouncementsListScreen() {
         setIsLoading(false);
         setAnnouncements([]);
         setHasMore(false);
-        return () => { active = false; };
+        const visibleAnnouncements = React.useMemo(
+    () => filterAnnouncementsByPreferences(announcements, notifications),
+    [announcements, notifications],
+  );
+
+  return () => { active = false; };
       }
 
       setIsLoading(true);
@@ -207,9 +218,22 @@ export default function AnnouncementsListScreen() {
         }
       })();
 
-      return () => { active = false; };
+      const visibleAnnouncements = React.useMemo(
+    () => filterAnnouncementsByPreferences(announcements, notifications),
+    [announcements, notifications],
+  );
+
+  return () => { active = false; };
     }, [user?.id]),
   );
+
+  useEffect(() => {
+    if (!user?.id) return;
+    return subscribeToAnnouncements(() => {
+      void loadAnnouncements(true);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+    });
+  }, [user?.id, queryClient]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -227,7 +251,12 @@ export default function AnnouncementsListScreen() {
 
   const renderFooter = () => {
     if (!isLoadingMore) return null;
-    return (
+    const visibleAnnouncements = React.useMemo(
+    () => filterAnnouncementsByPreferences(announcements, notifications),
+    [announcements, notifications],
+  );
+
+  return (
       <View className="py-4 items-center flex-row justify-center gap-3">
         <View className="h-px w-8 bg-primary" />
         <EyebrowTight tone="secondary" className="tracking-[0.2em]">loading more</EyebrowTight>
@@ -243,6 +272,11 @@ export default function AnnouncementsListScreen() {
       queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
     }
   };
+
+  const visibleAnnouncements = React.useMemo(
+    () => filterAnnouncementsByPreferences(announcements, notifications),
+    [announcements, notifications],
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
@@ -284,7 +318,7 @@ export default function AnnouncementsListScreen() {
         </View>
       ) : (
         <FlatList
-          data={announcements}
+          data={visibleAnnouncements}
           contentContainerClassName="px-5 py-4 gap-3"
           keyExtractor={keyExtractor}
           renderItem={({ item }) => <AnnouncementItem item={item} onDismiss={handleDismiss} />}

@@ -1,13 +1,39 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { supabase } from "./supabase";
+import { supabase, isSupabaseConfigured } from "./supabase";
 import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences } from "@/types";
 import { getValidAccessToken } from "./auth";
+import { fetchTeams } from "./api/teams";
+import { fetchPersonEvents } from "./api/events";
 import { sanitizeString, sanitizeAnnouncementContent } from "@/lib/validation";
 
 const HIDDEN_ANNOUNCEMENTS_KEY = "hidden_announcements";
+const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
 
 function isSafeFilterValue(value: string): boolean {
   return typeof value === "string" && /^[A-Za-z0-9_\-:.]+$/.test(value);
+}
+
+async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
+  try {
+    const stored = await AsyncStorage.getItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`);
+    if (stored) {
+      return new Set(JSON.parse(stored) as string[]);
+    }
+  } catch {
+    // ignore local read cache errors
+  }
+  return new Set();
+}
+
+async function saveLocalReadAnnouncementId(announcementId: string, userId: string): Promise<void> {
+  try {
+    const readIds = await getLocalReadAnnouncementIds(userId);
+    if (readIds.has(announcementId)) return;
+    readIds.add(announcementId);
+    await AsyncStorage.setItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`, JSON.stringify([...readIds]));
+  } catch {
+    // ignore local read cache errors
+  }
 }
 
 async function getHiddenAnnouncementIds(): Promise<Set<string>> {
@@ -92,14 +118,31 @@ export async function fetchAnnouncements(
   const limit = clampLimit(options?.limit ?? FETCH_ANNOUNCEMENTS_PAGE_SIZE);
   const offset = Math.max(0, options?.offset ?? 0);
 
-  const hiddenIds = await getHiddenAnnouncementIds();
+  if (!isSupabaseConfigured()) {
+    return {
+      data: [],
+      pagination: { total: 0, limit, offset, hasMore: false },
+    };
+  }
 
-  const { data: memberData } = await supabase
-    .from("team_members")
-    .select("team_id, teams!inner(id, topscore_id)")
-    .eq("topscore_person_id", userId);
+  const [hiddenIds, localReadIds] = await Promise.all([
+    getHiddenAnnouncementIds(),
+    getLocalReadAnnouncementIds(userId),
+  ]);
 
-  const teamIds: string[] = [];
+  const [{ data: memberData }, padaTeamsResult, padaEventsResult] = await Promise.all([
+    supabase
+      .from("team_members")
+      .select("team_id, teams!inner(id, topscore_id)")
+      .eq("topscore_person_id", userId),
+    fetchTeams({ personId: userId, perPage: 100 }).catch(() => ({ data: [] })),
+    fetchPersonEvents(userId, { start: "all", orderBy: "date_desc", perPage: 100 }).catch(() => []),
+  ]);
+
+  const teamIdSet = new Set<string>();
+  const divisionSet = new Set<string>();
+  const eventIdSet = new Set<string>(["pada-global"]);
+
   if (Array.isArray(memberData)) {
     for (const m of memberData) {
       if (
@@ -110,22 +153,40 @@ export async function fetchAnnouncements(
       ) {
         const topscoreId = (m.teams as { topscore_id?: unknown }).topscore_id;
         if (typeof topscoreId === "string" && topscoreId.length > 0) {
-          teamIds.push(topscoreId);
+          teamIdSet.add(topscoreId);
         }
       }
     }
   }
+  for (const team of padaTeamsResult.data) {
+    if (team.id) teamIdSet.add(team.id);
+    if (team.division) divisionSet.add(team.division);
+  }
+  for (const ev of padaEventsResult) {
+    if (ev.id) eventIdSet.add(ev.id);
+    if (ev.division) divisionSet.add(ev.division);
+  }
 
-  const safeTeamIds = teamIds.filter((id) => isSafeFilterValue(id));
+  const safeTeamIds = Array.from(teamIdSet).filter((id) => isSafeFilterValue(id));
+  const safeEventIds = Array.from(eventIdSet).filter((id) => isSafeFilterValue(id));
+  const safeDivisions = Array.from(divisionSet).filter((id) => isSafeFilterValue(id));
 
   const expiryOpen = "expires_at.is.null";
   const expiryActive = "expires_at.gt.now()";
   const expiryEither = `or(${expiryOpen},${expiryActive})`;
 
-  // All PADA members see league/division-wide announcements.
   const audienceFilters: string[] = [
-    `and(${expiryEither},target_type.in.(league,division))`,
+    `and(${expiryEither},target_type.eq.league,target_id.in.(${safeEventIds.map((id) => `"${id}"`).join(",")}))`,
   ];
+  if (isSafeFilterValue(userId)) {
+    audienceFilters.push(`and(${expiryEither},author_id.eq."${userId}")`);
+  }
+  if (safeDivisions.length > 0) {
+    const joinedDivs = safeDivisions.map((id) => `"${id}"`).join(",");
+    audienceFilters.push(
+      `and(${expiryEither},target_type.eq.division,target_id.in.(${joinedDivs}))`
+    );
+  }
   if (safeTeamIds.length > 0) {
     const joined = safeTeamIds.map((id) => `"${id}"`).join(",");
     audienceFilters.push(
@@ -155,7 +216,8 @@ export async function fetchAnnouncements(
     .filter((ann) => !hiddenIds.has(ann.id))
     .map((ann) => {
       const isRead =
-        ann.announcement_reads?.some((read: { user_id: string }) => read.user_id === userId) ?? false;
+        localReadIds.has(ann.id) ||
+        (ann.announcement_reads?.some((read: { user_id: string }) => read.user_id === userId) ?? false);
 
       return {
         id: ann.id,
@@ -195,6 +257,10 @@ function clampLimit(value: number): number {
 }
 
 export async function markAnnouncementAsRead(announcementId: string, userId: string): Promise<void> {
+  await saveLocalReadAnnouncementId(announcementId, userId);
+
+  if (!isSupabaseConfigured()) return;
+
   const { error } = await supabase
     .from("announcement_reads")
     .upsert(
@@ -203,8 +269,27 @@ export async function markAnnouncementAsRead(announcementId: string, userId: str
     );
 
   if (error) {
-    console.error("Error marking announcement as read:", error);
+    console.warn("Unable to sync read receipt to Supabase:", error.message);
   }
+}
+
+export function subscribeToAnnouncements(onChange: () => void): () => void {
+  if (!isSupabaseConfigured()) return () => {};
+
+  const channel = supabase
+    .channel("announcements-realtime")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "announcements" },
+      () => {
+        onChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }
 
 export async function createAnnouncement(payload: {
@@ -247,22 +332,57 @@ export async function createAnnouncement(payload: {
   }
 }
 
+export async function manageAnnouncement(
+  announcementId: string,
+  action: "delete" | "expire" | "toggle_urgent",
+  isUrgent?: boolean
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  const token = await getValidAccessToken();
+  if (!token) return false;
+
+  try {
+    const { error } = await supabase.functions.invoke("manage-announcement", {
+      body: {
+        topscoreToken: token,
+        announcementId,
+        action,
+        isUrgent,
+      },
+    });
+    if (error) {
+      console.error("Error managing announcement:", error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Unexpected error managing announcement:", err);
+    return false;
+  }
+}
+
 export async function fetchAnnouncementById(
   id: string,
   userId?: string
 ): Promise<Announcement | null> {
-  const { data, error } = await supabase
-    .from("announcements")
-    .select("*, announcement_reads(user_id)")
-    .eq("id", id)
-    .single();
+  if (!isSupabaseConfigured()) return null;
+
+  const [{ data, error }, localReadIds] = await Promise.all([
+    supabase
+      .from("announcements")
+      .select("*, announcement_reads(user_id)")
+      .eq("id", id)
+      .single(),
+    userId ? getLocalReadAnnouncementIds(userId) : Promise.resolve(new Set<string>()),
+  ]);
 
   if (error || !data) return null;
 
   const isRead = userId
-    ? (data.announcement_reads as { user_id: string }[] | undefined)?.some(
+    ? localReadIds.has(data.id) ||
+      ((data.announcement_reads as { user_id: string }[] | undefined)?.some(
         (read) => read.user_id === userId
-      ) ?? false
+      ) ?? false)
     : false;
 
   return {
@@ -286,7 +406,31 @@ export async function syncUserPreferences(
   userId: string,
   preferences: Partial<NotificationPreferences>
 ): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
   try {
+    const token = await getValidAccessToken();
+    if (token) {
+      const { error: fnError } = await supabase.functions.invoke("user-preferences", {
+        body: {
+          topscore_person_id: userId,
+          topscore_token: token,
+          action: "upsert",
+          preferences: {
+            push_enabled: preferences.pushEnabled ?? true,
+            league_announcements_enabled: preferences.leagueAnnouncementsEnabled ?? true,
+            game_announcements_enabled: preferences.gameAnnouncementsEnabled ?? true,
+            pada_org_announcements_enabled: preferences.padaOrgAnnouncementsEnabled ?? true,
+            score_notifications_enabled: preferences.scoreNotificationsEnabled ?? true,
+            schedule_reminders_enabled: preferences.scheduleRemindersEnabled ?? true,
+            quiet_hours_start: preferences.quietHoursStart ?? null,
+            quiet_hours_end: preferences.quietHoursEnd ?? null,
+          },
+        },
+      });
+      if (!fnError) return true;
+    }
+
     const { error } = await supabase
       .from("user_preferences")
       .upsert({
@@ -322,6 +466,7 @@ export async function registerPushToken(
   deviceId?: string,
   platform: string = "expo"
 ): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
   try {
     const { error } = await supabase
       .from("user_push_tokens")
@@ -347,6 +492,7 @@ export async function registerPushToken(
 }
 
 export async function unregisterPushToken(userId: string, pushToken: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
   try {
     const { error } = await supabase
       .from("user_push_tokens")
@@ -366,6 +512,7 @@ export async function unregisterPushToken(userId: string, pushToken: string): Pr
 }
 
 export async function unregisterAllPushTokensForUser(userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
   try {
     const { error } = await supabase
       .from("user_push_tokens")

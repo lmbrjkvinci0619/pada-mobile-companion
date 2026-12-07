@@ -1,34 +1,42 @@
 import React, { useEffect, useRef } from "react";
 import { View, ScrollView, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, Redirect } from "expo-router";
+import { useRouter, Redirect, type Href } from "expo-router";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
+import { useTeams, useUser } from "@/hooks/useApi";
+import { getUserPermissionLabel } from "@/lib/permissions";
 import { useColors } from "@/lib/tokens";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ListRow } from "@/components/ui/ListRow";
-import { Tile, TileGrid, TileCell } from "@/components/ui/Tile";
-import { PageHeader, IconChip, SectionLabel } from "@/components/ui/Page";
+import { Tile } from "@/components/ui/Tile";
+import { IconChip, SectionLabel } from "@/components/ui/Page";
 import { DonateFooter } from "@/components/ui/DonateFooter";
-import { TeamName, Body, Eyebrow, Subtitle } from "@/components/ui";
+import { TeamName, Body, Eyebrow } from "@/components/ui";
 import { Ionicons } from "@expo/vector-icons";
 import { EXTERNAL_URLS, openUrl } from "@/lib/urlUtils";
 
 export default function ProfileScreen() {
   const { user, logout, isAuthenticated } = useAuthStore();
+  const { data: liveUser } = useUser({
+    queryKey: ["auth", "user"],
+    enabled: isAuthenticated,
+  });
+  const activeUser = liveUser ?? user;
   const { notifications, loadPreferences } = useSettingsStore();
+  const { data: myTeams = [] } = useTeams({ personId: activeUser?.id, active: true, perPage: 100 });
   const router = useRouter();
   const lastLoadedUserId = useRef<string | null>(null);
   const colors = useColors();
 
   useEffect(() => {
-    const userId = user?.id;
+    const userId = activeUser?.id;
     if (userId && userId !== lastLoadedUserId.current) {
       lastLoadedUserId.current = userId;
       loadPreferences(userId);
     }
-  }, [user?.id, loadPreferences]);
+  }, [activeUser?.id, loadPreferences]);
 
   if (!isAuthenticated) {
     return <Redirect href="/(auth)/login" />;
@@ -45,34 +53,31 @@ export default function ProfileScreen() {
     return enabled.length > 0 ? enabled.join(", ") : "All disabled";
   };
 
-  const fullName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || "player";
+  const fullName = `${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim() || "player";
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <View className="px-5 pt-6 pb-6 items-center bg-surface border-b border-surface-border">
-          <TouchableOpacity onPress={() => router.push("/settings/profile")} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="edit profile photo">
+          <TouchableOpacity onPress={() => router.push("/settings/profile")} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="view profile details">
             <Avatar
               name={fullName}
-              uri={user?.avatarUrl}
+              uri={activeUser?.avatarUrl}
               size="xl"
             />
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => router.push("/settings/profile")} className="mt-4 items-center" accessibilityRole="button" accessibilityLabel="edit profile">
+          <TouchableOpacity onPress={() => router.push("/settings/profile")} className="mt-4 items-center" accessibilityRole="button" accessibilityLabel="view profile details">
             <TeamName numberOfLines={1}>
               {fullName.toLowerCase()}
             </TeamName>
-            <View className="flex-row items-center justify-center gap-2 mt-1">
-              <Body tone="secondary" className="text-sm">{user?.email}</Body>
-              <Ionicons name="pencil" size={14} color={colors.primary} />
-            </View>
+            <Body tone="secondary" className="text-sm mt-1">{activeUser?.email}</Body>
           </TouchableOpacity>
 
-          {user?.role && (
+          {activeUser && (
             <View className="bg-surface-overlay px-4 py-1 mt-3">
               <Eyebrow tone="primaryAccent" className="text-[10px] tracking-[0.2em]">
-                {user.role}
+                {getUserPermissionLabel(activeUser, myTeams)}
               </Eyebrow>
             </View>
           )}
@@ -139,15 +144,13 @@ export default function ProfileScreen() {
               icon={<IconChip name="shield-checkmark" color={colors.success} />}
               title="Privacy"
               subtitle="Data and security"
-              onPress={() => openUrl(EXTERNAL_URLS.privacy)}
-              external
+              onPress={() => router.push("/settings/privacy" as Href)}
             />
             <ListRow
-              icon={<IconChip name="help-circle" color={colors.danger} />}
-              title="Support"
-              subtitle="Help and feedback"
-              onPress={() => openUrl(EXTERNAL_URLS.supportEmail)}
-              external
+              icon={<IconChip name="bug" color={colors.danger} />}
+              title="Report a Bug & Request a Feature"
+              subtitle="Send feedback to the developer"
+              onPress={() => router.push("/settings/feedback" as Href)}
               last
             />
           </View>
