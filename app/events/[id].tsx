@@ -1,28 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   ScrollView,
   TouchableOpacity,
-  Linking,
   Alert,
   Share,
 } from "react-native";
-import MapView, { Marker } from "react-native-maps";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { useEvent, useTeam } from "@/hooks/useApi";
+import { useEvent, useTeam, useTeams, useGames, useUserTeamIds } from "@/hooks/useApi";
+import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
+import EventMap from "@/components/ui/EventMap";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { fetchScheduleExport, canUserReportTeamScores } from "@/services/topscore";
 import { useAuthStore } from "@/store/authStore";
 import { useColors } from "@/lib/tokens";
+import { PADA_ORG_URL } from "@/constants/config";
 import { Ionicons } from "@expo/vector-icons";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, Eyebrow, Body, EyebrowTight, Subtitle, Score, TileTitle } from "@/components/ui";
-import { openUrl } from "@/lib/urlUtils";
+import { openGoogleMapsDirections } from "@/lib/maps";
+import { openInApp, openUrl } from "@/lib/urlUtils";
 import { format, parseISO } from "date-fns";
 import type { ScheduleExport } from "@/types";
 
@@ -34,6 +38,17 @@ export default function EventDetailScreen() {
   const { user } = useAuthStore();
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");
+  const isLeagueEvent = !!event && event.type !== "game";
+  const { data: eventTeams = [] } = useTeams(
+    { eventId: id, perPage: 100 },
+    { enabled: !!id && isLeagueEvent },
+  );
+  const { data: eventGames = [] } = useGames(
+    id ?? "",
+    { eventId: id ?? "", perPage: 50 },
+    { enabled: !!id && isLeagueEvent },
+  );
+  const userTeamIds = useUserTeamIds();
 
   const [shareError, setShareError] = useState<string | null>(null);
   const [isOpeningCalendar, setIsOpeningCalendar] = useState(false);
@@ -60,9 +75,18 @@ export default function EventDetailScreen() {
     else if (scheduleQuery.data) setShareError(null);
   }, [scheduleQuery.data, scheduleQuery.error]);
 
+  const eventFields = useMemo(() => {
+    const seen = new Set<string>();
+    for (const g of eventGames) {
+      const name = g.fieldName ?? g.location?.name;
+      if (name) seen.add(name);
+    }
+    return Array.from(seen);
+  }, [eventGames]);
+
   if (isLoading) {
     return (
-      <SafeAreaView className="flex-1 bg-bg">
+      <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
         <PageHeader title="event" back={() => router.back()} />
         <LoaderBar visible />
       </SafeAreaView>
@@ -71,7 +95,7 @@ export default function EventDetailScreen() {
 
   if (!event) {
     return (
-      <SafeAreaView className="flex-1 bg-bg" edges={["bottom"]}>
+      <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
         <PageHeader title="event details" back={() => router.back()} />
         <View className="flex-1 items-center justify-center">
           <Body tone="muted">event not found</Body>
@@ -80,15 +104,27 @@ export default function EventDetailScreen() {
     );
   }
 
+  const eventTypeDisplay =
+    event.rawType && event.rawType.toLowerCase() !== "other" ? event.rawType : event.type;
+
+  const dateRangeText = event.startDate
+    ? event.endDate && event.endDate.slice(0, 10) !== event.startDate.slice(0, 10)
+      ? `${format(parseISO(event.startDate), "MMM d, yyyy")} – ${format(parseISO(event.endDate), "MMM d, yyyy")}`
+      : format(parseISO(event.startDate), "EEEE, MMMM d, yyyy")
+    : "date tbd";
+
+  const cityStateZip = [event.location?.city, event.location?.state, event.location?.zip]
+    .filter(Boolean)
+    .join(", ");
+  const locationSubline =
+    event.location?.address ||
+    (cityStateZip && cityStateZip.toLowerCase() !== (event.location?.name ?? "").toLowerCase()
+      ? cityStateZip
+      : "");
+
   const handleOpenDirections = () => {
     if (!event.location) return;
-    const destination =
-      event.location.latitude != null && event.location.longitude != null
-        ? `${event.location.latitude},${event.location.longitude}`
-        : encodeURIComponent(event.location.address || event.location.name || "");
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${destination}`).catch(() =>
-      Alert.alert("Error", "Unable to open maps right now."),
-    );
+    openGoogleMapsDirections(event.location, event.location.name);
   };
 
   const handleAddToCalendar = async () => {
@@ -120,20 +156,68 @@ export default function EventDetailScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg" edges={["bottom"]}>
-      <PageHeader title="event" subtitle={event.teamName ?? ""} back={() => router.back()} />
+    <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
+      <PageHeader
+        title="event"
+        subtitle={event.teamName || event.division || eventTypeDisplay}
+        back={() => router.back()}
+      />
 
       <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 pb-8" showsVerticalScrollIndicator={false}>
         <View className="bg-primary p-5">
           <Eyebrow style={{ color: colors.txtInverse }} className="text-[10px] tracking-[0.2em]">
-            {event.type}
+            {eventTypeDisplay}
           </Eyebrow>
           <Title style={{ color: colors.txtInverse }} size="sm" className="mt-1">
             {event.title.toLowerCase()}
           </Title>
           <Body style={{ color: colors.txtInverse }} className="text-sm mt-2 font-normal">
-            {event.startDate ? format(parseISO(event.startDate), "EEEE, MMMM d 'at' h:mm a") : "date tbd"}
+            {dateRangeText}
           </Body>
+        </View>
+
+        <View className="mt-4">
+          <SectionLabel>details</SectionLabel>
+          <Card>
+            <Card.Content className="gap-3">
+              <View>
+                <EyebrowTight tone="secondary">dates</EyebrowTight>
+                <Subtitle tone="primary" className="mt-0.5">
+                  {dateRangeText}
+                </Subtitle>
+              </View>
+              <View className="flex-row gap-6">
+                <View className="flex-1">
+                  <EyebrowTight tone="secondary">type</EyebrowTight>
+                  <Subtitle tone="primary" className="mt-0.5 capitalize">
+                    {eventTypeDisplay}
+                  </Subtitle>
+                </View>
+                <View className="flex-1">
+                  <EyebrowTight tone="secondary">status</EyebrowTight>
+                  <Subtitle tone="primary" className="mt-0.5 capitalize">
+                    {event.status.replace(/_/g, " ")}
+                  </Subtitle>
+                </View>
+              </View>
+              {event.division && (
+                <View>
+                  <EyebrowTight tone="secondary">division</EyebrowTight>
+                  <Subtitle tone="primary" className="mt-0.5">
+                    {event.division}
+                  </Subtitle>
+                </View>
+              )}
+              {eventTeams.length > 0 && (
+                <View>
+                  <EyebrowTight tone="secondary">teams</EyebrowTight>
+                  <Subtitle tone="primary" className="mt-0.5">
+                    {`${eventTeams.length} ${eventTeams.length === 1 ? "team" : "teams"}`}
+                  </Subtitle>
+                </View>
+              )}
+            </Card.Content>
+          </Card>
         </View>
 
         <View className="h-4" />
@@ -144,10 +228,19 @@ export default function EventDetailScreen() {
             <TileTitle tone="primary">
               {event.location?.name ?? "tbd"}
             </TileTitle>
-            {event.location?.address && (
+            {locationSubline ? (
               <Subtitle tone="secondary" className="mt-1">
-                {event.location.address}
+                {locationSubline}
               </Subtitle>
+            ) : null}
+            {eventFields.length > 0 && (
+              <View className="mt-2 pt-2 border-t border-surface-border">
+                <EyebrowTight tone="secondary">fields</EyebrowTight>
+                <Subtitle tone="primary" className="mt-0.5">
+                  {eventFields.slice(0, 6).join(" · ")}
+                  {eventFields.length > 6 ? ` (+${eventFields.length - 6} more)` : ""}
+                </Subtitle>
+              </View>
             )}
 
             {event.location?.latitude != null && event.location.longitude != null && (
@@ -157,27 +250,11 @@ export default function EventDetailScreen() {
                 accessibilityLabel={`Map showing ${event.location?.name ?? "event location"} at ${event.location?.address ?? ""}`}
                 accessibilityRole="image"
               >
-                <MapView
-                  style={{ height: 160, width: "100%" }}
-                  initialRegion={{
-                    latitude: event.location.latitude,
-                    longitude: event.location.longitude,
-                    latitudeDelta: 0.01,
-                    longitudeDelta: 0.01,
-                  }}
-                  scrollEnabled={false}
-                  zoomEnabled={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                >
-                  <Marker
-                    coordinate={{
-                      latitude: event.location.latitude,
-                      longitude: event.location.longitude,
-                    }}
-                    title={event.location.name}
-                  />
-                </MapView>
+                <EventMap
+                  latitude={event.location.latitude}
+                  longitude={event.location.longitude}
+                  title={event.location.name}
+                />
               </View>
             )}
 
@@ -208,24 +285,33 @@ export default function EventDetailScreen() {
           </View>
         )}
 
-        {event.score && (
-          <View className="mt-4">
-            <SectionLabel>score</SectionLabel>
-            <Card>
-              <Card.Content className="gap-3">
-                <ScoreRow
-                  name={event.score.homeTeamName}
-                  score={event.score.homeScore}
-                  accent
-                />
-                <ScoreRow
-                  name={event.score.awayTeamName}
-                  score={event.score.awayScore}
-                />
-              </Card.Content>
-            </Card>
-          </View>
-        )}
+        {event.score && (() => {
+          const { isHomeUserTeam, isAwayUserTeam, homeScoreTone, awayScoreTone } = getGameScoreDisplay(
+            event,
+            userTeamIds,
+          );
+          return (
+            <View className="mt-4">
+              <SectionLabel>score</SectionLabel>
+              <Card>
+                <Card.Content className="gap-3">
+                  <ScoreRow
+                    name={event.score.homeTeamName}
+                    score={event.score.homeScore}
+                    isUserTeam={isHomeUserTeam}
+                    scoreTone={homeScoreTone}
+                  />
+                  <ScoreRow
+                    name={event.score.awayTeamName}
+                    score={event.score.awayScore}
+                    isUserTeam={isAwayUserTeam}
+                    scoreTone={awayScoreTone}
+                  />
+                </Card.Content>
+              </Card>
+            </View>
+          );
+        })()}
 
         {canReportScore && (
           <View className="mt-6">
@@ -237,19 +323,99 @@ export default function EventDetailScreen() {
           </View>
         )}
 
-        <TouchableOpacity
-          className="mt-4 bg-surface border border-surface-border py-4 flex-row items-center justify-center gap-2"
-          onPress={handleAddToCalendar}
-          disabled={isOpeningCalendar}
-          accessibilityRole="button"
-          accessibilityLabel="add event to calendar"
-          activeOpacity={0.85}
-        >
-          <Ionicons name="calendar-outline" size={20} color={colors.txtPrimary} />
-          <EyebrowTight tone="primary">
-            {isOpeningCalendar ? "opening calendar..." : "add to calendar"}
-          </EyebrowTight>
-        </TouchableOpacity>
+        {eventTeams.length > 0 && (
+          <View className="mt-4">
+            <SectionLabel>teams · {eventTeams.length}</SectionLabel>
+            <Card>
+              <Card.Content className="gap-2">
+                {eventTeams.slice(0, 12).map((t) => (
+                  <TouchableOpacity
+                    key={t.id}
+                    onPress={() => router.push(`/teams/${t.id}`)}
+                    activeOpacity={0.85}
+                    className="flex-row items-center gap-3 py-1.5 border-b border-surface-border last:border-b-0"
+                  >
+                    <Avatar uri={t.logoUrl} name={t.name} size="sm" border={false} />
+                    <Subtitle tone="primary" className="flex-1 font-medium" numberOfLines={1}>
+                      {t.name}
+                    </Subtitle>
+                    {t.division && (
+                      <Badge label={t.division} variant="ghost" />
+                    )}
+                    <Ionicons name="chevron-forward" size={16} color={colors.txtSecondary} />
+                  </TouchableOpacity>
+                ))}
+                {eventTeams.length > 12 && (
+                  <Subtitle tone="muted" className="text-center pt-1">
+                    +{eventTeams.length - 12} more teams
+                  </Subtitle>
+                )}
+              </Card.Content>
+            </Card>
+          </View>
+        )}
+
+        {eventGames.length > 0 && (
+          <View className="mt-4">
+            <SectionLabel>schedule · {eventGames.length}</SectionLabel>
+            <Card>
+              <Card.Content className="gap-2">
+                {eventGames.slice(0, 10).map((g) => (
+                  <TouchableOpacity
+                    key={g.id}
+                    onPress={() => router.push(`/games/${g.id}`)}
+                    activeOpacity={0.85}
+                    className="flex-row items-center justify-between py-2 border-b border-surface-border last:border-b-0 gap-3"
+                  >
+                    <View className="flex-1">
+                      <Subtitle tone="primary" className="font-medium" numberOfLines={1}>
+                        {g.title}
+                      </Subtitle>
+                      <EyebrowTight tone="secondary" className="mt-0.5" numberOfLines={1}>
+                        {g.startDate ? format(parseISO(g.startDate), "MMM d · h:mm a") : "TBD"}
+                        {g.fieldName ? ` · ${g.fieldName}` : ""}
+                      </EyebrowTight>
+                    </View>
+                    {g.score ? (
+                      <Subtitle tone="primary" className="font-semibold tabular-nums">
+                        {g.score.homeScore}–{g.score.awayScore}
+                      </Subtitle>
+                    ) : (
+                      <Ionicons name="chevron-forward" size={16} color={colors.txtSecondary} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </Card.Content>
+            </Card>
+          </View>
+        )}
+
+        {event.slug && (
+          <TouchableOpacity
+            className="mt-4 bg-surface border border-surface-border py-4 flex-row items-center justify-center gap-2"
+            onPress={() => openInApp(`${PADA_ORG_URL}/e/${event.slug}`, event.title)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="open-outline" size={18} color={colors.txtPrimary} />
+            <EyebrowTight tone="primary">view on PADA.org</EyebrowTight>
+          </TouchableOpacity>
+        )}
+
+        {teamId && (
+          <TouchableOpacity
+            className="mt-4 bg-surface border border-surface-border py-4 flex-row items-center justify-center gap-2"
+            onPress={handleAddToCalendar}
+            disabled={isOpeningCalendar}
+            accessibilityRole="button"
+            accessibilityLabel="add event to calendar"
+            activeOpacity={0.85}
+          >
+            <Ionicons name="calendar-outline" size={20} color={colors.txtPrimary} />
+            <EyebrowTight tone="primary">
+              {isOpeningCalendar ? "opening calendar..." : "add to calendar"}
+            </EyebrowTight>
+          </TouchableOpacity>
+        )}
 
         {shareError && (
           <Body tone="muted" className="text-xs text-center mt-2">
@@ -261,14 +427,30 @@ export default function EventDetailScreen() {
   );
 }
 
-function ScoreRow({ name, score, accent }: { name: string; score: number; accent?: boolean }) {
+function ScoreRow({
+  name,
+  score,
+  isUserTeam,
+  scoreTone = "primary",
+}: {
+  name: string;
+  score: number;
+  isUserTeam?: boolean;
+  scoreTone?: ScoreTone;
+}) {
   const colors = useColors();
+  const scoreColor =
+    scoreTone === "success" ? colors.success : scoreTone === "danger" ? colors.danger : colors.txtPrimary;
   return (
     <View className="flex-row items-center justify-between">
-      <TileTitle tone="primary" className="flex-1">
+      <TileTitle
+        tone={isUserTeam ? "primaryAccent" : "primary"}
+        className="flex-1"
+        style={isUserTeam ? { color: colors.primary } : undefined}
+      >
         {name}
       </TileTitle>
-      <Score tone={accent ? "primaryAccent" : "primary"} style={accent ? { color: colors.primary } : undefined}>
+      <Score tone={scoreTone} style={{ color: scoreColor }}>
         {score}
       </Score>
     </View>

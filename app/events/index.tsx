@@ -1,0 +1,260 @@
+import React, { useMemo, useState, useCallback } from "react";
+import { View, FlatList, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { format, parseISO } from "date-fns";
+import { useAuthStore } from "@/store/authStore";
+import { useEvents, usePersonEvents } from "@/hooks/useApi";
+import { useAuthRedirect } from "@/hooks/useAuthRedirect";
+import { useColors } from "@/lib/tokens";
+import { PageHeader } from "@/components/ui/Page";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoaderBar } from "@/components/ui/LoaderBar";
+import { EyebrowTight, TileTitle, Subtitle } from "@/components/ui";
+import { cn } from "@/utils/cn";
+import type { Event } from "@/types";
+
+function eventTypeLabel(event: Event): string {
+  const raw = (event.rawType ?? event.type).trim().toLowerCase();
+  if (raw === "other") return "event";
+  return raw;
+}
+
+function FilterChip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={cn(
+        "px-3.5 py-2 border",
+        active ? "bg-primary border-primary" : "bg-surface-raised border-surface-border",
+      )}
+    >
+      <EyebrowTight tone={active ? "inverse" : "secondary"}>{label}</EyebrowTight>
+    </TouchableOpacity>
+  );
+}
+
+const EventRow = React.memo(function EventRow({
+  event,
+  isRegistered,
+  onPress,
+}: {
+  event: Event;
+  isRegistered: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const typeLabel = eventTypeLabel(event);
+  const dateText = event.startDate
+    ? event.endDate && event.endDate.slice(0, 10) !== event.startDate.slice(0, 10)
+      ? `${format(parseISO(event.startDate), "MMM d")} – ${format(parseISO(event.endDate), "MMM d, yyyy")}`
+      : format(parseISO(event.startDate), "MMM d, yyyy")
+    : "date tbd";
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      className="mb-3 border border-surface-border bg-surface"
+      style={{ borderColor: colors.surfaceBorder }}
+    >
+      <View className="flex-row">
+        {event.imageUrl ? (
+          <Image
+            source={{ uri: event.imageUrl }}
+            style={{ width: 88, height: 88, backgroundColor: colors.surfaceOverlay }}
+            contentFit="cover"
+            transition={200}
+            cachePolicy="disk"
+          />
+        ) : (
+          <View
+            className="items-center justify-center"
+            style={{ width: 88, height: 88, backgroundColor: colors.surfaceOverlay }}
+          >
+            <Ionicons name="trophy-outline" size={24} color={colors.txtMuted} />
+          </View>
+        )}
+        <View className="flex-1 p-3 justify-between">
+          <View className="flex-row items-center justify-between gap-2">
+            <EyebrowTight tone="primaryAccent" className="tracking-[0.14em]">
+              {typeLabel}
+            </EyebrowTight>
+            {isRegistered && <Badge label="registered" variant="success" />}
+          </View>
+          <TileTitle tone="primary" className="text-sm mt-1" numberOfLines={2}>
+            {event.title}
+          </TileTitle>
+          <Subtitle tone="secondary" className="mt-1" numberOfLines={1}>
+            {dateText}
+            {event.location?.name ? ` · ${event.location.name}` : ""}
+          </Subtitle>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+export default function EventsScreen() {
+  useAuthRedirect();
+  const colors = useColors();
+  const { user } = useAuthStore();
+
+  const [filterUpcoming, setFilterUpcoming] = useState(true);
+  const [filterRegistered, setFilterRegistered] = useState(true);
+  const [selectedType, setSelectedType] = useState<string>("all");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const {
+    data: allEvents = [],
+    isLoading: allLoading,
+    refetch: refetchAll,
+  } = useEvents({ start: "all", orderBy: "date_desc", perPage: 100 });
+
+  const {
+    data: myEvents = [],
+    isLoading: myLoading,
+    refetch: refetchMy,
+  } = usePersonEvents(user?.id, { start: "all", orderBy: "date_desc", perPage: 100 });
+
+  const registeredIds = useMemo(() => new Set(myEvents.map((e) => e.id)), [myEvents]);
+
+  const combinedEvents = useMemo(() => {
+    const byId = new Map<string, Event>();
+    for (const ev of allEvents) {
+      if (ev.type !== "game") byId.set(ev.id, ev);
+    }
+    for (const ev of myEvents) {
+      if (ev.type !== "game" && !byId.has(ev.id)) byId.set(ev.id, ev);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.startDate ?? "").localeCompare(a.startDate ?? ""),
+    );
+  }, [allEvents, myEvents]);
+
+  const availableTypes = useMemo(() => {
+    const set = new Set<string>();
+    for (const ev of combinedEvents) {
+      set.add(eventTypeLabel(ev));
+    }
+    return Array.from(set).sort();
+  }, [combinedEvents]);
+
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+
+  const filteredEvents = useMemo(() => {
+    return combinedEvents.filter((ev) => {
+      if (filterRegistered && !registeredIds.has(ev.id)) return false;
+      if (filterUpcoming) {
+        const compareDate = (ev.endDate ?? ev.startDate ?? "").slice(0, 10);
+        if (compareDate) {
+          if (compareDate < todayKey) return false;
+        } else if (ev.status !== "scheduled" && ev.status !== "in_progress") {
+          return false;
+        }
+      }
+      if (selectedType !== "all" && eventTypeLabel(ev) !== selectedType) return false;
+      return true;
+    });
+  }, [combinedEvents, filterRegistered, filterUpcoming, registeredIds, selectedType, todayKey]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refetchAll(), refetchMy()]);
+    setRefreshing(false);
+  }, [refetchAll, refetchMy]);
+
+  const isAllScope = !filterUpcoming && !filterRegistered;
+  const isLoading = (allLoading || myLoading) && combinedEvents.length === 0;
+
+  return (
+    <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
+      <PageHeader title="PADA Events" subtitle="PADA.org" back={() => router.back()} />
+      <LoaderBar visible={isLoading || refreshing} />
+
+      <View className="px-5 pt-3 pb-2 border-b border-surface-border bg-bg gap-2">
+        <View className="flex-row flex-wrap gap-2">
+          <FilterChip
+            label="all"
+            active={isAllScope}
+            onPress={() => {
+              setFilterUpcoming(false);
+              setFilterRegistered(false);
+            }}
+          />
+          <FilterChip
+            label="upcoming"
+            active={filterUpcoming}
+            onPress={() => setFilterUpcoming((prev) => !prev)}
+          />
+          <FilterChip
+            label="registered"
+            active={filterRegistered}
+            onPress={() => setFilterRegistered((prev) => !prev)}
+          />
+        </View>
+
+        {availableTypes.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View className="flex-row gap-2 py-1">
+              <FilterChip
+                label="all types"
+                active={selectedType === "all"}
+                onPress={() => setSelectedType("all")}
+              />
+              {availableTypes.map((type) => (
+                <FilterChip
+                  key={type}
+                  label={type}
+                  active={selectedType === type}
+                  onPress={() => setSelectedType(type)}
+                />
+              ))}
+            </View>
+          </ScrollView>
+        )}
+      </View>
+
+      <FlatList
+        data={filteredEvents}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <EventRow
+            event={item}
+            isRegistered={registeredIds.has(item.id)}
+            onPress={() => router.push(`/events/${item.id}`)}
+          />
+        )}
+        contentContainerClassName="px-5 pt-4 pb-8"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
+        ListEmptyComponent={
+          !isLoading ? (
+            <EmptyState
+              icon="trophy-outline"
+              title="no matching events"
+              subtitle="Try adjusting your filters or check PADA.org for upcoming leagues and tournaments."
+              accent="muted"
+            />
+          ) : undefined
+        }
+      />
+    </SafeAreaView>
+  );
+}

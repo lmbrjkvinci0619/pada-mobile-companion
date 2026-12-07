@@ -1,32 +1,58 @@
 import React, { useState, useMemo } from "react";
 import { View, TouchableOpacity, FlatList } from "react-native";
+import { Image } from "expo-image";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useTeam, useEvents } from "@/hooks/useApi";
+import { useTeam, useTeamGames, useEventFields, useTeamRoster, useTeamCaptains, useUserTeamIds } from "@/hooks/useApi";
+import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useColors } from "@/lib/tokens";
+import { memberDisplayName, rosterGender } from "@/lib/roster";
+import {
+  resolveGameLocation,
+  formatLocationAddress,
+  hasAddressDetails,
+  openGoogleMapsDirections,
+} from "@/lib/maps";
 import type { TeamMember, Event } from "@/types";
-import { ReadOnlyBanner } from "@/components/ui/ReadOnlyBanner";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { ListRow } from "@/components/ui/ListRow";
-import { PageHeader } from "@/components/ui/Page";
+import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Pivot, PivotContent } from "@/components/ui/Pivot";
-import { TeamName, Score, Title, Eyebrow, EyebrowTight, Body, TileTitle, Numeric } from "@/components/ui";
+import { Score, Eyebrow, EyebrowTight, Body, TileTitle, Subtitle } from "@/components/ui";
 import { format, parseISO } from "date-fns";
 import { RefreshControl } from "react-native";
 
 type TeamTab = "roster" | "schedule";
+
+type RosterRow =
+  | { kind: "section"; key: string; title: string; count: number }
+  | { kind: "row"; key: string; members: TeamMember[] };
 
 export default function TeamDetailScreen() {
   useAuthRedirect();
   const colors = useColors();
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { data: team, isLoading: teamLoading, refetch: refetchTeam } = useTeam(id);
-  const { data: events = [], refetch: refetchEvents } = useEvents({ teamId: id });
+  const { data: games = [], refetch: refetchGames } = useTeamGames(id);
+
+  const eventId = useMemo(() => games.find((g) => g.eventId)?.eventId, [games]);
+  const { data: eventFields = [] } = useEventFields(eventId);
+  const {
+    data: roster = [],
+    isLoading: rosterLoading,
+    refetch: refetchRoster,
+  } = useTeamRoster(id, { eventId });
+  const { data: captains = [] } = useTeamCaptains(id, eventId);
+  const userTeamIds = useUserTeamIds();
+  const effectiveTeamIds = useMemo(() => {
+    const next = new Set(userTeamIds);
+    if (id) next.add(id);
+    return next;
+  }, [userTeamIds, id]);
 
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<TeamTab>(
@@ -35,15 +61,56 @@ export default function TeamDetailScreen() {
 
   const upcomingEvents = useMemo(
     () =>
-      events
-        .filter((e) => (e.status === "scheduled" || e.status === "in_progress") && e.startDate)
+      games
+        .filter((g) => (g.status === "scheduled" || g.status === "in_progress") && g.startDate)
         .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? "")),
-    [events],
+    [games],
   );
+
+  const captainIds = useMemo(() => new Set(captains.map((c) => c.personId)), [captains]);
+
+  const rosterRows = useMemo<RosterRow[]>(() => {
+    const rows: RosterRow[] = [];
+
+    const pushSection = (title: string, members: TeamMember[]) => {
+      if (members.length === 0) return;
+      rows.push({
+        kind: "section",
+        key: `section-${title}`,
+        title,
+        count: members.length,
+      });
+      for (let i = 0; i < members.length; i += 4) {
+        rows.push({
+          kind: "row",
+          key: `row-${title}-${i}`,
+          members: members.slice(i, i + 4),
+        });
+      }
+    };
+
+    pushSection("captains", captains);
+
+    const others = roster.filter((m) => !captainIds.has(m.personId));
+    pushSection(
+      "women",
+      others.filter((m) => rosterGender(m) === "women"),
+    );
+    pushSection(
+      "men",
+      others.filter((m) => rosterGender(m) === "men"),
+    );
+    pushSection(
+      "others",
+      others.filter((m) => rosterGender(m) === "other"),
+    );
+
+    return rows;
+  }, [roster, captains, captainIds]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetchTeam(), refetchEvents()]);
+    await Promise.all([refetchTeam(), refetchGames(), refetchRoster()]);
     setRefreshing(false);
   };
 
@@ -68,38 +135,75 @@ export default function TeamDetailScreen() {
     ? `${team.wins}W - ${team.losses}L${team.ties ? ` - ${team.ties}T` : ""}`
     : "";
 
+  const eventName = useMemo(() => games.find((g) => g.eventName)?.eventName, [games]);
   const nextEvent = upcomingEvents[0];
+
+  const handleOpenMaps = (ev: Event) => {
+    const resolved = resolveGameLocation(ev, eventFields);
+    openGoogleMapsDirections(resolved, ev.fieldName);
+  };
+
+  const renderMemberTile = (member: TeamMember) => {
+    const displayName = memberDisplayName(member);
+    return (
+      <View key={member.personId} style={{ width: "25%" }} className="p-1">
+        <View className="bg-surface-raised border border-surface-border p-2 items-center">
+          <Avatar
+            name={displayName}
+            uri={member.avatarUrl}
+            size="sm"
+            border={false}
+          />
+          <Subtitle
+            tone="primary"
+            className="text-[11px] leading-[14px] text-center mt-1.5"
+            numberOfLines={2}
+          >
+            {displayName}
+          </Subtitle>
+          {member.jerseyNumber != null && (
+            <EyebrowTight tone="secondary" className="mt-0.5">
+              #{member.jerseyNumber}
+            </EyebrowTight>
+          )}
+        </View>
+      </View>
+    );
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
       <PageHeader
-        title="team"
+        title={team.name}
         back={() => router.back()}
-        subtitle={team.season ?? "season"}
-        right={team.season ? <Badge label={team.season} variant="primary" /> : undefined}
+        left={
+          team.logoUrl ? (
+            <Image
+              source={{ uri: team.logoUrl }}
+              style={{ width: 40, height: 40, backgroundColor: colors.surfaceRaised }}
+              contentFit="contain"
+              transition={200}
+              cachePolicy="disk"
+            />
+          ) : (
+            <Avatar name={team.name} size="md" border={false} />
+          )
+        }
+        subtitle={eventName ?? team.division ?? team.season}
+        right={
+          recordText ? (
+            <Badge label={recordText} variant="primary" />
+          ) : team.season ? (
+            <Badge label={team.season} variant="primary" />
+          ) : undefined
+        }
       />
-
-      <View className="px-5 pt-4 pb-5" style={{ backgroundColor: colors.primary }}>
-        <TeamName style={{ color: colors.txtInverse }} size="md">
-          {team.name.toLowerCase()}
-        </TeamName>
-        <View className="flex-row items-center justify-between mt-1">
-          <Eyebrow style={{ color: colors.txtInverse }}>{team.division}</Eyebrow>
-          {recordText && (
-            <View className="px-3 py-1" style={{ backgroundColor: colors.surfaceRaised }}>
-              <EyebrowTight style={{ color: colors.primary }}>{recordText}</EyebrowTight>
-            </View>
-          )}
-        </View>
-      </View>
-
-      <ReadOnlyBanner />
 
       {nextEvent && (
         <TouchableOpacity
-          className="mx-5 mb-3 p-4 flex-row items-center gap-4"
+          className="mx-5 mt-3 mb-3 p-4 flex-row items-center gap-4"
           style={{ backgroundColor: colors.danger }}
-          onPress={() => router.push(`/events/${nextEvent.id}`)}
+          onPress={() => router.push(`/games/${nextEvent.id}`)}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={`${nextEvent.status === "in_progress" ? "live now" : "next match"} vs ${nextEvent.opponentName || "TBD"}`}
@@ -134,88 +238,164 @@ export default function TeamDetailScreen() {
       />
 
       <PivotContent>
-        <FlatList
-          className="flex-1"
-          contentContainerClassName="px-5 py-4"
-          data={(activeTab === "roster" ? team.roster ?? [] : events) as any[]}
-          keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-          renderItem={({ item }) => {
-            if (activeTab === "roster") {
-              const member = item as TeamMember;
-              return (
-                <Card variant="raised" className="mb-3">
-                  <ListRow
-                    icon={
-                      <Avatar
-                        name={`${member.firstName} ${member.lastName}`}
-                        uri={member.avatarUrl}
-                        size="md"
-                        accent={colors.primary}
-                      />
-                    }
-                    title={`${member.firstName} ${member.lastName}`}
-                    subtitle={member.role}
-                    right={
-                      member.jerseyNumber != null ? (
-                        <View
-                          className="w-11 h-11 items-center justify-center border border-surface-border"
-                          style={{ backgroundColor: colors.surfaceOverlay }}
-                        >
-                          <Numeric tone="primary">{member.jerseyNumber}</Numeric>
-                        </View>
-                      ) : undefined
-                    }
-                  />
-                </Card>
-              );
+        {activeTab === "roster" ? (
+          <FlatList
+            className="flex-1"
+            contentContainerClassName="px-5 py-4"
+            data={rosterRows}
+            keyExtractor={(item) => item.key}
+            ListEmptyComponent={
+              rosterLoading ? (
+                <Body tone="muted" className="text-center mt-8">
+                  Loading roster…
+                </Body>
+              ) : (
+                <Body tone="muted" className="text-center mt-8">
+                  Roster details are only available to team members. Open the roster on PADA.org to see it.
+                </Body>
+              )
             }
-            const ev = item as Event;
-            return (
-              <TouchableOpacity
-                className="mb-3"
-                onPress={() => router.push(`/events/${ev.id}`)}
-                activeOpacity={0.85}
-              >
-                <Card variant="raised">
-                  <View className="p-4">
-                    <View className="flex-row justify-between items-center mb-2">
-                      <Badge label={ev.startDate ? format(parseISO(ev.startDate), "MMM d") : "TBD"} variant="ghost" />
-                      <EyebrowTight tone="secondary">
-                        {ev.startDate ? format(parseISO(ev.startDate), "h:mm a") : ""}
-                      </EyebrowTight>
-                    </View>
-                    <TileTitle tone="primary" className="mb-1">
-                      vs {ev.opponentName || "TBD"}
-                    </TileTitle>
-                    <Body tone="secondary" className="text-sm mb-3">
-                      {ev.title}
-                    </Body>
-
-                    {ev.score && (
-                      <View
-                        className="border border-surface-border p-3 flex-row justify-between items-center"
-                        style={{ backgroundColor: colors.surfaceOverlay }}
-                      >
-                        <TileTitle tone="primary" className="text-sm" numberOfLines={1}>
-                          {ev.score.homeTeamName || "Home"}
-                        </TileTitle>
-                        <View className="flex-row items-center gap-3">
-                          <Score tone="primary" size="sm">{ev.score.homeScore}</Score>
-                          <Body tone="muted">—</Body>
-                          <Score tone="primary" size="sm">{ev.score.awayScore}</Score>
-                        </View>
-                        <TileTitle tone="secondary" className="text-xs" numberOfLines={1}>
-                          {ev.score.awayTeamName || "Away"}
-                        </TileTitle>
-                      </View>
-                    )}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+            }
+            renderItem={({ item }) => {
+              if (item.kind === "section") {
+                return (
+                  <View className="mt-2 mb-2">
+                    <SectionLabel>{item.title}</SectionLabel>
                   </View>
-                </Card>
-              </TouchableOpacity>
-            );
-          }}
-        />
+                );
+              }
+              return (
+                <View className="flex-row -mx-1 mb-1">
+                  {item.members.map(renderMemberTile)}
+                </View>
+              );
+            }}
+          />
+        ) : (
+          <FlatList
+            className="flex-1"
+            contentContainerClassName="px-5 py-4"
+            data={games}
+            keyExtractor={(item) => item.id}
+            ListEmptyComponent={
+              <Body tone="muted" className="text-center mt-8">
+                No games scheduled for this team yet.
+              </Body>
+            }
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+            }
+            renderItem={({ item }) => {
+              const ev = item as Event;
+              const resolvedLoc = resolveGameLocation(ev, eventFields);
+              const fieldLabel = ev.fieldName ?? resolvedLoc?.name;
+              const fieldAddress = formatLocationAddress(resolvedLoc);
+              const canOpenMaps = !!(
+                hasAddressDetails(resolvedLoc) ||
+                fieldAddress ||
+                fieldLabel
+              );
+              return (
+                <TouchableOpacity
+                  className="mb-3"
+                  onPress={() => router.push(`/games/${ev.id}`)}
+                  activeOpacity={0.85}
+                >
+                  <Card variant="raised">
+                    <View className="p-4">
+                      <View className="flex-row justify-between items-center mb-2">
+                        <Badge label={ev.startDate ? format(parseISO(ev.startDate), "MMM d") : "TBD"} variant="ghost" />
+                        <EyebrowTight tone="secondary">
+                          {ev.startDate ? format(parseISO(ev.startDate), "h:mm a") : ""}
+                        </EyebrowTight>
+                      </View>
+                      <TileTitle tone="primary" className="mb-2" numberOfLines={1}>
+                        vs {ev.opponentName || "TBD"}
+                      </TileTitle>
+
+                      {(fieldLabel || fieldAddress) && (
+                        <View className="flex-row items-center justify-between gap-2 mb-3">
+                          <View className="flex-row items-center gap-1.5 flex-1">
+                            <Ionicons name="location-outline" size={14} color={colors.txtSecondary} />
+                            <Subtitle tone="secondary" className="flex-1" numberOfLines={1}>
+                              {[fieldLabel, fieldAddress].filter(Boolean).join(" · ")}
+                            </Subtitle>
+                          </View>
+                          {canOpenMaps && (
+                            <TouchableOpacity
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                handleOpenMaps(ev);
+                              }}
+                              activeOpacity={0.75}
+                              className="flex-row items-center gap-1 px-2.5 py-1 border border-surface-border bg-surface"
+                              accessibilityRole="link"
+                              accessibilityLabel={`Open ${fieldLabel ?? "field"} in Google Maps`}
+                            >
+                              <Ionicons name="navigate-outline" size={12} color={colors.primary} />
+                              <EyebrowTight tone="primaryAccent">Maps</EyebrowTight>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      )}
+
+                      {ev.score && (() => {
+                        const { isHomeUserTeam, isAwayUserTeam, homeScoreTone, awayScoreTone } =
+                          getGameScoreDisplay(ev, effectiveTeamIds);
+                        const homeColor =
+                          homeScoreTone === "success"
+                            ? colors.success
+                            : homeScoreTone === "danger"
+                              ? colors.danger
+                              : colors.txtPrimary;
+                        const awayColor =
+                          awayScoreTone === "success"
+                            ? colors.success
+                            : awayScoreTone === "danger"
+                              ? colors.danger
+                              : colors.txtPrimary;
+                        return (
+                          <View
+                            className="border border-surface-border p-3 flex-row justify-between items-center"
+                            style={{ backgroundColor: colors.surfaceOverlay }}
+                          >
+                            <TileTitle
+                              tone={isHomeUserTeam ? "primaryAccent" : "primary"}
+                              className="flex-1 text-sm"
+                              numberOfLines={1}
+                              style={isHomeUserTeam ? { color: colors.primary } : undefined}
+                            >
+                              {ev.score.homeTeamName || "Home"}
+                            </TileTitle>
+                            <View className="flex-row items-center gap-3">
+                              <Score tone={homeScoreTone} size="sm" style={{ color: homeColor }}>
+                                {ev.score.homeScore}
+                              </Score>
+                              <Body tone="muted">—</Body>
+                              <Score tone={awayScoreTone} size="sm" style={{ color: awayColor }}>
+                                {ev.score.awayScore}
+                              </Score>
+                            </View>
+                            <TileTitle
+                              tone={isAwayUserTeam ? "primaryAccent" : "secondary"}
+                              className="flex-1 text-xs text-right"
+                              numberOfLines={1}
+                              style={isAwayUserTeam ? { color: colors.primary } : undefined}
+                            >
+                              {ev.score.awayTeamName || "Away"}
+                            </TileTitle>
+                          </View>
+                        );
+                      })()}
+                    </View>
+                  </Card>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        )}
       </PivotContent>
     </SafeAreaView>
   );
