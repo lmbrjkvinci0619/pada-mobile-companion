@@ -21,11 +21,11 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "4. Optional Notifications & Alerts",
-    body: "If you enable notifications, your Expo push token and notification preferences are stored in our Supabase backend solely to deliver the alerts and announcements you opted into. No other personal data is collected or used.",
+    body: "If you enable notifications, your Expo push token and notification preferences are stored in our Supabase backend solely to deliver the alerts and announcements you opted into. Bug reports and feature requests you submit in-app are stored in the same backend. No other personal data is collected or used.",
   },
   {
     title: "5. Your Control & Contact",
-    body: "You can disable push notifications at any time in Notification Settings or log out to clear local credentials. For any privacy questions or deletion requests, email michaelsvinci@gmail.com.",
+    body: "You can disable push notifications at any time in Notification Settings or log out to clear local credentials. For any privacy questions or deletion requests, use the in-app feedback form (Settings → Report a Bug & Request a Feature).",
   },
 ];
 

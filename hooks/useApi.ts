@@ -10,5 +10,5 @@ export * from "./api/useDashboardApi";
 // Re-export other hooks
 export { useAuthRedirect } from "./useAuthRedirect";
 export { useErrorHandler } from "./useErrorHandler";
-export { useCreateAnnouncement, useMarkAnnouncementRead } from "./useMutations";
+export { useCreateAnnouncement, useMarkAnnouncementRead, useSubmitFeedback } from "./useMutations";
 export { useOffline } from "./useOffline";

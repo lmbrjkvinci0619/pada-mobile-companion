@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as announcementsService from "@/services/announcements";
+import * as feedbackService from "@/services/feedback";
 import { queryKeys } from "@/lib/queryKeys";
 import type { Announcement, AnnouncementTargetType } from "@/types";
 
@@ -26,6 +27,13 @@ export function useCreateAnnouncement(userId: string) {
         queryKey: queryKeys.announcements.all(userId || "none"),
       });
     },
+  });
+}
+
+export function useSubmitFeedback() {
+  return useMutation({
+    mutationFn: (payload: feedbackService.FeedbackPayload) =>
+      feedbackService.submitFeedback(payload),
   });
 }
 

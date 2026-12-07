@@ -149,7 +149,7 @@ export default function ProfileScreen() {
             <ListRow
               icon={<IconChip name="bug" color={colors.danger} />}
               title="Report a Bug & Request a Feature"
-              subtitle="Send feedback to the developer"
+              subtitle="Report a bug or request a feature"
               onPress={() => router.push("/settings/feedback" as Href)}
               last
             />

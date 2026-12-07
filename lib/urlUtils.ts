@@ -131,7 +131,6 @@ export const EXTERNAL_URLS = {
   privacy: "https://www.usetopscore.com/privacy-policy",
   terms: "https://www.usetopscore.com/terms-of-service",
   help: "https://help.ultimatecentral.com/",
-  supportEmail: "mailto:michaelsvinci@gmail.com",
   newToPada: `${PADA_ORG_URL}/new-to-pada`,
   youth: `${PADA_ORG_URL}/youth`,
   community: `${PADA_ORG_URL}/community`,

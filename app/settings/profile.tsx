@@ -163,7 +163,7 @@ export default function UserSettingsScreen() {
             <ListRow
               icon={<IconChip name="bug-outline" color={colors.danger} />}
               title="Report a Bug & Request a Feature"
-              subtitle="Send feedback directly to the developer"
+              subtitle="Report a bug or request a feature"
               onPress={() => router.push("/settings/feedback" as Href)}
             />
             <ListRow
