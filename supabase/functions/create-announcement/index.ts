@@ -81,7 +81,19 @@ serve(async (req) => {
       });
     }
 
-    const tsData = await tsRes.json() as { result?: { person_id?: number; first_name?: string; last_name?: string; role?: string; is_admin?: boolean }; status?: string | number };
+    const tsData = await tsRes.json() as {
+      result?: {
+        person_id?: number;
+        first_name?: string;
+        last_name?: string;
+        role?: string;
+        is_admin?: boolean;
+        site_permission?: string;
+        site_permissions?: string[];
+        org_permissions?: string[];
+      };
+      status?: string | number;
+    };
     const person = tsData.result;
     if (!person || !person.person_id) {
       return new Response(JSON.stringify({ error: "Invalid TopScore response" }), {
@@ -91,12 +103,28 @@ serve(async (req) => {
     }
     const personId = String(person.person_id);
     const personName = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim();
+    const sitePermissions = [
+      ...(Array.isArray(person.site_permissions) ? person.site_permissions : []),
+      ...(person.site_permission ? [person.site_permission] : []),
+    ];
+    const orgPermissions = Array.isArray(person.org_permissions) ? person.org_permissions : [];
+    const isOrgAdmin =
+      person.is_admin === true ||
+      sitePermissions.includes("admin") ||
+      sitePermissions.includes("trusted_admin") ||
+      sitePermissions.includes("lite_admin") ||
+      orgPermissions.includes("admin") ||
+      orgPermissions.includes("trusted_admin");
+    const isCoordinator =
+      sitePermissions.includes("coordinator") ||
+      sitePermissions.includes("editor") ||
+      person.role === "league_admin";
 
-    // PADA org announcements require league_admin role and are always global
+    // PADA org announcements require org admin role and are always global
     let finalTargetType = targetType;
     let finalTargetId = targetId;
     if (finalAnnouncementType === "pada_org") {
-      if (!person.is_admin) {
+      if (!isOrgAdmin) {
         return new Response(JSON.stringify({ error: "Only league admins can create PADA organization announcements" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -106,13 +134,16 @@ serve(async (req) => {
       finalTargetId = "pada-global";
     }
     
-    // 2. Check permissions
+    // 2. Check permissions based on hierarchy
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     let canCreate = false;
     let authorRole: string = "member";
 
-    if (finalTargetType === "team") {
-      // Check if user is a captain of this team in our DB
+    if (isOrgAdmin || isCoordinator) {
+      canCreate = true;
+      authorRole = "league_admin";
+    } else if (finalTargetType === "team") {
+      // Check if user is a captain of this team in Supabase or TopScore
       const { data: memberData } = await supabase
         .from("team_members")
         .select("role, teams!inner(id, topscore_id)")
@@ -123,12 +154,28 @@ serve(async (req) => {
       if (memberData && VALID_AUTH_ROLES.includes(memberData.role)) {
         canCreate = true;
         authorRole = normalizeRole(memberData.role);
-      }
-    } else if (finalTargetType === "league" || finalTargetType === "division") {
-      // For league/division, check if user has admin status in TopScore
-      if (person.is_admin) {
-        canCreate = true;
-        authorRole = "league_admin";
+      } else {
+        const teamsRes = await fetch(`${TOPSCORE_BASE_URL}/api/teams?person_id=${personId}&per_page=100`, {
+          headers: { Authorization: `Bearer ${topscoreToken}` },
+        });
+        if (teamsRes.ok) {
+          const teamsJson = await teamsRes.json() as {
+            result?: Array<{
+              id?: number | string;
+              captain_id?: number | string;
+              my_membership?: { role?: string };
+            }>;
+          };
+          const matchedTeam = (teamsJson.result ?? []).find((t) => String(t.id) === String(finalTargetId));
+          if (
+            matchedTeam &&
+            (String(matchedTeam.captain_id ?? "") === personId ||
+              VALID_AUTH_ROLES.includes(matchedTeam.my_membership?.role ?? ""))
+          ) {
+            canCreate = true;
+            authorRole = "team_captain";
+          }
+        }
       }
     }
 

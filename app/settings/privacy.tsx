@@ -1,0 +1,70 @@
+import React from "react";
+import { View, ScrollView } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { PageHeader, SectionLabel } from "@/components/ui/Page";
+import { Card } from "@/components/ui/Card";
+import { Body, Subtitle, EyebrowTight } from "@/components/ui";
+
+const SECTIONS: { title: string; body: string }[] = [
+  {
+    title: "1. Zero Data Selling or Tracking",
+    body: "PadaHub is a personal hobby project. It does not sell, rent, monetize, or share your personal information with advertisers, data brokers, or third-party analytics services. There are no ads and no tracking SDKs.",
+  },
+  {
+    title: "2. How Your PADA.org Data Is Used",
+    body: "When you sign in with your pada.org account, the app fetches your profile, teams, games, and events directly from the official TopScore API solely to display them on your screen.",
+  },
+  {
+    title: "3. On-Device Storage",
+    body: "Your PADA.org access token and cached session profile are stored locally on your device using encrypted storage (SecureStore) so you stay signed in. Logging out removes these stored credentials.",
+  },
+  {
+    title: "4. Optional Notifications & Alerts",
+    body: "If you enable notifications, your Expo push token and notification preferences are stored in our Supabase backend solely to deliver the alerts and announcements you opted into. No other personal data is collected or used.",
+  },
+  {
+    title: "5. Your Control & Contact",
+    body: "You can disable push notifications at any time in Notification Settings or log out to clear local credentials. For any privacy questions or deletion requests, email michaelsvinci@gmail.com.",
+  },
+];
+
+export default function PrivacyPolicyScreen() {
+  return (
+    <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
+      <PageHeader
+        title="privacy policy"
+        subtitle="your data"
+        back={() => router.back()}
+      />
+
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-5 pt-4 pb-10"
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="mb-4">
+          <EyebrowTight tone="secondary">last updated · december 2026</EyebrowTight>
+          <Subtitle tone="secondary" className="mt-1">
+            This is a hobby project that does not use your data for anything beyond running the app.
+          </Subtitle>
+        </View>
+
+        <View className="gap-4">
+          {SECTIONS.map((section) => (
+            <View key={section.title}>
+              <SectionLabel>{section.title}</SectionLabel>
+              <Card variant="default">
+                <Card.Content>
+                  <Body tone="primary" className="text-sm leading-6">
+                    {section.body}
+                  </Body>
+                </Card.Content>
+              </Card>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

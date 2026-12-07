@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { View, ScrollView } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { View, ScrollView, Alert } from "react-native";
+import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { format, formatDistanceToNow, isPast } from "date-fns";
@@ -8,10 +8,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { fetchAnnouncementById, markAnnouncementAsRead } from "@/services/announcements";
+import { useTeams } from "@/hooks/useApi";
+import { canManageAnnouncement } from "@/lib/permissions";
+import { fetchAnnouncementById, markAnnouncementAsRead, manageAnnouncement } from "@/services/announcements";
 import { queryKeys } from "@/lib/queryKeys";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, EyebrowTight, Body, MetaSentence, TileTitle } from "@/components/ui";
@@ -38,8 +41,10 @@ export default function AnnouncementDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
+  const { data: myTeams = [] } = useTeams({ personId: user?.id, perPage: 100 });
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isManaging, setIsManaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,6 +103,64 @@ export default function AnnouncementDetail() {
   const accent = accentFor(announcement.announcementType, colors);
   const typeLabel = TYPE_LABEL[announcement.announcementType] ?? "League";
   const isExpired = announcement.expiresAt && isPast(new Date(announcement.expiresAt));
+  const canManage = canManageAnnouncement(announcement, user, myTeams);
+
+  const handleToggleUrgent = async () => {
+    if (!user?.id) return;
+    setIsManaging(true);
+    const nextUrgent = !announcement.isUrgent;
+    const ok = await manageAnnouncement(announcement.id, "toggle_urgent", nextUrgent);
+    setIsManaging(false);
+    if (ok) {
+      setAnnouncement({ ...announcement, isUrgent: nextUrgent });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+    } else {
+      Alert.alert("Error", "Unable to update announcement urgency.");
+    }
+  };
+
+  const handleExpireNow = () => {
+    Alert.alert("Expire Announcement", "Mark this announcement as expired now?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Expire",
+        onPress: async () => {
+          if (!user?.id) return;
+          setIsManaging(true);
+          const ok = await manageAnnouncement(announcement.id, "expire");
+          setIsManaging(false);
+          if (ok) {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+            router.back();
+          } else {
+            Alert.alert("Error", "Unable to expire announcement.");
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDelete = () => {
+    Alert.alert("Delete Announcement", "Permanently delete this announcement for all recipients?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          if (!user?.id) return;
+          setIsManaging(true);
+          const ok = await manageAnnouncement(announcement.id, "delete");
+          setIsManaging(false);
+          if (ok) {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+            router.back();
+          } else {
+            Alert.alert("Error", "Unable to delete announcement.");
+          }
+        },
+      },
+    ]);
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-bg">
@@ -156,6 +219,33 @@ export default function AnnouncementDetail() {
             />
           )}
         </Card>
+
+        {canManage && (
+          <View className="mt-6 gap-3">
+            <SectionLabel>manage alert</SectionLabel>
+            <Button
+              label={announcement.isUrgent ? "Remove Urgent Flag" : "Mark as Urgent"}
+              variant="outline"
+              onPress={handleToggleUrgent}
+              disabled={isManaging}
+            />
+            {!isExpired && (
+              <Button
+                label="Expire Now"
+                variant="outline"
+                onPress={handleExpireNow}
+                disabled={isManaging}
+              />
+            )}
+            <Button
+              label="Delete Announcement"
+              variant="ghost"
+              onPress={handleDelete}
+              disabled={isManaging}
+              className="border-danger"
+            />
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

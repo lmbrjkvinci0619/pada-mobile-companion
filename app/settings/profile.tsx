@@ -1,16 +1,18 @@
-import React, { useState, useEffect } from "react";
-import { View, ScrollView, TouchableOpacity, TextInput, Alert } from "react-native";
+import React, { useState, useCallback, useEffect } from "react";
+import { View, ScrollView, Alert, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { useSettingsStore } from "@/store/settingsStore";
+import { useTeams, useUser } from "@/hooks/useApi";
+import { getUserPermissionLabel } from "@/lib/permissions";
 import { useColors } from "@/lib/tokens";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ListRow } from "@/components/ui/ListRow";
+import { LoaderBar } from "@/components/ui/LoaderBar";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Title, Body, EyebrowTight } from "@/components/ui";
 import { EXTERNAL_URLS, openUrl } from "@/lib/urlUtils";
@@ -18,39 +20,30 @@ import { EXTERNAL_URLS, openUrl } from "@/lib/urlUtils";
 export default function UserSettingsScreen() {
   useAuthRedirect();
   const colors = useColors();
-  const { user, isAuthenticated } = useAuthStore();
-  const { displayName, setDisplayName } = useSettingsStore();
-
-  const [localDisplayName, setLocalDisplayName] = useState(displayName || "");
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
+  const { user, isAuthenticated, refreshUser } = useAuthStore();
+  const { data: liveUser, isLoading, refetch } = useUser({
+    queryKey: ["auth", "user"],
+    enabled: isAuthenticated,
+  });
+  const activeUser = liveUser ?? user;
+  const { data: myTeams = [] } = useTeams({
+    personId: activeUser?.id,
+    active: true,
+    perPage: 100,
+  });
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    if (displayName) setLocalDisplayName(displayName);
-    else if (user) setLocalDisplayName(`${user.firstName} ${user.lastName}`.trim());
-  }, [displayName, user]);
-
-  useEffect(() => {
-    setHasChanges(localDisplayName !== (displayName || `${user?.firstName} ${user?.lastName}`.trim()));
-  }, [localDisplayName, displayName, user]);
-
-  const handleSave = () => {
-    if (!localDisplayName.trim()) {
-      Alert.alert("Error", "Display name cannot be empty");
-      return;
+    if (liveUser) {
+      void refreshUser();
     }
-    setDisplayName(localDisplayName.trim());
-    setIsEditing(false);
-    setHasChanges(false);
-    Alert.alert("Success", "Display name updated");
-  };
+  }, [liveUser?.id]);
 
-  const handleCancel = () => {
-    setLocalDisplayName(displayName || `${user?.firstName} ${user?.lastName}`.trim());
-    setIsEditing(false);
-    setHasChanges(false);
-  };
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refetch(), refreshUser()]);
+    setRefreshing(false);
+  }, [refetch, refreshUser]);
 
   const handleLogout = () => {
     Alert.alert(
@@ -75,60 +68,44 @@ export default function UserSettingsScreen() {
     );
   }
 
+  const fullName =
+    `${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim() || "PADA Member";
+  const locationText = [activeUser?.city, activeUser?.state].filter(Boolean).join(", ");
+  const hasEmergencyContact = !!activeUser?.emergencyContact;
+
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
-      <PageHeader title="profile" subtitle="your account" back={() => router.back()} />
+      <PageHeader title="profile" subtitle="pada.org account" back={() => router.back()} />
+      <LoaderBar visible={(isLoading && !activeUser) || refreshing} />
 
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
+      >
         <View className="px-5 py-6 items-center bg-surface border-b border-surface-border">
           <Avatar
-            name={`${user?.firstName} ${user?.lastName}`}
-            uri={user?.avatarUrl}
+            name={fullName}
+            uri={activeUser?.avatarUrl}
             size="xl"
           />
 
-          {isEditing ? (
-            <View className="mt-4 w-full">
-              <TextInput
-                className="bg-surface-raised border border-surface-border text-txt-primary text-center text-base px-4 py-3"
-                value={localDisplayName}
-                onChangeText={setLocalDisplayName}
-                placeholder="Enter display name"
-                placeholderTextColor={colors.txtMuted}
-                autoFocus
-              />
-              <View className="flex-row gap-3 mt-3">
-                <Button variant="ghost" label="Cancel" onPress={handleCancel} className="flex-1" />
-                <Button label="Save" onPress={handleSave} disabled={!hasChanges || isSaving} className="flex-1" />
-              </View>
-            </View>
-          ) : (
-            <TouchableOpacity
-              className="mt-4"
-              onPress={() => setIsEditing(true)}
-              accessibilityRole="button"
-              accessibilityLabel="edit profile"
-            >
-              <Title tone="primary" size="sm" className="text-[20px]">
-                {(localDisplayName || `${user?.firstName} ${user?.lastName}`).toLowerCase()}
-              </Title>
-              <View className="flex-row items-center justify-center gap-1 mt-1">
-                <EyebrowTight tone="primaryAccent" className="tracking-[0.18em]">
-                  edit profile
-                </EyebrowTight>
-                <Ionicons name="pencil" size={12} color={colors.primary} />
-              </View>
-            </TouchableOpacity>
-          )}
+          <Title tone="primary" size="sm" className="text-[20px] mt-4">
+            {fullName}
+          </Title>
 
           <View className="bg-surface-overlay px-3 py-1 mt-3">
             <EyebrowTight tone="primaryAccent" className="text-[10px] tracking-[0.2em]">
-              {user?.role}
+              {getUserPermissionLabel(activeUser, myTeams)}
             </EyebrowTight>
           </View>
-          <Body tone="secondary" className="text-xs mt-2">
-            {user?.email}
-          </Body>
+          {activeUser?.email ? (
+            <Body tone="secondary" className="text-xs mt-2">
+              {activeUser.email}
+            </Body>
+          ) : null}
         </View>
 
         <View className="px-5 mt-5 pb-2">
@@ -137,14 +114,27 @@ export default function UserSettingsScreen() {
             <ListRow
               icon={<IconChip name="mail-outline" color={colors.secondary} />}
               title="Email"
-              subtitle={user?.email}
+              subtitle={activeUser?.email || "Not set"}
             />
             <ListRow
               icon={<IconChip name="call-outline" color={colors.success} />}
               title="Phone"
-              subtitle="Not set"
-              last
+              subtitle={activeUser?.phone || "Not set"}
             />
+            <ListRow
+              icon={<IconChip name="location-outline" color={colors.primary} />}
+              title="Location"
+              subtitle={locationText || "Not set"}
+              last={!hasEmergencyContact}
+            />
+            {hasEmergencyContact && (
+              <ListRow
+                icon={<IconChip name="medkit-outline" color={colors.danger} />}
+                title="Emergency Contact"
+                subtitle={activeUser?.emergencyContact}
+                last
+              />
+            )}
           </Card>
         </View>
 
@@ -156,16 +146,6 @@ export default function UserSettingsScreen() {
               title="Notifications"
               subtitle="Manage push and in-app notifications"
               onPress={() => router.push("/settings/notifications")}
-            />
-            <ListRow
-              icon={<IconChip name="language-outline" color={colors.success} />}
-              title="Language"
-              subtitle="English"
-            />
-            <ListRow
-              icon={<IconChip name="time-outline" color={colors.secondary} />}
-              title="Timezone"
-              subtitle="Automatic"
               last
             />
           </Card>
@@ -181,22 +161,22 @@ export default function UserSettingsScreen() {
               onPress={() => openUrl(EXTERNAL_URLS.help)}
             />
             <ListRow
-              icon={<IconChip name="chatbubbles-outline" color={colors.danger} />}
-              title="Contact Support"
-              subtitle="Get help from our team"
-              onPress={() => openUrl(EXTERNAL_URLS.supportEmail)}
+              icon={<IconChip name="bug-outline" color={colors.danger} />}
+              title="Report a Bug & Request a Feature"
+              subtitle="Send feedback directly to the developer"
+              onPress={() => router.push("/settings/feedback" as Href)}
             />
             <ListRow
               icon={<IconChip name="document-text-outline" color={colors.txtSecondary} />}
               title="Terms of Service"
               subtitle="Read our terms"
-              onPress={() => openUrl(EXTERNAL_URLS.terms)}
+              onPress={() => router.push("/settings/terms" as Href)}
             />
             <ListRow
               icon={<IconChip name="shield-outline" color={colors.txtSecondary} />}
               title="Privacy Policy"
               subtitle="How we handle your data"
-              onPress={() => openUrl(EXTERNAL_URLS.privacy)}
+              onPress={() => router.push("/settings/privacy" as Href)}
               last
             />
           </Card>
@@ -208,7 +188,7 @@ export default function UserSettingsScreen() {
 
         <View className="items-center pb-8">
           <EyebrowTight tone="muted" className="tracking-[0.2em]">
-            pada mobile companion v1.0.0
+            PADA mobile companion v1.0.0
           </EyebrowTight>
         </View>
       </ScrollView>

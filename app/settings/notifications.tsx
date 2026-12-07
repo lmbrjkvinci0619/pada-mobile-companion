@@ -6,7 +6,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useSettingsStore } from "@/store/settingsStore";
+import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
+import { queryKeys } from "@/lib/queryKeys";
+import { registerForPushNotificationsAsync } from "@/services/notifications";
 import { fetchUserPreferences, saveUserPreferences } from "@/services/preferences";
 import { clearHiddenAnnouncements, getHiddenAnnouncementCount } from "@/services/announcements";
 import * as Notifications from "expo-notifications";
@@ -178,6 +181,7 @@ export default function NotificationSettingsScreen() {
   useAuthRedirect();
   const colors = useColors();
   const { user } = useAuthStore();
+  const queryClient = useQueryClient();
   const {
     notifications,
     isLoadingPreferences,
@@ -234,8 +238,14 @@ export default function NotificationSettingsScreen() {
     }
     setNotifications(localNotifications);
     const success = await savePreferences(user.id);
-    if (success) Alert.alert("Success", "Notification settings saved");
-    else Alert.alert("Error", "Failed to save settings. Please try again.");
+    if (success) {
+      if (localNotifications.pushEnabled) {
+        void registerForPushNotificationsAsync(user.id).catch(() => {});
+      }
+      Alert.alert("Success", "Notification settings saved");
+    } else {
+      Alert.alert("Error", "Failed to save settings. Please try again.");
+    }
   };
 
   const handleRefresh = useCallback(async () => {
@@ -291,6 +301,9 @@ export default function NotificationSettingsScreen() {
           onPress: async () => {
             await clearHiddenAnnouncements();
             setHiddenCount(0);
+            if (user?.id) {
+              void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+            }
             setIsRefreshing((prev) => !prev);
           },
         },

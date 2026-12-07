@@ -1,4 +1,5 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient, UseQueryOptions } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
 import * as announcementsApi from "@/services/announcements";
 import type { Announcement } from "@/types";
@@ -7,6 +8,15 @@ import { STALE_TIME } from "@/constants/cache";
 const DEFAULT_RETRY = 2;
 
 export function useAnnouncements(userId: string, options?: UseQueryOptions<Announcement[], Error>) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!userId) return;
+    return announcementsApi.subscribeToAnnouncements(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(userId) });
+    });
+  }, [userId, queryClient]);
+
   return useQuery({
     queryKey: queryKeys.announcements.all(userId || "none"),
     queryFn: () => announcementsApi.fetchAnnouncements(userId).then((r) => r.data),
