@@ -265,6 +265,7 @@ export async function loginWithCredentials(
 
       recordFailedLogin(identifier);
       logSecurityEvent(SecurityEventType.LOGIN_FAILURE, {
+        userId: identifier,
         metadata: { reason: status === 401 || status === 400 ? "invalid_credentials" : `http_${status}` },
       });
       return {
@@ -276,12 +277,15 @@ export async function loginWithCredentials(
     clearLoginRateLimit(identifier);
 
     const fpChanged = await checkDeviceFingerprintChange();
+    setDeviceIdentifier(getDeviceFingerprint());
     if (fpChanged) {
       logSecurityEvent(SecurityEventType.LOGIN_SUCCESS, {
+        userId: identifier,
         metadata: { rememberMe, deviceFingerprintChanged: true },
       });
     } else {
       logSecurityEvent(SecurityEventType.LOGIN_SUCCESS, {
+        userId: identifier,
         metadata: { rememberMe },
       });
     }
@@ -297,9 +301,10 @@ export async function loginWithCredentials(
       expiresAt: expiry,
     };
 
+    await saveDeviceFingerprint();
+
     if (rememberMe) {
       await saveTokens(tokens);
-      await saveDeviceFingerprint();
     } else {
       memoryTokens = tokens;
       memoryOnlySession = true;

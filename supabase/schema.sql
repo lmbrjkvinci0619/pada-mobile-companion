@@ -31,6 +31,27 @@ CREATE TABLE IF NOT EXISTS divisions (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Reconcile databases created before these columns existed (see announcements note below).
+-- CREATE TABLE IF NOT EXISTS does not alter existing tables, so add them here.
+-- Columns are added nullable so existing rows are unaffected.
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS division TEXT;
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS sport TEXT DEFAULT 'Ultimate Frisbee';
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+ALTER TABLE team_members ADD COLUMN IF NOT EXISTS topscore_person_id TEXT;
+ALTER TABLE team_members ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'member';
+ALTER TABLE team_members ADD COLUMN IF NOT EXISTS joined_at TIMESTAMPTZ DEFAULT NOW();
+
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS topscore_division_id TEXT;
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS sport TEXT;
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS season TEXT;
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
 -- Announcements table
 CREATE TABLE IF NOT EXISTS announcements (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -47,6 +68,21 @@ CREATE TABLE IF NOT EXISTS announcements (
   expires_at TIMESTAMPTZ
 );
 
+-- Reconcile databases created before these columns existed.
+-- CREATE TABLE IF NOT EXISTS does not alter existing tables, so add them here.
+-- Safe to re-run (IF NOT EXISTS); NOT NULL only with a default so existing rows are fine.
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS author_id TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS author_name TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS author_role TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS announcement_type TEXT NOT NULL DEFAULT 'league_longterm';
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS target_type TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS target_id TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS content TEXT;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS is_urgent BOOLEAN DEFAULT FALSE;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+
 -- Read receipts for announcements
 CREATE TABLE IF NOT EXISTS announcement_reads (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -55,6 +91,10 @@ CREATE TABLE IF NOT EXISTS announcement_reads (
   read_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (announcement_id, user_id)
 );
+
+ALTER TABLE announcement_reads ADD COLUMN IF NOT EXISTS announcement_id UUID REFERENCES announcements(id) ON DELETE CASCADE;
+ALTER TABLE announcement_reads ADD COLUMN IF NOT EXISTS user_id TEXT;
+ALTER TABLE announcement_reads ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ DEFAULT NOW();
 
 
 -- User push notification preferences
@@ -75,6 +115,21 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Reconcile databases created before these columns existed (see announcements note above).
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS push_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS announcements_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS notification_timing TEXT DEFAULT 'immediate';
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS announcement_categories TEXT[] DEFAULT ARRAY['all'];
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS score_notifications_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS league_announcements_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS game_announcements_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS pada_org_announcements_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS schedule_reminders_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_start TIME;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_end TIME;
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
 -- User push tokens for notifications
 CREATE TABLE IF NOT EXISTS user_push_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -86,6 +141,13 @@ CREATE TABLE IF NOT EXISTS user_push_tokens (
   updated_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (topscore_person_id, push_token)
 );
+
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS topscore_person_id TEXT;
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS push_token TEXT;
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS device_id TEXT;
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS platform TEXT DEFAULT 'expo';
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE user_push_tokens ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
 -- In-app feedback submissions (bug reports and feature requests)
 CREATE TABLE IF NOT EXISTS feedback (
@@ -99,6 +161,15 @@ CREATE TABLE IF NOT EXISTS feedback (
   topscore_person_id TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS subject TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS app_version TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS platform TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS os_version TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS topscore_person_id TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 -- ROW LEVEL SECURITY
 -- 1. Announcements Policies
@@ -117,26 +188,41 @@ CREATE INDEX IF NOT EXISTS idx_announcements_expires_at ON announcements(expires
 CREATE INDEX IF NOT EXISTS idx_announcements_type ON announcements(announcement_type);
 CREATE INDEX IF NOT EXISTS idx_announcements_author_id ON announcements(author_id);
 
--- 5. Announcement Reads - users can only see/modify their own
+-- 5. Announcement Reads
+-- The app talks to Supabase with the anon key and carries NO Supabase JWT
+-- (identity comes from the TopScore OAuth token, which Supabase cannot see),
+-- so JWT-claim-based policies would block every client read/write.
+-- Read receipts are non-sensitive (which person read which announcement id),
+-- so we allow anonymous SELECT and INSERT. No UPDATE/DELETE is granted.
 ALTER TABLE announcement_reads ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Anyone can manage their own reads" ON announcement_reads;
 DROP POLICY IF EXISTS "Users manage own announcement reads" ON announcement_reads;
-CREATE POLICY "Users manage own announcement reads" ON announcement_reads
-  FOR ALL USING (user_id = current_setting('request.jwt.claims', true)::json->>'topscore_person_id');
+DROP POLICY IF EXISTS "Anyone can read announcement reads" ON announcement_reads;
+DROP POLICY IF EXISTS "Anyone can insert announcement reads" ON announcement_reads;
+CREATE POLICY "Anyone can read announcement reads" ON announcement_reads
+  FOR SELECT USING (true);
+CREATE POLICY "Anyone can insert announcement reads" ON announcement_reads
+  FOR INSERT WITH CHECK (true);
 
--- 6. User Preferences - defense in depth (writes go through edge function with service role)
+-- 6. User Preferences - service-role only.
+-- The app never reaches this table directly with a working identity: clients
+-- carry no Supabase JWT, so JWT-claim policies would match nothing and silently
+-- drop every write. All reads/writes go through the `user-preferences` edge
+-- function, which validates the caller's TopScore token and uses the service
+-- role (which bypasses RLS). No anon policies are granted on purpose:
+-- preferences can contain quiet-hours / notification behavior per user.
 ALTER TABLE user_preferences ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can manage their own preferences" ON user_preferences;
 DROP POLICY IF EXISTS "Users manage own preferences" ON user_preferences;
-CREATE POLICY "Users manage own preferences" ON user_preferences
-  FOR ALL USING (topscore_person_id = current_setting('request.jwt.claims', true)::json->>'topscore_person_id');
 
--- 7. User Push Tokens - defense in depth (writes go through edge function with service role)
+-- 7. User Push Tokens - service-role only.
+-- Same model as user_preferences: all reads/writes go through the
+-- `register-push-token` edge function (TopScore-token validated, service role).
+-- Push tokens are bearer credentials for sending notifications to a device,
+-- so they must not be readable/writable by the anon key.
 ALTER TABLE user_push_tokens ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can manage their own push tokens" ON user_push_tokens;
 DROP POLICY IF EXISTS "Users manage own push tokens" ON user_push_tokens;
-CREATE POLICY "Users manage own push tokens" ON user_push_tokens
-  FOR ALL USING (topscore_person_id = current_setting('request.jwt.claims', true)::json->>'topscore_person_id');
 
 -- 8. Feedback - anonymous inserts only, rows are never readable from the client
 ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
@@ -147,9 +233,23 @@ CREATE POLICY "Anyone can submit feedback" ON feedback
 CREATE POLICY "No direct reads of feedback" ON feedback
   FOR SELECT USING (false);
 
--- Note: These RLS policies rely on topscore_person_id being set in JWT claims.
--- Currently the app uses edge functions with service role key for writes, so RLS is
--- defense-in-depth. Ensure Supabase JWT configuration includes topscore_person_id claim.
+-- Note: the app never holds a Supabase JWT (identity is the TopScore OAuth
+-- token), so RLS policies must not depend on request.jwt.claims. Privileged
+-- access goes through edge functions (service role); the anon key can only
+-- read announcements + announcement_reads and insert announcement_reads.
+
+-- Enable realtime for announcements so supabase.channel('postgres_changes')
+-- subscriptions in the app actually fire. Idempotent.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'announcements'
+     ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE announcements;
+  END IF;
+END $$;
 
 -- Add indexes for announcement reads (user + announcement lookups)
 CREATE INDEX IF NOT EXISTS idx_announcement_reads_user_id ON announcement_reads(user_id);

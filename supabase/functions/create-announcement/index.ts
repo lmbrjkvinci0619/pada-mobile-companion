@@ -53,6 +53,33 @@ serve(async (req) => {
       });
     }
 
+    const trimmedTitle = String(title).trim();
+    const trimmedContent = String(content).trim();
+    if (trimmedTitle.length === 0 || trimmedContent.length === 0) {
+      return new Response(JSON.stringify({ error: "Title and content must not be empty" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (trimmedTitle.length > 200 || trimmedContent.length > 5000) {
+      return new Response(JSON.stringify({ error: "Title or content exceeds maximum length" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (typeof targetId !== "string" || targetId.length > 200 || !/^[A-Za-z0-9_\-:.]+$/.test(targetId)) {
+      return new Response(JSON.stringify({ error: "Invalid target_id" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (expiresAt !== undefined && expiresAt !== null && Number.isNaN(Date.parse(expiresAt))) {
+      return new Response(JSON.stringify({ error: "Invalid expiresAt timestamp" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const finalAnnouncementType = announcementType || "league_longterm";
     if (!ANNOUNCEMENT_TYPES.includes(finalAnnouncementType)) {
       return new Response(JSON.stringify({ error: `Invalid announcement_type. Must be one of: ${ANNOUNCEMENT_TYPES.join(", ")}` }), {
@@ -135,6 +162,12 @@ serve(async (req) => {
     }
     
     // 2. Check permissions based on hierarchy
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      return new Response(JSON.stringify({ error: "Function is not configured" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     let canCreate = false;
     let authorRole: string = "member";
@@ -197,8 +230,8 @@ serve(async (req) => {
           announcement_type: finalAnnouncementType,
           target_type: finalTargetType,
           target_id: finalTargetId,
-          title: title,
-          content: content,
+          title: trimmedTitle,
+          content: trimmedContent,
           is_urgent: isUrgent || false,
           expires_at: expiresAt || null,
         },
@@ -208,6 +241,24 @@ serve(async (req) => {
 
     if (insertResult.error) {
       throw insertResult.error;
+    }
+
+    // Fire the push-notification pipeline for the new announcement.
+    // Authenticated with the service role key; never blocks the response on failure.
+    try {
+      const notifyRes = await fetch(`${SUPABASE_URL}/functions/v1/notify-urgent-announcement`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+        body: JSON.stringify({ record: insertResult.data, topscoreToken }),
+      });
+      if (!notifyRes.ok) {
+        console.error("notify-urgent-announcement returned", notifyRes.status, await notifyRes.text());
+      }
+    } catch (notifyErr) {
+      console.error("Failed to invoke notify-urgent-announcement:", notifyErr);
     }
 
     return new Response(JSON.stringify(insertResult.data), {

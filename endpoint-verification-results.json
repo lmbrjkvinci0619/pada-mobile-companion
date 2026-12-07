@@ -1,138 +1,830 @@
 {
-  "timestamp": "2026-07-02T23:05:01.933Z",
-  "summary": {
-    "total": 11,
-    "working": 5,
-    "broken": 6
-  },
-  "findings": {
-    "critical": [
-      "/api/events/{id} does not exist - 404 - MUST USE: /api/events?id={id}",
-      "/api/persons/{id} does not exist - 404 - ONLY /api/persons/me is available",
-      "/api/teams/{id} does not exist - 404 - MUST USE: /api/teams/show?id={id}",
-      "/api/schedule does not exist - 404",
-      "/api/teams requires mandatory parameters (event_id, person_id, or id)",
-      "/api/registrations requires parameters and authentication"
-    ],
-    "working": [
-      "/api/persons/me works correctly",
-      "/api/events works for list with pagination",
-      "/api/teams works with event_id or person_id parameters",
-      "/api/games works with event_id parameter"
-    ],
-    "notes": [
-      "TopScore uses NON-STANDARD REST patterns - single resource endpoints use query params NOT path params",
-      "GET /api/events - list with pagination (page, per_page)",
-      "GET /api/events?id=X - single event (uses query param)",
-      "GET /api/teams/show?id=X - single team (uses /teams/show endpoint)",
-      "GET /api/games?event_id=X - games/schedule for an event"
-    ]
-  },
-  "results": [
+  "timestamp": "2026-12-07T20:51:23.706Z",
+  "totalEndpoints": 140,
+  "verifiedEndpoints": [
     {
-      "path": "/api/persons/me",
+      "path": "/api/memberships",
       "method": "GET",
-      "description": "Current user",
-      "status": 200,
-      "works": true,
-      "count": 22,
-      "notes": "Returns current authenticated user's profile"
-    },
-    {
-      "path": "/api/events?per_page=1",
-      "method": "GET",
-      "description": "List events",
-      "status": 200,
-      "works": true,
-      "count": 620,
-      "notes": "Returns paginated list of events"
-    },
-    {
-      "path": "/api/teams?event_id=100000&per_page=1",
-      "method": "GET",
-      "description": "Teams for event",
-      "status": 200,
-      "works": true,
-      "count": 16,
-      "notes": "Teams filtered by event"
-    },
-    {
-      "path": "/api/teams?person_id=223042",
-      "method": "GET",
-      "description": "Teams for person",
-      "status": 200,
-      "works": true,
-      "count": 22,
-      "notes": "Teams the person is member of"
-    },
-    {
-      "path": "/api/games?event_id=100000&per_page=1",
-      "method": "GET",
-      "description": "Games for event",
-      "status": 200,
-      "works": true,
-      "count": 94,
-      "notes": "Game schedule/results for event - NOT /api/schedule"
-    },
-    {
-      "path": "/api/registrations?event_id=100000",
-      "method": "GET",
-      "description": "Registrations for event",
-      "status": 403,
-      "works": false,
-      "count": 0,
-      "notes": "Requires authentication - returns 403 Forbidden"
-    },
-    {
-      "path": "/api/registrations?person_id=223042",
-      "method": "GET",
-      "description": "Registrations for person",
-      "status": 400,
-      "works": false,
-      "count": 0,
-      "notes": "Requires authentication - returns 400 Bad Request"
-    },
-    {
-      "path": "/api/events/100000",
-      "method": "GET",
-      "description": "Single event (DOES NOT EXIST)",
-      "status": 404,
-      "works": false,
-      "count": 0,
-      "notes": "BROKEN - Use /api/events?id=100000 instead"
-    },
-    {
-      "path": "/api/persons/223042",
-      "method": "GET",
-      "description": "Single person (DOES NOT EXIST)",
-      "status": 404,
-      "works": false,
-      "count": 0,
-      "notes": "BROKEN - TopScore does not allow fetching arbitrary users by ID, only /api/persons/me"
-    },
-    {
-      "path": "/api/teams/1",
-      "method": "GET",
-      "description": "Single team (DOES NOT EXIST)",
-      "status": 404,
-      "works": false,
-      "count": 0,
-      "notes": "BROKEN - Use /api/teams/show?id=1 instead"
-    },
-    {
-      "path": "/api/schedule",
-      "method": "GET",
-      "description": "Schedule (DOES NOT EXIST)",
-      "status": 404,
-      "works": false,
-      "count": 0,
-      "notes": "BROKEN - Use /api/games?event_id=X for game schedule"
+      "status": "DOCUMENTED"
     }
   ],
-  "correctUsage": {
-    "eventById": "/api/events?id=100000",
-    "teamById": "/api/teams/show?id=1",
-    "personById": "NOT POSSIBLE - only /api/persons/me works",
-    "scheduleForEvent": "/api/games?event_id=100000"
-  }
+  "notDocumentedEndpoints": [
+    {
+      "path": "/api/family",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/family/invite",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/memberships/purchase",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/attendance",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/attendance",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/bracket",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/standings",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/pools/{name}/standings",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/standings",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/waivers",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/waivers/{id}/sign",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/waivers",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/polls",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/polls",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/polls/{id}",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/polls/{id}/vote",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/notifications",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/notifications/read-all",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/mail",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/mail/send",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/practices",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/practices",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/practices/{id}",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/practices/{id}",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/practices/{id}/attendance",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/roster",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/roster/{person_id}",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/roster/invite",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/roster/invitations",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/roster/invitations/{id}",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/stats",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/attendance",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/articles",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/articles/{slug}",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/locations",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/locations",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/roster-invitations/{id}/respond",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/roster",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/roster/settings",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/attendance/survey",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/attendance/survey",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/persons/search",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/search",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/registrations/{id}",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/registrations/{id}",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/schedule/export",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/schedule/url",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/persons/{id}/registrations",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/teams/{id}/registrations",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/events/{id}/registrations",
+      "method": "GET",
+      "status": "NOT_IN_HELP"
+    },
+    {
+      "path": "/api/persons/{id}",
+      "method": "POST",
+      "status": "NOT_IN_HELP"
+    }
+  ],
+  "allDocumentedEndpoints": [
+    {
+      "method": "GET",
+      "path": "/api/help"
+    },
+    {
+      "method": "POST",
+      "path": "/api/oauth/server"
+    },
+    {
+      "method": "GET",
+      "path": "/api/me"
+    },
+    {
+      "method": "POST",
+      "path": "/api/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth_connect_session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/events"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/basic/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/basic/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/basic/mode"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/basic/reservations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/events/final_standings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/edit-data-collection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/event_series/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/basic/editPricePointsOrder"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/taggings/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/taggings/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/games"
+    },
+    {
+      "method": "GET",
+      "path": "/api/games/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/games/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/games/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/games/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/games/report-score"
+    },
+    {
+      "method": "GET",
+      "path": "/api/games/filter_variables"
+    },
+    {
+      "method": "GET",
+      "path": "/api/game_appearances"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game_appearances/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game_appearances/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game_appearances/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/surveys"
+    },
+    {
+      "method": "GET",
+      "path": "/api/surveys/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/surveys/clone"
+    },
+    {
+      "method": "POST",
+      "path": "/api/refunds/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/refunds/reverse"
+    },
+    {
+      "method": "GET",
+      "path": "/api/transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/transactions/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/transactions/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/transactions/edit"
+    },
+    {
+      "method": "GET",
+      "path": "/api/coupons"
+    },
+    {
+      "method": "GET",
+      "path": "/api/coupons/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coupons/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coupons/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coupons/batch"
+    },
+    {
+      "method": "GET",
+      "path": "/api/products"
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/products/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/products/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/products/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/products/edit_family"
+    },
+    {
+      "method": "GET",
+      "path": "/api/membership-tiers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/membership-tiers/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/membership-tiers/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/membership-tiers/set-rule"
+    },
+    {
+      "method": "POST",
+      "path": "/api/membership-requirement/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/membership-requirement/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/registrations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/registrations/count"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/validate-step"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/batch"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/auto-drawt"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/import-team-roster"
+    },
+    {
+      "method": "POST",
+      "path": "/api/registrations/import-teams"
+    },
+    {
+      "method": "GET",
+      "path": "/api/divisions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/divisions/final_results"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fields/edit"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fields"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fields/new"
+    },
+    {
+      "method": "GET",
+      "path": "/api/subfields"
+    },
+    {
+      "method": "POST",
+      "path": "/api/subfields/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/subfields/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/subfields/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/field_atoms"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_atoms/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_atoms/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_atoms/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/team-ratings/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/team-ratings/reset"
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams"
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams/show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams/mailing-list"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-award/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-award/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-award/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-note/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-note/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-meta/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-meta/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-meta/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/person-meta/batch"
+    },
+    {
+      "method": "GET",
+      "path": "/api/persons"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/send-message"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/new-family-persons"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/edit-family-persons"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/request-join-family"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/validate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/persons/membership-lookup"
+    },
+    {
+      "method": "GET",
+      "path": "/api/persons/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/schools"
+    },
+    {
+      "method": "GET",
+      "path": "/api/session_days"
+    },
+    {
+      "method": "GET",
+      "path": "/api/session_intervals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/session_day_registrations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/event_product_attributes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/game-actions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game-actions/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game-actions/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game-actions/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game-actions/cumulative-stats"
+    },
+    {
+      "method": "POST",
+      "path": "/api/game-actions/bulk-sumbission"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pricing_rules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/field_reservations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/schedule/timeslots/subfield/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/schedule/timeslots/subfield/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/field_timeslots"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_timeslots/new"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_timeslots/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/field_timeslots/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/subscriptions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/site_event_waivers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/site_event_surveys"
+    },
+    {
+      "method": "GET",
+      "path": "/api/baggage_groups"
+    },
+    {
+      "method": "GET",
+      "path": "/api/schedule_templates"
+    },
+    {
+      "method": "GET",
+      "path": "/api/export_templates"
+    },
+    {
+      "method": "POST",
+      "path": "/api/featureFlagEnable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/featureFlagDisable"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memberships"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memberships/edit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memberships/new"
+    }
+  ]
 }
