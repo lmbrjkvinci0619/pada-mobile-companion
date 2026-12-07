@@ -1,0 +1,140 @@
+import { mapEvent, mapGame, mapGameAppearance, mapPerson } from "./topscore";
+
+describe("TopScore mappers", () => {
+  describe("mapPerson", () => {
+    it("uses the id field returned by /api/persons/me", () => {
+      const user = mapPerson({
+        id: 223042,
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+      } as never);
+
+      expect(user.id).toBe("223042");
+    });
+
+    it("prefers person_id when present", () => {
+      const user = mapPerson({
+        person_id: 42,
+        id: 99,
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+      } as never);
+
+      expect(user.id).toBe("42");
+    });
+  });
+
+  describe("mapEvent", () => {
+    it("maps TopScore start/end fields", () => {
+      const event = mapEvent({
+        id: 176618,
+        name: "Philly Pups Fall Competitive 2026",
+        start: "2026-09-03",
+        end: "2026-11-07",
+      } as never);
+
+      expect(event.startDate).toBe("2026-09-03");
+      expect(event.endDate).toBe("2026-11-07");
+      expect(event.title).toBe("Philly Pups Fall Competitive 2026");
+    });
+
+    it("maps an embedded Location", () => {
+      const event = mapEvent({
+        id: 1,
+        name: "Event",
+        start: "2026-01-01",
+        Location: {
+          id: 1,
+          formatted_address: "Philadelphia",
+          locality: "Philadelphia",
+          region: "PA",
+          postal_code: "19103",
+        },
+      } as never);
+
+      expect(event.location?.name).toBe("Philadelphia");
+      expect(event.location?.city).toBe("Philadelphia");
+      expect(event.location?.state).toBe("PA");
+      expect(event.location?.zip).toBe("19103");
+    });
+  });
+
+  describe("mapGame", () => {
+    it("maps game timestamps, teams and score", () => {
+      const game = mapGame({
+        id: 2064032,
+        event_id: 176618,
+        event_name: "Philly Pups Fall Competitive 2026",
+        start_date: "2026-11-07",
+        start_time: "11:45:00",
+        start_datetime_tz: "2026-11-07 11:45:00",
+        home_team_description: "08 Teammates",
+        away_team_description: "Lucky 13 - Bridget and John",
+        home_score: 13,
+        away_score: 9,
+        status: "has_outcome",
+        field_name: "Field 2",
+        field_number: 2,
+      } as never);
+
+      expect(game.type).toBe("game");
+      expect(game.status).toBe("completed");
+      expect(game.startDate).toBe("2026-11-07T11:45:00");
+      expect(game.title).toBe("08 Teammates vs Lucky 13 - Bridget and John");
+      expect(game.teamName).toBe("08 Teammates");
+      expect(game.opponentName).toBe("Lucky 13 - Bridget and John");
+      expect(game.eventName).toBe("Philly Pups Fall Competitive 2026");
+      expect(game.eventId).toBe("176618");
+      expect(game.fieldName).toBe("Field 2");
+      expect(game.score?.homeScore).toBe(13);
+      expect(game.score?.awayScore).toBe(9);
+    });
+
+    it("treats scheduled games as scheduled", () => {
+      const game = mapGame({
+        id: 1,
+        start_date: "2026-12-05",
+        start_time: "19:00:00",
+        home_team_description: "Home",
+        away_team_description: "Away",
+        status: "scheduled",
+      } as never);
+
+      expect(game.status).toBe("scheduled");
+      expect(game.startDate).toBe("2026-12-05T19:00:00");
+      expect(game.score).toBeUndefined();
+    });
+  });
+
+  describe("mapGameAppearance", () => {
+    it("maps attending, maybe, and declined statuses", () => {
+      expect(mapGameAppearance({ person_id: 1, is_attending: 1 })).toEqual({
+        personId: "1",
+        isAttending: true,
+        status: "attending",
+      });
+      expect(mapGameAppearance({ person_id: 2, is_attending: 2 })).toEqual({
+        personId: "2",
+        isAttending: false,
+        status: "maybe",
+      });
+      expect(mapGameAppearance({ person_id: 3, is_attending: 0 })).toEqual({
+        personId: "3",
+        isAttending: false,
+        status: "declined",
+      });
+    });
+  });
+
+  it("preserves rawType on mapEvent", () => {
+    const event = mapEvent({
+      id: 10,
+      name: "Summer League",
+      type: "league",
+    } as never);
+    expect(event.type).toBe("other");
+    expect(event.rawType).toBe("league");
+  });
+});

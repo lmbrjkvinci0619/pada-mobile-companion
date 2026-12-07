@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { useAuthStore } from "@/store/authStore";
 import { queryKeys } from "@/lib/queryKeys";
 import * as teamsApi from "@/services/api/teams";
 import type { Team, TeamMember } from "@/types";
@@ -6,10 +8,17 @@ import { STALE_TIME } from "@/constants/cache";
 
 const DEFAULT_RETRY = 2;
 
-export function useTeams(options?: teamsApi.FetchTeamsOptions, queryOptions?: UseQueryOptions<Team[], Error, Team[]>) {
+export function useTeams(
+  options?: teamsApi.FetchTeamsOptions,
+  queryOptions?: Omit<UseQueryOptions<Team[], Error, Team[]>, "queryKey" | "queryFn">,
+) {
+  const queryKey = options?.eventId
+    ? (["teams", "event", options.eventId] as const)
+    : queryKeys.teams.byPerson(options?.personId ?? "", options?.active ?? false);
   return useQuery({
-    queryKey: queryKeys.teams.all,
+    queryKey,
     queryFn: ({ signal }) => teamsApi.fetchTeams(options, signal).then(r => r.data),
+    enabled: !!options?.personId || !!options?.eventId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.teams,
     ...queryOptions,
@@ -27,11 +36,30 @@ export function useTeam(teamId: string, options?: UseQueryOptions<Team | undefin
   });
 }
 
-export function useTeamRoster(teamId: string, options?: UseQueryOptions<TeamMember[], Error>) {
+export function useTeamRoster(
+  teamId: string,
+  options?: teamsApi.FetchTeamRosterOptions,
+  queryOptions?: UseQueryOptions<TeamMember[], Error>
+) {
   return useQuery({
-    queryKey: queryKeys.teams.roster(teamId),
-    queryFn: ({ signal }) => teamsApi.fetchTeamRoster(teamId, signal),
-    enabled: !!teamId,
+    queryKey: queryKeys.teams.roster(teamId, options?.eventId),
+    queryFn: ({ signal }) => teamsApi.fetchTeamRoster(teamId, options ?? {}, signal),
+    enabled: !!teamId && !!options?.eventId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.roster,
+    ...queryOptions,
+  });
+}
+
+export function useTeamCaptains(
+  teamId: string,
+  eventId?: string,
+  options?: UseQueryOptions<TeamMember[], Error>
+) {
+  return useQuery({
+    queryKey: queryKeys.teams.captains(teamId, eventId),
+    queryFn: ({ signal }) => teamsApi.fetchTeamCaptains(teamId, eventId, signal),
+    enabled: !!teamId && !!eventId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.roster,
     ...options,
@@ -80,4 +108,10 @@ export function useTeamStandings(teamId: string, options?: UseQueryOptions<impor
     staleTime: STALE_TIME.standings,
     ...options,
   });
+}
+
+export function useUserTeamIds(): ReadonlySet<string> {
+  const { user } = useAuthStore();
+  const { data: teams = [] } = useTeams({ personId: user?.id, perPage: 100 });
+  return useMemo(() => new Set(teams.map((t) => t.id)), [teams]);
 }

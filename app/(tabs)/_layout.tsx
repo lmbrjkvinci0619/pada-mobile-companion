@@ -1,9 +1,18 @@
-import React, { useCallback, useMemo } from "react";
-import { Tabs, Redirect } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { Tabs, Redirect, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { View, type ColorValue, type NativeColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements } from "@/hooks/useApi";
+import { filterAnnouncementsByPreferences } from "@/lib/alerts";
+import { queryKeys } from "@/lib/queryKeys";
+import {
+  registerForPushNotificationsAsync,
+  setupNotificationListeners,
+} from "@/services/notifications";
 import { useColors } from "@/lib/tokens";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight } from "@/components/ui";
@@ -43,11 +52,55 @@ function iconColor(color: ColorValue): string | NativeColorValue | undefined {
 
 export default function TabsLayout() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
+  const { notifications, loadPreferences } = useSettingsStore();
+  const queryClient = useQueryClient();
   const { data: announcements = [] } = useAnnouncements(user?.id || "");
   const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const loadedPrefsUserRef = useRef<string | null>(null);
+  // Android draws the system navigation bar over the app in edge-to-edge mode.
+  // The tab bar must reserve that space or the nav buttons cover the labels.
+  const bottomInset = Math.max(insets.bottom, 0);
+  const tabBarHeight = 64 + bottomInset;
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    if (loadedPrefsUserRef.current !== user.id) {
+      loadedPrefsUserRef.current = user.id;
+      void loadPreferences(user.id);
+    }
+  }, [isAuthenticated, user?.id, loadPreferences]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || !notifications.pushEnabled) return;
+    void registerForPushNotificationsAsync(user.id).catch(() => {});
+  }, [isAuthenticated, user?.id, notifications.pushEnabled]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    return setupNotificationListeners(
+      () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+      },
+      (_notification, data) => {
+        if (typeof data?.announcementId === "string" && data.announcementId) {
+          router.push(`/announcements/${data.announcementId}`);
+        } else if (typeof data?.gameId === "string" && data.gameId) {
+          router.push(`/games/${data.gameId}`);
+        } else if (typeof data?.eventId === "string" && data.eventId) {
+          router.push(`/events/${data.eventId}`);
+        }
+      },
+    );
+  }, [isAuthenticated, user?.id, queryClient]);
+
+  const visibleAnnouncements = useMemo(
+    () => filterAnnouncementsByPreferences(announcements, notifications),
+    [announcements, notifications],
+  );
   const unreadCount = useMemo(
-    () => announcements.filter((a) => !a.isRead).length,
-    [announcements],
+    () => visibleAnnouncements.filter((a) => !a.isRead).length,
+    [visibleAnnouncements],
   );
 
   if (isLoading) return <TabsLoading />;
@@ -71,8 +124,8 @@ export default function TabsLayout() {
           backgroundColor: colors.bg,
           borderTopColor: colors.surfaceBorder,
           borderTopWidth: 1,
-          height: 64,
-          paddingBottom: 8,
+          height: tabBarHeight,
+          paddingBottom: 8 + bottomInset,
           paddingTop: 8,
         },
         tabBarActiveTintColor: colors.primary,
@@ -93,16 +146,6 @@ export default function TabsLayout() {
           title: "Home",
           tabBarAccessibilityLabel: "home",
           tabBarIcon: renderHomeIcon,
-        }}
-      />
-      <Tabs.Screen
-        name="registrations"
-        options={{
-          title: "My Registrations",
-          tabBarAccessibilityLabel: "my registrations",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={iconColor(color)} />
-          ),
         }}
       />
       <Tabs.Screen

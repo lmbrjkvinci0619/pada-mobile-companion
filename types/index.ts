@@ -77,36 +77,6 @@ export interface Membership {
   organizationName?: string;
 }
 
-// ─── Registrations ──────────────────────────────────────────────────────────
-
-export type RegistrationStatus =
-  | "accepted"
-  | "pending"
-  | "waitlisted"
-  | "incomplete"
-  | "inactive"
-  | "interested"
-  | "active"
-  | "paid"
-  | "refunded"
-  | "partial";
-
-export type RegistrationType = "team" | "league" | "event";
-
-export interface Registration {
-  id: string;
-  type: RegistrationType;
-  status: RegistrationStatus;
-  organizationName: string;
-  seasonName?: string;
-  startDate: string;  // ISO 8601
-  endDate?: string;
-  teamId?: string;
-  leagueId?: string;
-  eventId?: string;
-  division?: string;
-}
-
 // ─── Teams ───────────────────────────────────────────────────────────────────
 
 export type TeamRole = 
@@ -138,6 +108,7 @@ export interface TeamMember {
   phone?: string;
   status?: string;
   joinedAt?: string;
+  gender?: string;
 }
 
 export type RosterType = "active" | "standing" | "event";
@@ -153,6 +124,8 @@ export interface TeamRoster {
 export interface Team {
   id: string;
   name: string;
+  slug?: string;
+  registrationStatus?: string;
   division?: string;
   sport: string;
   season?: string;
@@ -273,10 +246,15 @@ export interface GameScore {
 export interface Event {
   id: string;
   type: EventType;
+  rawType?: string;
   status: EventStatus;
   title: string;
   startDate?: string;  // ISO 8601
   endDate?: string;
+  slug?: string;
+  eventName?: string;
+  eventId?: string;
+  fieldName?: string;
   location?: Location;
   teamId?: string;
   teamName?: string;
@@ -291,6 +269,9 @@ export interface Event {
   roundNumber?: number;
   gameNumber?: number;
   division?: string;
+  imageUrl?: string;
+  homeTeamLogoUrl?: string;
+  awayTeamLogoUrl?: string;
 }
 
 export interface ScheduleExport {
@@ -335,6 +316,12 @@ export interface AttendanceSurveyResponse {
   questionId: number;
   answer: string | boolean;
   points?: number;
+}
+
+export interface GameAppearance {
+  personId: string;
+  isAttending: boolean;
+  status: "attending" | "declined" | "maybe";
 }
 
 export interface EventAttendance {
@@ -446,20 +433,6 @@ export interface CalendarSubscription {
   icsToken: string;
   createdAt: string;
   lastSyncedAt?: string;
-}
-
-// ─── Articles / News ─────────────────────────────────────────────────────────
-
-export interface Article {
-  id: string;
-  title: string;
-  summary?: string;
-  content?: string;
-  slug?: string;
-  publishedAt?: string;
-  category?: string;
-  imageUrl?: string;
-  authorName?: string;
 }
 
 // ─── Waivers ─────────────────────────────────────────────────────────────────

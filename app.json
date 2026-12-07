@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "PadaHub",
+    "name": "PADA Buddy",
     "slug": "pada-buddy",
     "version": "1.0.0",
     "orientation": "default",
@@ -43,9 +43,11 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Allow PadaHub to access your calendar to export game schedules."
+          "calendarPermission": "Allow PADA Buddy to access your calendar to export game schedules."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

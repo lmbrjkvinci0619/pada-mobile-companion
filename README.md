@@ -6,10 +6,32 @@
 
 - **Authentication**: OAuth2 login with Pada.org / TopScore credentials.
 - **Registrations**: View all registered leagues, teams, and events.
-- **Teams**: Full team roster viewing, captain identification, and schedules.
-- **Schedule**: Calendar view with ICS export support.
+- **Teams**: The teams you are registered on (current + past seasons) with their game schedules.
+- **Schedule**: Your games from pada.org — week view by default, expandable to a month view, past and future.
+- **Explore**: PADA's own pages (About, Youth, Fields, Rules, Resources, …) rendered inside the app.
 - **Announcements**: Broadcasts from league admins and team captains.
 - **Live Score Reporting**: Captains can report game scores straight to the app.
+
+### Where the data comes from
+
+| Screen | TopScore endpoint |
+|---|---|
+| Teams | `GET /api/teams?person_id={personId}` (`active=true` for the current season) |
+| Schedule | `GET /api/games?person_id={personId}&min_date=…&max_date=…` |
+| Team schedule | `GET /api/games?team_id={teamId}` |
+| Game detail | `GET /api/games/show?id={gameId}` |
+| Event detail | `GET /api/events?id={eventId}&fields[]=Location` |
+| Team detail | `GET /api/teams/show?id={teamId}` |
+| Explore events | `GET /api/events?start=current&fields[]=Location` |
+| Profile | `GET /api/persons/me` |
+
+TopScore has no articles/pages endpoint, so the Explore pages are the real pada.org
+pages rendered in an in-app WebView (`app/browse.tsx`) instead of API data.
+
+Single-record lookups (`/api/events?id=…`, `/api/games/show?id=…`,
+`/api/teams/show?id=…`) still return their record inside the envelope's `result`
+**array**. `lib/apiClient.ts` exposes `unwrapSingle()` for these; using a record
+directly without unwrapping yields an empty screen.
 
 ## Project Structure
 
@@ -25,20 +47,116 @@
 
 By default, the app runs in **Production Mode** using the real TopScore API. To use mock data instead, set `EXPO_PUBLIC_USE_MOCK_DATA=true` in `.env`.
 
-1. **Install Dependencies**
-   ```bash
-   npm install --legacy-peer-deps
+This project uses a **development build** (`expo-dev-client`), not Expo Go: it relies on native modules Expo Go does not ship (`react-native-maps`, `expo-glass-effect`, …).
+
+### 1. Install dependencies
+
+```bash
+npm install --legacy-peer-deps
+```
+
+### 2. Start Metro
+
+```bash
+npm run dev      # expo start --dev-client
+```
+
+### 3. Open the app
+
+- **Physical Android device** (no SDK or `adb` required): install a development build (step 4), open it, tap **Scan QR code**, and scan the terminal QR. Alternatively enter the URL printed on the `Metro:` line, for example `http://192.168.1.20:8081`. The phone must be on the same Wi-Fi as this machine.
+- **Android emulator or USB device**: install the Android SDK (see [Android SDK setup](#android-sdk-setup)), then press **a**, or run `npm run android` to build, install, and launch.
+- **iOS**: on macOS, press **i** or run `npm run ios`.
+- **Web**: `npm run web`.
+
+> The development-build QR encodes `exp+pada-buddy://?__expo_url=http://<host>:8081`. Do not scan it with Expo Go, and do not paste it into the launcher's server field — that field expects the plain `http://<host>:8081` URL.
+
+### 4. Build a development client
+
+Only needed once, and again whenever native dependencies change:
+
+```bash
+npx expo run:android   # local build, requires the Android SDK
+# or a cloud build (no SDK needed):
+npx eas-cli@latest build --profile development --platform android
+```
+
+### Android SDK setup
+
+`npm run android` and the **a** shortcut need `adb` and the Android SDK. If the CLI reports `Failed to resolve the Android SDK path` or `'adb' is not recognized`:
+
+1. Open Android Studio → **More Actions → SDK Manager** and install **Android SDK Platform-Tools**, an **SDK Platform**, and (for an emulator) **Android Emulator** plus a system image.
+2. Point the tools at the SDK (open a new terminal afterwards):
+
+   ```powershell
+   $sdk = "$env:LOCALAPPDATA\Android\Sdk"
+   [Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdk, "User")
+   [Environment]::SetEnvironmentVariable("ANDROID_SDK_ROOT", $sdk, "User")
+   [Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Android\Android Studio\jbr", "User")
+   $p = [Environment]::GetEnvironmentVariable("Path", "User")
+   [Environment]::SetEnvironmentVariable("Path", "$p;$sdk\platform-tools;$sdk\emulator", "User")
    ```
 
-2. **Start the Expo Development Server**
-   ```bash
-   npx expo start
-   ```
+3. Verify with `adb devices`, then run `npm run android`.
 
-3. **Run on Device / Emulator**
-   - Press **i** to open the iOS Simulator
-   - Press **a** to open the Android Emulator
-   - Scan the QR code with the Expo Go app on your physical device.
+## Troubleshooting
+
+### "Error loading app" in the development client
+
+The launcher shows this when it cannot fetch the JS bundle. The message tells you which URL it tried:
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `Expected URL scheme 'http' or 'https' but was 'exp+pada-buddy'` | A dev-client URL was used as the server address, or a stale *Recently opened* entry. | Tap **RESET** next to *Recently opened*, then connect to `http://<host>:8081`. |
+| `Invalid URL host: ""` | The URL has no host, e.g. a bare `http://` or `http://:8081`. | Enter the full server URL, host included: `http://192.168.1.20:8081`. |
+
+If the launcher keeps failing, clear its saved state and reopen the app from `npm run dev`:
+
+```bash
+adb shell pm clear org.pada.padahub
+```
+
+### Expo Go vs development build
+
+`npm run dev` targets the development build. To try Expo Go instead (limited native module support):
+
+```bash
+npm run dev:go
+```
+
+then scan the `exp://<host>:8081` URL with Expo Go.
+
+### Blank screen after startup
+
+If startup logs complete (`[FontDiag] native font loading is healthy`, `authStore: no tokens found, not
+authenticated`) and the route renders in the logs but the device shows nothing, the styling engine and the
+Expo SDK are out of step. `nativewind` and `react-native-css` are version-locked to each other *and* to an
+Expo SDK; a mismatched pair fails silently on native only, while the web build keeps rendering.
+
+| `nativewind` | `react-native-css` | Tested against |
+| --- | --- | --- |
+| `5.0.0-rc.2` | `4.0.0-rc.1` | Expo 58.1.x, RN 0.88.1, React 19.3, Reanimated 4.7.1, Worklets 0.13.0 |
+| `5.0.0-rc.1` | `3.1.0-rc.1` | Expo 57.x, RN 0.86.3 — **do not use on SDK 58** |
+
+Upgrade both together, keep `lightningcss` pinned (`overrides` in `package.json`), then restart Metro with
+`npx expo start --clear` so the cached CSS transform is rebuilt.
+
+### Stuck on "starting up"
+
+The root layout waits for `useAuthStore().initialize()` before rendering. If the startup logs show
+`Font loading failed … Cannot read property 'getAssetByID' of undefined`, `expo-asset` is resolving the
+`react-native` import to the `react-native-css` component proxy instead of the real module, so
+`Asset.fromModule()` cannot read `AssetRegistry`. `react-native-css` 4.x re-exports the full `react-native`
+surface from its shim; `metro.config.js` additionally pins that import back to the real `react-native` for
+`expo-asset`, so keep that override if you downgrade the styling engine.
+
+In development the app also logs a `[FontDiag]` block at startup (`lib/fontDiagnostics.ts`) with the
+platform, React Native and Expo package versions plus the result of each font-loading stage:
+
+| Stage | Failed / timed out means |
+| --- | --- |
+| `native-module` | `ExpoFontLoader` is missing from the build — the dev client predates the native modules. Rebuild it. |
+| `asset-download` | The `.ttf` could not be fetched from Metro — check the device can reach the Metro server on the LAN. |
+| `native-load` | The native font registration never settled — the dev client's native `expo-font` is out of sync. Rebuild it. |
 
 ## Moving to Production
 

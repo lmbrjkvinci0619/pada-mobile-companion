@@ -1,42 +1,59 @@
-import { apiClient, buildFieldsParam, MAX_PER_PAGE } from "@/lib/apiClient";
+import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
 import type { Team, TeamMember, TeamRole } from "@/types";
-import type { ApiTeam } from "@/types/api";
+import type { ApiTeam, ApiRosterMember, ApiPerson } from "@/types/api";
 import { mapTeam, mapRoster, mapRosterMember, mapLocation, mapStandingEntry } from "@/lib/mappers/topscore";
 import type { PaginatedResponse } from "@/types/api-response";
 
 // ─── Teams ────────────────────────────────────────────────────────────────────
 // CONFIRMED WORKING ENDPOINTS:
-// - GET  /api/teams                      - List teams (paginated)
+// - GET  /api/teams?person_id={id}       - Teams for person (REQUIRED: id/event_id/person_id/slug)
 // - GET  /api/teams/show?id={id}         - Team details (uses /teams/show endpoint!)
 // - GET  /api/teams?event_id=X           - Teams for event
-// - GET  /api/teams?person_id=X          - Teams for person
 // CONFIRMED BROKEN:
+// - GET  /api/teams                      - 400: "Must provide at least one of: id, event_id, person_id, slug"
 // - GET  /api/teams/{id}                 - Use /api/teams/show?id={id}
+// NOTE: embedded fields use PascalCase names (fields[]=Roster). Team rosters are
+// only returned to users with roster permission; everyone else gets a 403.
 
 export interface FetchTeamsOptions {
+  personId?: string;
+  eventId?: string;
+  active?: boolean;
   page?: number;
   perPage?: number;
   organizationId?: number;
 }
 
+const EMPTY_TEAMS: PaginatedResponse<Team> = {
+  data: [],
+  pagination: { page: 1, per_page: 0, total: 0, total_pages: 0 },
+};
+
 export async function fetchTeams(
   options: FetchTeamsOptions = {},
   signal?: AbortSignal
 ): Promise<PaginatedResponse<Team>> {
-  const { page = 1, perPage = 20, organizationId } = options;
+  const { personId, eventId, active, page = 1, perPage = 100, organizationId } = options;
+
+  if (!personId && !eventId) {
+    return EMPTY_TEAMS;
+  }
+
   const safePerPage = Math.min(Math.max(1, perPage), MAX_PER_PAGE);
-  const fieldsPart = buildFieldsParam(["locations", "roster", "record", "my_membership"]);
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(safePerPage),
   });
+  if (personId) params.set("person_id", personId);
+  if (eventId) params.set("event_id", eventId);
+  if (active) params.set("active", "true");
   if (organizationId) {
     params.set("organization_id", String(organizationId));
   }
 
   const { data: rawData, count } = await apiClient.getWithMeta<ApiTeam[]>(
-    `/api/teams?${params}&${fieldsPart}`,
+    `/api/teams?${params}`,
     { signal }
   );
 
@@ -55,51 +72,110 @@ export async function fetchTeams(
 
 export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {
   try {
-    const fieldsPart = buildFieldsParam(["roster", "locations", "record", "my_membership"]);
-    const data = await apiClient.get<ApiTeam>(
-      `/api/teams/show?id=${teamId}&${fieldsPart}`,
+    const data = await apiClient.get<ApiTeam | ApiTeam[]>(
+      `/api/teams/show?id=${teamId}`,
       { signal }
     );
-    return mapTeam(data);
+    const team = unwrapSingle(data);
+    return team ? mapTeam(team) : undefined;
   } catch {
     return undefined;
   }
 }
 
+export interface FetchTeamRosterOptions {
+  /**
+   * Roster lookups are event-scoped: `/api/persons?team_id=X` returns 403
+   * unless an `event_id` is supplied alongside it.
+   */
+  eventId?: string;
+  /** Narrow the roster to a single role (`captain`, `player`, …). */
+  role?: TeamRole;
+}
+
+/**
+ * The roster for a team inside an event.
+ *
+ * `fields[]=Roster` on `/api/teams/show` is forbidden for regular members
+ * ("Roster may not be requested."), so the roster comes from
+ * `/api/persons?team_id={id}&event_id={id}` instead.
+ */
 export async function fetchTeamRoster(
   teamId: string,
+  options: FetchTeamRosterOptions = {},
   signal?: AbortSignal
 ): Promise<TeamMember[]> {
-  const fieldsPart = buildFieldsParam("roster");
-  const data = await apiClient.get<ApiTeam>(
-    `/api/teams/show?id=${teamId}&${fieldsPart}`,
-    { signal }
-  );
-  return mapRoster(data.roster);
+  const { eventId, role } = options;
+  if (!eventId) {
+    return [];
+  }
+
+  const params = new URLSearchParams({
+    team_id: teamId,
+    event_id: eventId,
+    per_page: String(MAX_PER_PAGE),
+  });
+  if (role) params.set("role", role);
+
+  try {
+    const { data } = await apiClient.getWithMeta<ApiPerson[]>(
+      `/api/persons?${params}`,
+      { signal }
+    );
+    const people = Array.isArray(data) ? data : [];
+    return people.map((person) => {
+      const member = mapRosterMember(person);
+      return role ? { ...member, role } : member;
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The captains of a team inside an event. Scoping by `team_id` matters:
+ * `role=captain` without it returns every captain in the event.
+ */
+export async function fetchTeamCaptains(
+  teamId: string,
+  eventId?: string,
+  signal?: AbortSignal
+): Promise<TeamMember[]> {
+  return fetchTeamRoster(teamId, { eventId, role: "captain" }, signal);
 }
 
 export async function fetchStandingRoster(
   teamId: string,
   signal?: AbortSignal
 ): Promise<TeamMember[]> {
-  const fieldsPart = buildFieldsParam("standing_roster");
-  const { data } = await apiClient.getWithMeta<ApiTeam>(
-    `/api/teams/show?id=${teamId}&${fieldsPart}`,
-    { signal }
-  );
-  return mapTeam(data).standingRoster ?? [];
+  try {
+    const fieldsPart = buildFieldsParam("StandingRoster");
+    const { data } = await apiClient.getWithMeta<ApiTeam | ApiTeam[]>(
+      `/api/teams/show?id=${teamId}&${fieldsPart}`,
+      { signal }
+    );
+    const team = unwrapSingle(data);
+    return team ? (mapTeam(team).standingRoster ?? []) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchActiveRoster(
   teamId: string,
   signal?: AbortSignal
 ): Promise<TeamMember[]> {
-  const fieldsPart = buildFieldsParam("active_roster");
-  const { data } = await apiClient.getWithMeta<ApiTeam>(
-    `/api/teams/show?id=${teamId}&${fieldsPart}`,
-    { signal }
-  );
-  return mapTeam(data).activeRoster ?? [];
+  try {
+    const fieldsPart = buildFieldsParam("ActiveRoster");
+    const { data } = await apiClient.getWithMeta<ApiTeam | ApiTeam[]>(
+      `/api/teams/show?id=${teamId}&${fieldsPart}`,
+      { signal }
+    );
+    const team = unwrapSingle(data);
+    return team ? (mapTeam(team).activeRoster ?? []) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function updateTeamMemberRole(

@@ -1,8 +1,7 @@
 import { fetchCurrentUser } from "./user";
 import { fetchTeams, type FetchTeamsOptions } from "./teams";
 import { fetchUpcomingEvents, fetchPastEvents } from "./events";
-import { fetchRegistrations, type FetchRegistrationsOptions } from "./registrations";
-import type { Team, Event, Registration, User } from "@/types";
+import type { Team, Event, User } from "@/types";
 import type { PaginatedResponse } from "@/types/api-response";
 
 // ─── Parallel Fetching Helpers ──────────────────────────────────────────
@@ -11,7 +10,6 @@ export interface DashboardData {
   user: User;
   teams: Team[];
   events: Event[];
-  registrations: Registration[];
   partialErrors: string[];
 }
 
@@ -34,24 +32,21 @@ export async function fetchDashboardData(
     fetchTeams({}, signal),
     fetchUpcomingEvents(undefined, 10, signal),
     fetchPastEvents(undefined, 10, signal),
-    fetchRegistrations({}, signal),
   ]);
 
-  const [userResult, teamsResult, upcomingResult, pastResult, regResult] = results;
+  const [userResult, teamsResult, upcomingResult, pastResult] = results;
 
   const errors = [
     extractError(userResult),
     extractError(teamsResult),
     extractError(upcomingResult),
     extractError(pastResult),
-    extractError(regResult),
   ].filter((e): e is string => e !== null);
 
   const user = extractResult(userResult);
   const teams = extractResult(teamsResult)?.data ?? [];
   const upcoming = extractResult(upcomingResult) ?? [];
   const past = extractResult(pastResult) ?? [];
-  const registrations = extractResult(regResult)?.data ?? [];
 
   if (!user) {
     throw new Error("Failed to fetch current user (required for dashboard)");
@@ -61,7 +56,6 @@ export async function fetchDashboardData(
     user,
     teams,
     events: [...upcoming, ...past],
-    registrations,
     partialErrors: errors,
   };
 }
@@ -79,10 +73,14 @@ export async function fetchTeamDetailData(
   signal?: AbortSignal
 ): Promise<TeamDetailData> {
   const { fetchTeam, fetchTeamRoster } = await import("./teams");
+  const { fetchTeamGames } = await import("./events");
+
+  const games = await fetchTeamGames(teamId, signal);
+  const eventId = games.find((g) => g.eventId)?.eventId;
 
   const results = await Promise.allSettled([
     fetchTeam(teamId, signal),
-    fetchTeamRoster(teamId, signal),
+    fetchTeamRoster(teamId, { eventId }, signal),
     fetchUpcomingEvents(teamId, 10, signal),
     fetchPastEvents(teamId, 10, signal),
   ]);

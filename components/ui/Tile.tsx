@@ -46,7 +46,7 @@ const sizeClass: Record<NonNullable<TileProps["size"]>, string> = {
   wide:   "min-h-[160px] px-4 py-4",
 };
 
-const lc = (s?: string) => (s ? s.toLowerCase() : s);
+const lc = (s?: string) => (s ? s.toLowerCase().replace(/pada/gi, "PADA") : s);
 
 export const Tile = React.memo(function Tile({
   title,
@@ -101,7 +101,7 @@ export const Tile = React.memo(function Tile({
 
       <View>
         {title && (
-          <TileTitle tone="inverse" numberOfLines={2}>
+          <TileTitle tone="inverse" numberOfLines={2} style={{ textTransform: "none" }}>
             {lc(title)}
           </TileTitle>
         )}

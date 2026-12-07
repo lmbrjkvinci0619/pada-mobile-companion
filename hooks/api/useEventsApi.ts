@@ -9,11 +9,46 @@ const DEFAULT_RETRY = 2;
 export function useEvents(options?: eventsApi.FetchEventsOptions, queryOptions?: UseQueryOptions<Event[], Error, Event[]>) {
   const queryKey = options?.teamId
     ? queryKeys.events.byTeam(options.teamId)
-    : queryKeys.events.all;
+    : queryKeys.events.list(options?.start ?? "all", options?.personId);
 
   return useQuery({
     queryKey,
     queryFn: ({ signal }) => eventsApi.fetchEvents(options, signal).then(r => r.data),
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.events,
+    ...queryOptions,
+  });
+}
+
+export interface PersonGamesRange {
+  from?: string;
+  to?: string;
+}
+
+/**
+ * Every event (league, tournament, …) the person is registered for.
+ */
+export function usePersonEvents(
+  personId: string | undefined,
+  options?: eventsApi.FetchPersonEventsOptions,
+  queryOptions?: UseQueryOptions<Event[], Error, Event[]>
+) {
+  const scope = options?.start ?? "current";
+  return useQuery({
+    queryKey: queryKeys.events.personEvents(personId ?? "", scope),
+    queryFn: ({ signal }) => eventsApi.fetchPersonEvents(personId as string, options, signal),
+    enabled: !!personId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.events,
+    ...queryOptions,
+  });
+}
+
+export function usePersonGames(personId: string | undefined, range?: PersonGamesRange, queryOptions?: UseQueryOptions<Event[], Error, Event[]>) {
+  return useQuery({
+    queryKey: queryKeys.events.personGames(personId ?? "", range?.from, range?.to),
+    queryFn: ({ signal }) => eventsApi.fetchPersonGames(personId as string, range, signal),
+    enabled: !!personId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.events,
     ...queryOptions,
@@ -62,10 +97,26 @@ export function useScheduleExport(teamId: string, options?: UseQueryOptions<impo
   });
 }
 
-export function useGames(eventId: string, options?: eventsApi.FetchGamesOptions, queryOptions?: UseQueryOptions<Event[], Error, Event[]>) {
+export function useGames(
+  eventId: string,
+  options?: eventsApi.FetchGamesOptions,
+  queryOptions?: Omit<UseQueryOptions<Event[], Error, Event[]>, "queryKey" | "queryFn">,
+) {
   return useQuery({
     queryKey: queryKeys.games.all(eventId),
     queryFn: ({ signal }) => eventsApi.fetchGames({ ...options, eventId }, signal).then(r => r.data),
+    enabled: !!eventId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.game,
+    ...queryOptions,
+  });
+}
+
+export function useTeamGames(teamId: string | undefined, queryOptions?: UseQueryOptions<Event[], Error, Event[]>) {
+  return useQuery({
+    queryKey: queryKeys.games.team(teamId ?? ""),
+    queryFn: ({ signal }) => eventsApi.fetchTeamGames(teamId as string, signal),
+    enabled: !!teamId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.game,
     ...queryOptions,
@@ -79,6 +130,20 @@ export function useGameById(gameId: string, options?: UseQueryOptions<Event | nu
     enabled: !!gameId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.game,
+    ...options,
+  });
+}
+
+export function useGameAppearances(
+  gameId: string | undefined,
+  options?: UseQueryOptions<import("@/types").GameAppearance[], Error>
+) {
+  return useQuery({
+    queryKey: queryKeys.games.appearances(gameId ?? ""),
+    queryFn: ({ signal }) => eventsApi.fetchGameAppearances(gameId as string, signal),
+    enabled: !!gameId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.attendance,
     ...options,
   });
 }
@@ -134,6 +199,20 @@ export function useEventBracket(eventId: string, options?: UseQueryOptions<impor
     enabled: !!eventId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.bracket,
+    ...options,
+  });
+}
+
+export function useEventFields(
+  eventId: string | undefined,
+  options?: Omit<UseQueryOptions<import("@/types").Location[], Error>, "queryKey" | "queryFn">,
+) {
+  return useQuery({
+    queryKey: ["events", eventId ?? "", "fields"] as const,
+    queryFn: ({ signal }) => eventsApi.fetchEventFields(eventId as string, signal),
+    enabled: !!eventId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.eventDetail,
     ...options,
   });
 }

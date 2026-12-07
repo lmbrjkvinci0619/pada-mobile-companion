@@ -2,8 +2,6 @@
 export * from "./user";
 export * from "./teams";
 export * from "./events";
-export * from "./registrations";
-export * from "./articles";
 export * from "./score";
 export * from "./family";
 export * from "./waivers";
@@ -20,20 +18,14 @@ export type {
   FetchGamesOptions,
 } from "./events";
 
-export type {
-  FetchRegistrationsOptions,
-} from "./registrations";
-
 export type { PaginatedResponse } from "@/types/api-response";
 
 // Re-export mappers
 export {
   mapPerson,
-  mapRegistration,
   mapTeam,
   mapEvent,
   mapGame,
-  mapArticle,
   mapScheduleExport,
   mapStandings,
   mapStandingEntry,

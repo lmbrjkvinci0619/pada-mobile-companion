@@ -1,0 +1,126 @@
+import { format, isToday, isTomorrow, parseISO, differenceInCalendarDays } from "date-fns";
+import type { Href } from "expo-router";
+import type { Announcement, Event, NotificationPreferences } from "@/types";
+
+export interface PadaAlert {
+  id: string;
+  kind: "live_game" | "upcoming_game" | "recent_score" | "event_starting";
+  title: string;
+  subtitle: string;
+  timestamp?: string;
+  isUrgent: boolean;
+  href: Href;
+}
+
+export function buildPadaAlerts(
+  games: Event[],
+  events: Event[],
+  now: Date = new Date(),
+): PadaAlert[] {
+  const alerts: PadaAlert[] = [];
+
+  for (const game of games) {
+    if (game.status === "in_progress") {
+      const scoreText = game.score
+        ? `${game.score.homeScore}–${game.score.awayScore}`
+        : "in progress";
+      alerts.push({
+        id: `live-${game.id}`,
+        kind: "live_game",
+        title: `Live: ${game.title}`,
+        subtitle: [scoreText, game.fieldName ?? game.location?.name].filter(Boolean).join(" · "),
+        timestamp: game.startDate,
+        isUrgent: true,
+        href: `/games/${game.id}` as Href,
+      });
+      continue;
+    }
+
+    if (!game.startDate) continue;
+    const start = parseISO(game.startDate);
+
+    if (game.status === "scheduled" && (isToday(start) || isTomorrow(start))) {
+      const dayLabel = isToday(start) ? "Today" : "Tomorrow";
+      const timeLabel = format(start, "h:mm a");
+      const field = game.fieldName ?? game.location?.name;
+      alerts.push({
+        id: `upcoming-${game.id}`,
+        kind: "upcoming_game",
+        title: `${dayLabel}: ${game.title}`,
+        subtitle: [timeLabel, field, game.eventName].filter(Boolean).join(" · "),
+        timestamp: game.startDate,
+        isUrgent: isToday(start),
+        href: `/games/${game.id}` as Href,
+      });
+      continue;
+    }
+
+    if (game.status === "completed" && game.score) {
+      const daysAgo = differenceInCalendarDays(now, start);
+      if (daysAgo >= 0 && daysAgo <= 3) {
+        alerts.push({
+          id: `score-${game.id}`,
+          kind: "recent_score",
+          title: `Final: ${game.score.homeTeamName} ${game.score.homeScore}–${game.score.awayScore} ${game.score.awayTeamName}`,
+          subtitle: [format(start, "MMM d"), game.eventName].filter(Boolean).join(" · "),
+          timestamp: game.startDate,
+          isUrgent: false,
+          href: `/games/${game.id}` as Href,
+        });
+      }
+    }
+  }
+
+  for (const ev of events) {
+    if (ev.type === "game" || !ev.startDate) continue;
+    const start = parseISO(ev.startDate);
+    const daysUntil = differenceInCalendarDays(start, now);
+    if (daysUntil >= 0 && daysUntil <= 7) {
+      alerts.push({
+        id: `event-${ev.id}`,
+        kind: "event_starting",
+        title: daysUntil === 0 ? `Starts today: ${ev.title}` : `Starting soon: ${ev.title}`,
+        subtitle: [format(start, "MMM d"), ev.location?.name].filter(Boolean).join(" · "),
+        timestamp: ev.startDate,
+        isUrgent: daysUntil <= 1,
+        href: `/events/${ev.id}` as Href,
+      });
+    }
+  }
+
+  return alerts.sort((a, b) => {
+    if (a.isUrgent !== b.isUrgent) return a.isUrgent ? -1 : 1;
+    return (b.timestamp ?? "").localeCompare(a.timestamp ?? "");
+  });
+}
+
+export function filterAnnouncementsByPreferences(
+  announcements: Announcement[],
+  prefs: NotificationPreferences,
+): Announcement[] {
+  if (!prefs.announcementsEnabled) return [];
+  return announcements.filter((ann) => {
+    switch (ann.announcementType) {
+      case "league_longterm":
+        return prefs.leagueAnnouncementsEnabled;
+      case "game":
+        return prefs.gameAnnouncementsEnabled;
+      case "pada_org":
+        return prefs.padaOrgAnnouncementsEnabled;
+      default:
+        return true;
+    }
+  });
+}
+
+export function filterAlertsByPreferences(
+  alerts: PadaAlert[],
+  prefs: NotificationPreferences,
+): PadaAlert[] {
+  return alerts.filter((alert) => {
+    if (alert.kind === "recent_score") {
+      return prefs.scoreNotificationsEnabled;
+    }
+    return prefs.scheduleRemindersEnabled;
+  });
+}

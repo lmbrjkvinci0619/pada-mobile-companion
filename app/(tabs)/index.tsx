@@ -9,16 +9,20 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { format, isToday, isTomorrow, parseISO } from "date-fns";
+import { Image } from "expo-image";
+import { format, isToday, isTomorrow, parseISO, addMonths } from "date-fns";
 import { useAuthStore } from "@/store/authStore";
-import { useEvents, useAnnouncements, useRegistrations, useArticles } from "@/hooks/useApi";
+import { useSettingsStore } from "@/store/settingsStore";
+import { useAnnouncements, usePersonEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
+import { APP_NAME } from "@/constants/config";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Tile, TileGrid, TileCell } from "@/components/ui/Tile";
+import { GameTile } from "@/components/ui/GameTile";
 import { Hub, HubPanel, useHubMetrics } from "@/components/ui/Hub";
 import { PivotPanorama } from "@/components/ui/Pivot";
 import { SectionLabel, IconChip } from "@/components/ui/Page";
@@ -27,14 +31,26 @@ import { LoaderBar } from "@/components/ui/LoaderBar";
 import { PagerDots } from "@/components/ui/PagerDots";
 import { DonateFooter } from "@/components/ui/DonateFooter";
 import { Greeting, Body, Eyebrow, Subtitle, Label } from "@/components/ui";
-import type { Event, Article } from "@/types";
-import { EXTERNAL_URLS, openUrl } from "@/lib/urlUtils";
+import {
+  buildPadaAlerts,
+  filterAlertsByPreferences,
+  filterAnnouncementsByPreferences,
+  type PadaAlert,
+} from "@/lib/alerts";
+import type { Event } from "@/types";
+import { EXTERNAL_URLS, openInApp } from "@/lib/urlUtils";
 
 function eventDateLabel(dateStr: string): string {
   const d = parseISO(dateStr);
   if (isToday(d)) return "Today";
   if (isTomorrow(d)) return "Tomorrow";
   return format(d, "EEE, MMM d");
+}
+
+function gameEyebrow(game: Event): string {
+  if (!game.startDate) return "date tbd";
+  const start = parseISO(game.startDate);
+  return `${eventDateLabel(game.startDate)} · ${format(start, "h:mm a")}`;
 }
 
 const AnnouncementRow = React.memo(function AnnouncementRow({
@@ -84,46 +100,50 @@ const AnnouncementRow = React.memo(function AnnouncementRow({
   );
 });
 
-const PublicEventCard = React.memo(function PublicEventCard({ event }: { event: Event }) {
-  const dateLabel = event.startDate ? eventDateLabel(event.startDate) : "Date TBD";
+const RegisteredEventCard = React.memo(function RegisteredEventCard({
+  event,
+}: {
+  event: Event;
+}) {
+  const colors = useColors();
+  const typeLabel = (event.rawType ?? event.type).trim().toLowerCase();
   return (
     <TouchableOpacity
       onPress={() => router.push(`/events/${event.id}`)}
       activeOpacity={0.85}
       className="mr-3"
+      style={{ width: 168, height: 204 }}
+      accessibilityLabel={event.title}
     >
-      <Tile
-        size="medium"
-        accent="secondary"
-        eyebrow={dateLabel}
-        title={event.title}
-        subtitle={event.location?.name}
-        style={{ width: 200, height: 130 }}
-      />
-    </TouchableOpacity>
-  );
-});
-
-const ArticleTile = React.memo(function ArticleTile({ article }: { article: Article }) {
-  const colors = useColors();
-  return (
-    <TouchableOpacity
-      onPress={() => router.push(`/p/${article.slug || article.id}`)}
-      activeOpacity={0.85}
-      className="mr-3"
-    >
-      <View style={{ width: 240 }} className="bg-surface-raised border border-surface-border">
-        <View className="h-24 bg-primary-50 items-center justify-center border-b border-surface-border">
-          <Ionicons name="newspaper-outline" size={28} color={colors.primary} />
-        </View>
-        <View className="p-3">
-          {article.category && <Badge label={article.category} variant="primary" className="mb-2" />}
-          <Body tone="primary" className="text-sm leading-snug" numberOfLines={2}>
-            {article.title}
-          </Body>
-          {article.publishedAt && (
-            <Eyebrow tone="secondary" className="text-[10px] mt-2">
-              {format(parseISO(article.publishedAt), "MMM d, yyyy").toLowerCase()}
+      <View className="flex-1 border border-surface-border bg-surface" style={{ borderColor: colors.surfaceBorder }}>
+        {event.imageUrl ? (
+          <Image
+            source={{ uri: event.imageUrl }}
+            style={{ width: "100%", height: 92, backgroundColor: colors.surfaceOverlay }}
+            contentFit="cover"
+            transition={200}
+            cachePolicy="disk"
+          />
+        ) : (
+          <View
+            className="items-center justify-center"
+            style={{ width: "100%", height: 92, backgroundColor: colors.surfaceOverlay }}
+          >
+            <Ionicons name="trophy-outline" size={22} color={colors.txtMuted} />
+          </View>
+        )}
+        <View className="flex-1 justify-between p-3">
+          <View>
+            <Eyebrow tone="secondary" className="tracking-[0.14em]">
+              {typeLabel}
+            </Eyebrow>
+            <Subtitle tone="primary" className="mt-1" numberOfLines={2}>
+              {event.title}
+            </Subtitle>
+          </View>
+          {event.startDate && (
+            <Eyebrow tone="muted" className="mt-2 tracking-[0.1em]">
+              {format(parseISO(event.startDate), "MMM d")}
             </Eyebrow>
           )}
         </View>
@@ -134,66 +154,79 @@ const ArticleTile = React.memo(function ArticleTile({ article }: { article: Arti
 
 export default function HomeScreen() {
   const { user, isAuthenticated } = useAuthStore();
-  const { data: events = [], isLoading: eventsLoading, refetch: refetchEvents } = useEvents();
-  const { data: registrations = [] } = useRegistrations();
-  const { data: announcements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
-  const { data: articles = [] } = useArticles();
+  const { notifications } = useSettingsStore();
+  const gamesRange = useMemo(() => {
+    const now = new Date();
+    return {
+      from: format(addMonths(now, -18), "yyyy-MM-dd"),
+      to: format(addMonths(now, 18), "yyyy-MM-dd"),
+    };
+  }, []);
+  const {
+    data: myGames = [],
+    isLoading: gamesLoading,
+    refetch: refetchGames,
+  } = usePersonGames(user?.id, gamesRange);
+  const {
+    data: myEvents = [],
+    isLoading: eventsLoading,
+    refetch: refetchEvents,
+  } = usePersonEvents(user?.id, { start: "current", orderBy: "start_date_asc", perPage: 50 });
+  const { data: rawAnnouncements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
+  const userTeamIds = useUserTeamIds();
   const [refreshing, setRefreshing] = React.useState(false);
+
+  const todayKey = format(new Date(), "yyyy-MM-dd");
 
   const upcomingGames = useMemo(
     () =>
-      events
-        .filter((e) => e.type === "game" && (e.status === "scheduled" || e.status === "in_progress") && e.startDate)
+      myGames
+        .filter((g) => (g.startDate ?? "").slice(0, 10) >= todayKey)
+        .filter((g) => g.status === "scheduled" || g.status === "in_progress")
         .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
-        .slice(0, 6),
-    [events],
+        .slice(0, 4),
+    [myGames, todayKey],
   );
 
-  const publicEvents = useMemo(
+  const recentGames = useMemo(
     () =>
-      events
-        .filter((e) => e.status === "scheduled" && e.startDate)
+      myGames
+        .filter((g) => (g.startDate ?? "").slice(0, 10) < todayKey)
+        .sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))
+        .slice(0, 4),
+    [myGames, todayKey],
+  );
+
+  const registeredEvents = useMemo(
+    () =>
+      myEvents
+        .filter((e) => e.type !== "game")
         .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
-        .slice(0, 6),
-    [events],
+        .slice(0, 8),
+    [myEvents],
   );
 
-  const recentArticles = useMemo(
-    () =>
-      [...articles]
-        .sort((a, b) => {
-          const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
-          const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
-          return dateB - dateA;
-        })
-        .slice(0, 6),
-    [articles],
+  const myNextGame = upcomingGames[0] ?? null;
+
+  const liveEvent = useMemo(
+    () => myGames.find((g) => g.status === "in_progress") ?? null,
+    [myGames],
   );
 
-  const myNextGame = useMemo(() => {
-    if (!isAuthenticated || registrations.length === 0) return null;
+  const announcements = useMemo(
+    () => filterAnnouncementsByPreferences(rawAnnouncements, notifications),
+    [rawAnnouncements, notifications],
+  );
 
-    const userTeamIds = registrations
-      .filter((r) => r.status === "accepted" && r.teamId)
-      .map((r) => r.teamId as string);
+  const padaAlerts = useMemo(
+    () => filterAlertsByPreferences(buildPadaAlerts(myGames, myEvents), notifications),
+    [myGames, myEvents, notifications],
+  );
 
-    if (userTeamIds.length === 0) return null;
-
-    const myGames = events.filter(
-      (e) =>
-        e.type === "game" &&
-        e.teamId != null &&
-        userTeamIds.includes(e.teamId) &&
-        e.status === "scheduled" &&
-        e.startDate,
-    );
-
-    if (myGames.length === 0) return null;
-
-    return myGames.sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))[0];
-  }, [events, registrations, isAuthenticated]);
-
-  const liveEvent = useMemo(() => events.find((e) => e.status === "in_progress"), [events]);
+  const urgentAlertCount = useMemo(
+    () => padaAlerts.filter((a) => a.isUrgent).length,
+    [padaAlerts],
+  );
 
   const unreadAnnouncements = useMemo(
     () => announcements.filter((a) => !a.isRead).length,
@@ -202,11 +235,12 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchEvents(), refetchAnnouncements()]);
+    await Promise.all([refetchGames(), refetchEvents(), refetchAnnouncements()]);
     setRefreshing(false);
-  }, [refetchEvents, refetchAnnouncements]);
+  }, [refetchGames, refetchEvents, refetchAnnouncements]);
 
-  const isLoading = (eventsLoading || announcementsLoading) && events.length === 0;
+  const isLoading = (gamesLoading || eventsLoading || announcementsLoading) &&
+    myGames.length === 0 && myEvents.length === 0;
 
   const [activePanel, setActivePanel] = useState(0);
   const activePanelRef = useRef(0);
@@ -243,32 +277,92 @@ export default function HomeScreen() {
 
   const colors = useColors();
 
+  /**
+   * The user's own team, so matchups read from their side of the field
+   * instead of always listing the home team first.
+   */
+  const matchupFor = useCallback(
+    (game: Event) => {
+      const home = {
+        name: game.teamName ?? game.score?.homeTeamName,
+        logoUrl: game.homeTeamLogoUrl,
+        score: game.score?.homeScore,
+        teamId: game.teamId,
+      };
+      const away = {
+        name: game.opponentName ?? game.score?.awayTeamName,
+        logoUrl: game.awayTeamLogoUrl,
+        score: game.score?.awayScore,
+        teamId: game.opponentId,
+      };
+      const mine =
+        home.teamId && userTeamIds.has(home.teamId)
+          ? home
+          : away.teamId && userTeamIds.has(away.teamId)
+            ? away
+            : home;
+      const theirs = mine === home ? away : home;
+      return { mine, theirs, userTeamId: userTeamIds.has(mine.teamId ?? "") ? mine.teamId : undefined };
+    },
+    [userTeamIds],
+  );
+
   const liveGame = liveEvent
     ? {
         eyebrow: "Live now",
         title: liveEvent.title,
         subtitle: liveEvent.teamName ?? "",
         accent: "danger" as const,
-        onPress: () => router.push(`/events/${liveEvent.id}`),
+        onPress: () => router.push(`/games/${liveEvent.id}`),
       }
     : null;
+
+  const nextGameMatch = myNextGame ? matchupFor(myNextGame) : null;
+  const lastGameMatch = !myNextGame && recentGames[0] ? matchupFor(recentGames[0]) : null;
 
   const nextGameTile = myNextGame
     ? {
         eyebrow: eventDateLabel(myNextGame.startDate!),
-        title: myNextGame.opponentName ? `vs ${myNextGame.opponentName}` : myNextGame.title,
-        subtitle: myNextGame.teamName ?? "",
+        title: nextGameMatch?.theirs.name ? `vs ${nextGameMatch.theirs.name}` : myNextGame.title,
+        subtitle: nextGameMatch?.mine.name ?? "",
         meta: myNextGame.location?.name,
         accent: "primary" as const,
-        onPress: () => router.push(`/events/${myNextGame.id}`),
+        onPress: () => router.push(`/games/${myNextGame.id}`),
       }
-    : null;
+    : recentGames[0]
+      ? {
+          eyebrow: "last game",
+          title: lastGameMatch?.theirs.name
+            ? `vs ${lastGameMatch.theirs.name}`
+            : recentGames[0].title,
+          subtitle: lastGameMatch?.mine.name ?? "",
+          meta: recentGames[0].location?.name,
+          accent: "secondary" as const,
+          onPress: () => router.push(`/games/${recentGames[0].id}`),
+        }
+      : null;
+
+  const renderGameGrid = (games: Event[]) => (
+    <TileGrid>
+      {games.map((g) => (
+        <TileCell key={g.id} basis="1/2">
+          <GameTile
+            game={g}
+            userTeamIds={userTeamIds}
+            eyebrow={gameEyebrow(g)}
+            meta={g.fieldName ?? g.location?.name ?? g.eventName}
+            onPress={() => router.push(`/games/${g.id}`)}
+          />
+        </TileCell>
+      ))}
+    </TileGrid>
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <LoaderBar visible={isLoading} />
       <PivotPanorama
-        title="padahub"
+        title={APP_NAME}
         subtitle={format(new Date(), "EEEE, MMMM d").toLowerCase()}
         unread={unreadAnnouncements}
         right={
@@ -298,6 +392,7 @@ export default function HomeScreen() {
           <ScrollView
             showsVerticalScrollIndicator={false}
             className="flex-1"
+            contentContainerClassName="px-4 pb-8"
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
             }
@@ -312,7 +407,7 @@ export default function HomeScreen() {
                 accent="secondary"
                 eyebrow="welcome"
                 title="Sign in to see your schedule"
-                subtitle="registrations, teams, and live games"
+                subtitle="teams, leagues, and live games"
                 onPress={() => router.push("/(auth)/login")}
                 icon={<Ionicons name="log-in-outline" size={28} color={colors.txtInverse} />}
               />
@@ -346,43 +441,84 @@ export default function HomeScreen() {
                   />
                 </TileCell>
               )}
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="black"
-                  eyebrow="quick"
                   title="Schedule"
                   onPress={() => router.push("/(tabs)/schedule")}
                 />
               </TileCell>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="black"
-                  eyebrow="quick"
                   title="My Teams"
                   onPress={() => router.push("/(tabs)/teams")}
                 />
               </TileCell>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="black"
+                  title="Alerts"
+                  onPress={() => goToPanel(1)}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="success"
-                  eyebrow="account"
-                  title="registrations"
-                  onPress={() => router.push("/(tabs)/registrations")}
-                />
-              </TileCell>
-              <TileCell basis="1/2">
-                <Tile
-                  size="small"
-                  accent="magenta"
-                  eyebrow="account"
                   title="Profile"
                   onPress={() => router.push("/(tabs)/profile")}
                 />
               </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="success"
+                  title="Settings"
+                  onPress={() => router.push("/settings/profile")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="success"
+                  title="PADA.org"
+                  onPress={() => router.push("/p")}
+                />
+              </TileCell>
             </TileGrid>
+
+            <View className="h-6" />
+
+            <SectionLabel
+              action={
+                <TouchableOpacity onPress={() => router.push("/events" as Href)}>
+                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                </TouchableOpacity>
+              }
+            >
+              PADA Events
+            </SectionLabel>
+
+            {registeredEvents.length === 0 ? (
+              <EmptyState
+                icon="trophy-outline"
+                title="no registered events"
+                subtitle="Leagues and tournaments you join on PADA.org show up here."
+                accent="muted"
+              />
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
+                <View className="flex-row px-1">
+                  {registeredEvents.map((ev) => (
+                    <RegisteredEventCard key={ev.id} event={ev} />
+                  ))}
+                </View>
+              </ScrollView>
+            )}
 
             <View className="h-6" />
 
@@ -393,7 +529,7 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               }
             >
-              upcoming
+              next games
             </SectionLabel>
 
             {upcomingGames.length === 0 ? (
@@ -404,27 +540,110 @@ export default function HomeScreen() {
                 accent="muted"
               />
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
-                <View className="flex-row px-1">
-                  {upcomingGames.map((g) => (
-                    <View key={g.id} className="mr-3" style={{ width: 200 }}>
-                      <PublicEventCard event={g} />
-                    </View>
-                  ))}
-                </View>
-              </ScrollView>
+              renderGameGrid(upcomingGames)
             )}
+
+            <View className="h-6" />
+
+            <SectionLabel>recent games</SectionLabel>
+
+            {recentGames.length === 0 ? (
+              <EmptyState
+                icon="time-outline"
+                title="no past games"
+                subtitle="Games your team has already played show up here."
+                accent="muted"
+              />
+            ) : (
+              renderGameGrid(recentGames)
+            )}
+
+            <View className="h-6" />
+
+            <SectionLabel>About PADA</SectionLabel>
+            <TouchableOpacity
+              onPress={() => openInApp(EXTERNAL_URLS.about, "About PADA")}
+              activeOpacity={0.85}
+            >
+              <Card variant="default">
+                <View className="p-4 flex-row items-start gap-3">
+                  <IconChip name="information-circle" color={colors.success} />
+                  <View className="flex-1">
+                    <Label tone="primary" className="tracking-[0.12em]">About PADA</Label>
+                    <Subtitle tone="secondary" className="mt-1" numberOfLines={3}>
+                      Founded in 1985, the Philadelphia Area Disc Alliance provides opportunities
+                      to learn, teach, and play Ultimate while fostering community, character, and
+                      competition across the greater Philadelphia region.
+                    </Subtitle>
+                  </View>
+                </View>
+              </Card>
+            </TouchableOpacity>
           </ScrollView>
         </HubPanel>
 
-        <HubPanel title="alerts" signal={unreadAnnouncements > 0 ? "unread" : null}>
+        <HubPanel
+          title="alerts"
+          signal={unreadAnnouncements > 0 || urgentAlertCount > 0 ? "unread" : null}
+        >
           <ScrollView
             showsVerticalScrollIndicator={false}
             className="flex-1"
+            contentContainerClassName="px-4 pb-8"
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
             }
           >
+            {padaAlerts.length > 0 && (
+              <>
+                <SectionLabel>pada alerts</SectionLabel>
+                <View className="border-t border-surface-border mb-6">
+                  {padaAlerts.slice(0, 5).map((alert) => {
+                    const iconName =
+                      alert.kind === "live_game"
+                        ? "flash"
+                        : alert.kind === "upcoming_game"
+                          ? "calendar"
+                          : alert.kind === "recent_score"
+                            ? "trophy"
+                            : "megaphone";
+                    const accentColor = alert.isUrgent ? colors.danger : colors.primary;
+                    return (
+                      <TouchableOpacity
+                        key={alert.id}
+                        onPress={() => router.push(alert.href)}
+                        activeOpacity={0.85}
+                        className="flex-row items-start gap-3 py-4 border-b border-surface-border"
+                      >
+                        <View className="w-9 h-9 items-center justify-center bg-surface-overlay border border-surface-border">
+                          <Ionicons name={iconName} size={18} color={accentColor} />
+                        </View>
+                        <View className="flex-1">
+                          <View className="flex-row items-center gap-2 mb-1">
+                            {alert.isUrgent && <Badge label="Alert" variant="danger" />}
+                            {alert.timestamp && (
+                              <Eyebrow tone="secondary" className="tracking-[0.12em]">
+                                {format(parseISO(alert.timestamp), "MMM d")}
+                              </Eyebrow>
+                            )}
+                          </View>
+                          <Body tone="primary" className="text-sm leading-snug" numberOfLines={1}>
+                            {alert.title}
+                          </Body>
+                          {alert.subtitle ? (
+                            <Subtitle tone="secondary" className="mt-1" numberOfLines={1}>
+                              {alert.subtitle}
+                            </Subtitle>
+                          ) : null}
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={colors.txtSecondary} className="self-center" />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
             <SectionLabel
               action={
                 <TouchableOpacity onPress={() => router.push("/announcements")}>
@@ -453,40 +672,58 @@ export default function HomeScreen() {
             <View className="h-6" />
             <SectionLabel>quick links</SectionLabel>
             <TileGrid>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="secondary"
                   eyebrow="pada"
                   title="New to PADA"
-                  onPress={() => openUrl(EXTERNAL_URLS.newToPada)}
+                  onPress={() => openInApp(EXTERNAL_URLS.newToPada, "New to PADA")}
                 />
               </TileCell>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="warning"
                   eyebrow="pada"
                   title="Youth"
-                  onPress={() => openUrl(EXTERNAL_URLS.youth)}
+                  onPress={() => openInApp(EXTERNAL_URLS.youth, "Youth")}
                 />
               </TileCell>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="success"
                   eyebrow="pada"
                   title="Fields"
-                  onPress={() => openUrl(EXTERNAL_URLS.fields)}
+                  onPress={() => openInApp(EXTERNAL_URLS.fields, "Fields")}
                 />
               </TileCell>
-              <TileCell basis="1/2">
+              <TileCell basis="1/3">
                 <Tile
                   size="small"
                   accent="danger"
                   eyebrow="pada"
                   title="Donate"
-                  onPress={() => openUrl(EXTERNAL_URLS.donate)}
+                  onPress={() => openInApp(EXTERNAL_URLS.donate, "Donate")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="primary"
+                  eyebrow="community"
+                  title="Hall of Fame"
+                  onPress={() => openInApp(EXTERNAL_URLS.hallOfFame, "Hall of Fame")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="magenta"
+                  eyebrow="community"
+                  title="Volunteer"
+                  onPress={() => openInApp(EXTERNAL_URLS.volunteer, "Volunteering")}
                 />
               </TileCell>
             </TileGrid>
@@ -497,14 +734,82 @@ export default function HomeScreen() {
           <ScrollView
             showsVerticalScrollIndicator={false}
             className="flex-1"
+            contentContainerClassName="px-4 pb-8"
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
             }
           >
+            <SectionLabel
+              action={
+                <TouchableOpacity onPress={() => router.push("/p")}>
+                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                </TouchableOpacity>
+              }
+            >
+              PADA.org
+            </SectionLabel>
+            <TileGrid>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="primary"
+                  eyebrow="rules"
+                  title="PADA Rulebook"
+                  onPress={() => openInApp(EXTERNAL_URLS.rules, "Rules")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="secondary"
+                  eyebrow="resources"
+                  title="Policies & Docs"
+                  onPress={() => openInApp(EXTERNAL_URLS.resources, "Resources")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="warning"
+                  eyebrow="community"
+                  title="Hall of Fame"
+                  onPress={() => openInApp(EXTERNAL_URLS.hallOfFame, "Hall of Fame")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="success"
+                  eyebrow="community"
+                  title="Volunteering"
+                  onPress={() => openInApp(EXTERNAL_URLS.volunteer, "Volunteering")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="magenta"
+                  eyebrow="news"
+                  title="PADA News"
+                  onPress={() => openInApp(EXTERNAL_URLS.posts, "PADA News")}
+                />
+              </TileCell>
+              <TileCell basis="1/3">
+                <Tile
+                  size="small"
+                  accent="purple"
+                  eyebrow="pada"
+                  title="Fields"
+                  onPress={() => openInApp(EXTERNAL_URLS.fields, "Fields")}
+                />
+              </TileCell>
+            </TileGrid>
+
+            <View className="h-6" />
+
             <TouchableOpacity
-              onPress={() => openUrl(EXTERNAL_URLS.about)}
+              onPress={() => openInApp(EXTERNAL_URLS.about, "About PADA")}
               activeOpacity={0.85}
-              className="mb-6"
             >
               <Card variant="default">
                 <View className="p-4 flex-row items-start gap-3">
@@ -512,56 +817,12 @@ export default function HomeScreen() {
                   <View className="flex-1">
                     <Label tone="primary" className="tracking-[0.12em]">About PADA</Label>
                     <Subtitle tone="secondary" className="mt-1" numberOfLines={3}>
-                      Portland Ultimate Frisbee Association — building community through spirit of the game since 1985.
+                      History, mission, and core values of the Philadelphia Area Disc Alliance.
                     </Subtitle>
                   </View>
                 </View>
               </Card>
             </TouchableOpacity>
-
-            <SectionLabel>events</SectionLabel>
-            {publicEvents.length === 0 ? (
-              <EmptyState
-                icon="calendar-outline"
-                title="no upcoming events"
-                accent="muted"
-              />
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
-                <View className="flex-row px-1">
-                  {publicEvents.map((ev) => (
-                    <View key={ev.id} className="mr-3">
-                      <PublicEventCard event={ev} />
-                    </View>
-                  ))}
-                </View>
-              </ScrollView>
-            )}
-
-            <View className="h-6" />
-
-            {recentArticles.length > 0 && (
-              <>
-                <SectionLabel
-                  action={
-                    <TouchableOpacity onPress={() => router.push("/p")}>
-                      <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
-                    </TouchableOpacity>
-                  }
-                >
-                  recent news
-                </SectionLabel>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
-                  <View className="flex-row px-1">
-                    {recentArticles.map((article) => (
-                      <View key={article.id} className="mr-3">
-                        <ArticleTile article={article} />
-                      </View>
-                    ))}
-                  </View>
-                </ScrollView>
-              </>
-            )}
           </ScrollView>
         </HubPanel>
       </Hub>
@@ -570,7 +831,7 @@ export default function HomeScreen() {
         <PagerDots count={3} active={activePanel} onSelect={goToPanel} />
       </View>
       <DonateFooter />
-      <LoaderBar visible={refreshing || (eventsLoading && events.length > 0)} />
+      <LoaderBar visible={refreshing || (eventsLoading && myEvents.length > 0)} />
     </SafeAreaView>
   );
 }

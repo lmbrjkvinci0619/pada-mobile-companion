@@ -11,7 +11,7 @@ interface ReadOnlyBannerProps {
 }
 
 export const ReadOnlyBanner = React.memo(function ReadOnlyBanner({
-  message = "This information is read-only. To make changes, visit Pada.org.",
+  message = "This information is read-only. To make changes, visit PADA.org.",
   showLink = true,
 }: ReadOnlyBannerProps) {
   const colors = useColors();
@@ -34,10 +34,10 @@ export const ReadOnlyBanner = React.memo(function ReadOnlyBanner({
             onPress={() => Linking.openURL(PADA_ORG_URL)}
             activeOpacity={0.7}
             accessibilityRole="link"
-            accessibilityLabel="open Pada.org"
+            accessibilityLabel="open PADA.org"
           >
             <Eyebrow style={{ color: fg }} className="mt-1 underline">
-              Launch Pada.org
+              Launch PADA.org
             </Eyebrow>
           </TouchableOpacity>
         )}

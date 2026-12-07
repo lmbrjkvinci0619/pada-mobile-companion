@@ -1,7 +1,7 @@
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
 import * as dashboardApi from "@/services/api/dashboard";
-import type { User, Event, Team, Registration, TeamMember } from "@/types";
+import type { User, Event, Team, TeamMember } from "@/types";
 import { STALE_TIME } from "@/constants/cache";
 
 const DEFAULT_RETRY = 2;

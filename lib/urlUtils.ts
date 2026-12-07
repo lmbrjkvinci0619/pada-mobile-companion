@@ -1,4 +1,5 @@
 import { Linking } from "react-native";
+import { router } from "expo-router";
 import { TOPSCORE_BASE_URL, PADA_ORG_URL } from "@/constants/config";
 
 /**
@@ -51,31 +52,6 @@ export function getTeamsPageUrl(): string {
   return `${PADA_ORG_URL}/t`;
 }
 
-export function getRegistrationUrl(registrationId: string, eventId?: string, teamId?: string, leagueId?: string): string {
-  if (eventId) {
-    return `${PADA_ORG_URL}/e/${eventId}`;
-  }
-  if (teamId) {
-    return `${PADA_ORG_URL}/t/${teamId}`;
-  }
-  if (leagueId) {
-    return `${PADA_ORG_URL}/l/${leagueId}`;
-  }
-  return getEventsPageUrl();
-}
-
-export function openRegistrationInBrowser(
-  registrationId: string,
-  eventId?: string,
-  teamId?: string,
-  leagueId?: string
-): void {
-  const url = getRegistrationUrl(registrationId, eventId, teamId, leagueId);
-  Linking.openURL(url).catch((err) => {
-    console.error("Failed to open URL:", err);
-  });
-}
-
 export function openEventInBrowser(eventSlug: string): void {
   const url = getEventUrl(eventSlug);
   Linking.openURL(url).catch((err) => {
@@ -99,6 +75,26 @@ export function openUrl(url: string): void {
     }
     Linking.openURL(url).catch((err) => {
       console.error("Failed to open URL:", err);
+    });
+  } catch {
+    console.warn("Invalid URL:", url);
+  }
+}
+
+/**
+ * Render a web page inside the app instead of handing it to the OS browser.
+ * Only http(s) URLs are accepted; anything else falls back to `openUrl`.
+ */
+export function openInApp(url: string, title?: string): void {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      openUrl(url);
+      return;
+    }
+    router.push({
+      pathname: "/browse",
+      params: { url, ...(title ? { title } : {}) },
     });
   } catch {
     console.warn("Invalid URL:", url);
@@ -131,19 +127,18 @@ export function openExternalPage(path: string): void {
 
 export const EXTERNAL_URLS = {
   donate: `${PADA_ORG_URL}/donate`,
-  devDonatePaypal: "https://paypal.me/michaelsvinci",
-  devDonateVenmo: "venmo://paycharge?txn=pay&recipients=Michael-Vinci&amount=&note=PadaHub",
-  devDonateVenmoWeb: "https://account.venmo.com/u/Michael-Vinci",
+  devDonateKofi: "https://ko-fi.com/anastronautsloth",
   privacy: "https://www.usetopscore.com/privacy-policy",
-  terms: `${PADA_ORG_URL}/terms`,
+  terms: "https://www.usetopscore.com/terms-of-service",
   help: "https://help.ultimatecentral.com/",
-  supportEmail: "mailto:support@pada.org",
+  supportEmail: "mailto:michaelsvinci@gmail.com",
   newToPada: `${PADA_ORG_URL}/new-to-pada`,
   youth: `${PADA_ORG_URL}/youth`,
   community: `${PADA_ORG_URL}/community`,
   rules: `${PADA_ORG_URL}/rules`,
   resources: `${PADA_ORG_URL}/resources`,
-  about: `${PADA_ORG_URL}/about`,
+  about: `${PADA_ORG_URL}/history-mission-core-values`,
+  aboutHome: `${PADA_ORG_URL}/about`,
   fields: `${PADA_ORG_URL}/fields`,
   schedule: `${PADA_ORG_URL}/pada-event-calendar`,
   spirit: `${PADA_ORG_URL}/spirit-reporting`,
@@ -154,4 +149,5 @@ export const EXTERNAL_URLS = {
   scholarships: `${PADA_ORG_URL}/scholarships`,
   phillyLeagues: `${PADA_ORG_URL}/philly-leagues`,
   satelliteLeagues: `${PADA_ORG_URL}/satellite-leagues`,
+  posts: `${PADA_ORG_URL}/p/site/pada/limit/12/include_posts_made_by_users/1/include_event_posts/1/include_network_posts/1/include_team_posts/`,
 } as const;

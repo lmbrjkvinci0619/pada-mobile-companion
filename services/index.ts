@@ -12,7 +12,6 @@ export {
 
 export {
   fetchCurrentUser,
-  fetchRegistrations,
   fetchTeams,
   fetchTeam,
   fetchEvents,
