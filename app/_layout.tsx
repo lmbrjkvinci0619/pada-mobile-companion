@@ -116,7 +116,7 @@ function InitialLoading() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Inter_300Light,
     Inter_400Regular,
     Inter_500Medium,
@@ -125,16 +125,22 @@ export default function RootLayout() {
   const [fontsTimedOut, setFontsTimedOut] = React.useState(false);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
+  const fontsSettled = fontsLoaded || !!fontError || fontsTimedOut;
 
   React.useEffect(() => {
+    if (fontError) {
+      console.error("[Startup] _layout: Font loading failed, using system fonts:", fontError.message);
+    }
+  }, [fontError]);
+
+  React.useEffect(() => {
+    if (fontsSettled) return;
     const timer = setTimeout(() => {
-      if (!fontsLoaded) {
-        console.warn("[Startup] _layout: Font loading timed out, proceeding");
-        setFontsTimedOut(true);
-      }
+      console.warn("[Startup] _layout: Font loading timed out, proceeding");
+      setFontsTimedOut(true);
     }, 10000);
     return () => clearTimeout(timer);
-  }, [fontsLoaded]);
+  }, [fontsSettled]);
 
   const { initialize, isLoading: authLoading, user } = useAuthStore();
   const [isReady, setIsReady] = useState(false);
@@ -142,26 +148,26 @@ export default function RootLayout() {
   const [envErrors] = useState(() => validateEnvironment());
 
   useEffect(() => {
-    if (fontsLoaded) {
-      const initPromise = initialize();
-      const timeout = setTimeout(() => {
-        console.warn("[Startup] _layout: Auth initialization timed out");
+    if (!fontsSettled) return;
+    const initPromise = initialize();
+    const timeout = setTimeout(() => {
+      console.warn("[Startup] _layout: Auth initialization timed out");
+      setIsReady(true);
+      setError("Initialization timed out. Try force-quitting and reopening the app.");
+    }, 15000);
+    initPromise
+      .then(() => {
+        clearTimeout(timeout);
         setIsReady(true);
-        setError("Initialization timed out. Try force-quitting and reopening the app.");
-      }, 15000);
-      initPromise
-        .then(() => {
-          clearTimeout(timeout);
-          setIsReady(true);
-        })
-        .catch((e) => {
-          clearTimeout(timeout);
-          logErrorToStorage(e, "Auth initialization");
-          setError(e?.message ?? "Failed to initialize app");
-          setIsReady(true);
-        });
-    }
-  }, [fontsLoaded]);
+      })
+      .catch((e) => {
+        clearTimeout(timeout);
+        logErrorToStorage(e, "Auth initialization");
+        setError(e?.message ?? "Failed to initialize app");
+        setIsReady(true);
+      });
+    return () => clearTimeout(timeout);
+  }, [fontsSettled, initialize]);
 
   useEffect(() => {
     if (isReady && !authLoading) SplashScreen.hideAsync();
@@ -189,7 +195,7 @@ export default function RootLayout() {
     if (envErrors.length > 0) console.warn("Environment validation errors:", envErrors);
   }, [envErrors]);
 
-  if ((!fontsLoaded && !fontsTimedOut) || !isReady) return <InitialLoading />;
+  if (!fontsSettled || !isReady) return <InitialLoading />;
 
   if (error) {
     return (

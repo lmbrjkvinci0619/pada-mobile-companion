@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { render } from '@testing-library/react-native';
+import { render, fireEvent } from '@testing-library/react-native';
 import { Button } from '../Button';
 
 describe('Button', () => {
@@ -18,6 +18,27 @@ describe('Button', () => {
   it('is disabled and shows activity indicator when loading', async () => {
     const { queryByText } = await render(<Button label="Loading..." loading={true} />);
     expect(queryByText('Loading...')).toBeTruthy();
+  });
+
+  it('calls onPress when pressed', async () => {
+    const onPressMock = jest.fn();
+    const { getByRole } = await render(<Button label="Click Me" onPress={onPressMock} />);
+    fireEvent.press(getByRole('button'));
+    expect(onPressMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onPress when disabled', async () => {
+    const onPressMock = jest.fn();
+    const { getByRole } = await render(<Button label="Click Me" onPress={onPressMock} disabled />);
+    fireEvent.press(getByRole('button'));
+    expect(onPressMock).not.toHaveBeenCalled();
+  });
+
+  it('does not call onPress while loading', async () => {
+    const onPressMock = jest.fn();
+    const { getByRole } = await render(<Button label="Click Me" onPress={onPressMock} loading />);
+    fireEvent.press(getByRole('button'));
+    expect(onPressMock).not.toHaveBeenCalled();
   });
 
   it('renders different variants', async () => {

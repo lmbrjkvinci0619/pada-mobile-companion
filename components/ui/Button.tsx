@@ -105,7 +105,6 @@ export const Button = React.memo(function Button({
       disabled={disabled || loading}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      onPress={handlePressOut}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!(disabled || loading), busy: loading }}
       className={cn(

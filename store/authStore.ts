@@ -67,7 +67,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       console.log("[Startup] authStore: biometric check complete:", { biometricAvailable, biometricEnabled });
 
       if (tokens) {
-        if (cachedUser) {
+        if (cachedUser && cachedUser.id && cachedUser.id !== "undefined") {
           console.log("[Startup] authStore: tokens + cached user found, setting authenticated");
           const previousContext = useAuthStore.getState().user?.id ?? null;
           if (previousContext && previousContext !== cachedUser.id) {
@@ -84,7 +84,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           });
           console.log("[Startup] authStore: authenticated with cached user");
         } else {
-          console.log("[Startup] authStore: tokens found, no cached user, fetching current user");
+          console.log("[Startup] authStore: tokens found, cached user missing or stale, fetching current user");
           try {
             const freshUser = await fetchCurrentUser();
             console.log("[Startup] authStore: fresh user fetched:", freshUser?.id ?? "failed");

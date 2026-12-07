@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { getStoredItem, setStoredItem } from "@/lib/secureStore";
 
 const BIOMETRIC_ENABLED_KEY = "padahub_biometric_enabled";
 
@@ -60,7 +60,7 @@ export async function getBiometricStatus(): Promise<BiometricStatus> {
 
 export async function isBiometricEnabled(): Promise<boolean> {
   try {
-    const value = await SecureStore.getItemAsync(BIOMETRIC_ENABLED_KEY);
+    const value = await getStoredItem(BIOMETRIC_ENABLED_KEY);
     return value === "true";
   } catch {
     return false;
@@ -68,7 +68,7 @@ export async function isBiometricEnabled(): Promise<boolean> {
 }
 
 export async function setBiometricEnabled(enabled: boolean): Promise<void> {
-  await SecureStore.setItemAsync(BIOMETRIC_ENABLED_KEY, enabled ? "true" : "false");
+  await setStoredItem(BIOMETRIC_ENABLED_KEY, enabled ? "true" : "false");
 }
 
 export interface BiometricAuthResult {
