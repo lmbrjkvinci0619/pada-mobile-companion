@@ -1,4 +1,5 @@
 import 'expo-router/entry';
+import { runFontDiagnostics } from './lib/fontDiagnostics';
 
 console.log("[Startup] index.ts: Entry point loaded");
 
@@ -29,3 +30,5 @@ setTimeout(() => {
   console.log("[Startup] index.ts: Bundle fully loaded and running");
   clearInterval(heartbeat);
 }, 5000);
+
+runFontDiagnostics();

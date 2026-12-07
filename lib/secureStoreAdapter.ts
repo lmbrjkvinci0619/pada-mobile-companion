@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
 
 const SAFE_KEY_PREFIX = "padahub_";
 
@@ -22,7 +22,7 @@ function safeKey(key: string): string {
 export const secureStoreAdapter = {
   getItem: async (key: string): Promise<string | null> => {
     try {
-      return await SecureStore.getItemAsync(safeKey(key));
+      return await getStoredItem(safeKey(key));
     } catch (err) {
       console.error(`SecureStore getItem failed for key ${key}:`, err);
       return null;
@@ -30,14 +30,14 @@ export const secureStoreAdapter = {
   },
   setItem: async (key: string, value: string): Promise<void> => {
     try {
-      await SecureStore.setItemAsync(safeKey(key), value);
+      await setStoredItem(safeKey(key), value);
     } catch (err) {
       console.error(`SecureStore setItem failed for key ${key}:`, err);
     }
   },
   removeItem: async (key: string): Promise<void> => {
     try {
-      await SecureStore.deleteItemAsync(safeKey(key));
+      await deleteStoredItem(safeKey(key));
     } catch (err) {
       console.error(`SecureStore removeItem failed for key ${key}:`, err);
     }

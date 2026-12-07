@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
 import { TOPSCORE_OAUTH_URL, SESSION_DURATION_DAYS, TOPSCORE_CLIENT_ID, TOPSCORE_CLIENT_SECRET, APP_USER_AGENT, TOPSCORE_USE_OAUTH2 } from "@/constants/config";
 import type { AuthTokens, User } from "@/types";
 import { checkLoginRateLimit, recordFailedLogin, clearLoginRateLimit } from "@/lib/validation";
@@ -69,9 +69,9 @@ function warnPasswordGrant(): void {
 }
 
 export async function saveTokens(tokens: AuthTokens): Promise<void> {
-  await SecureStore.setItemAsync(TOKEN_KEY, JSON.stringify(tokens));
+  await setStoredItem(TOKEN_KEY, JSON.stringify(tokens));
   const sessionId = await getOrCreateSessionId();
-  await SecureStore.setItemAsync(`${TOKEN_KEY}_session`, sessionId);
+  await setStoredItem(`${TOKEN_KEY}_session`, sessionId);
 }
 
 export async function loadTokens(): Promise<AuthTokens | null> {
@@ -79,10 +79,10 @@ export async function loadTokens(): Promise<AuthTokens | null> {
     return memoryTokens;
   }
   try {
-    const raw = await SecureStore.getItemAsync(TOKEN_KEY);
+    const raw = await getStoredItem(TOKEN_KEY);
     return raw ? (JSON.parse(raw) as AuthTokens) : null;
   } catch {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await deleteStoredItem(TOKEN_KEY);
     return null;
   }
 }
@@ -95,21 +95,21 @@ export async function clearTokens(): Promise<void> {
   if (refreshLock) {
     refreshLock = null;
   }
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
-  await SecureStore.deleteItemAsync(USER_KEY);
-  await SecureStore.deleteItemAsync(SESSION_KEY);
-  await SecureStore.deleteItemAsync(DEVICE_FP_KEY);
+  await deleteStoredItem(TOKEN_KEY);
+  await deleteStoredItem(USER_KEY);
+  await deleteStoredItem(SESSION_KEY);
+  await deleteStoredItem(DEVICE_FP_KEY);
   currentSessionId = null;
 }
 
 export async function saveDeviceFingerprint(): Promise<void> {
   const fp = getDeviceFingerprint();
-  await SecureStore.setItemAsync(DEVICE_FP_KEY, fp);
+  await setStoredItem(DEVICE_FP_KEY, fp);
 }
 
 export async function getStoredDeviceFingerprint(): Promise<string | null> {
   try {
-    return await SecureStore.getItemAsync(DEVICE_FP_KEY);
+    return await getStoredItem(DEVICE_FP_KEY);
   } catch {
     return null;
   }
@@ -125,7 +125,7 @@ export async function checkDeviceFingerprintChange(): Promise<boolean> {
 async function getOrCreateSessionId(): Promise<string> {
   if (currentSessionId) return currentSessionId;
   try {
-    const stored = await SecureStore.getItemAsync(SESSION_KEY);
+    const stored = await getStoredItem(SESSION_KEY);
     if (stored) {
       currentSessionId = stored;
       return stored;
@@ -133,14 +133,14 @@ async function getOrCreateSessionId(): Promise<string> {
   } catch {
   }
   currentSessionId = randomSessionId();
-  await SecureStore.setItemAsync(SESSION_KEY, currentSessionId);
+  await setStoredItem(SESSION_KEY, currentSessionId);
   return currentSessionId;
 }
 
 export async function getSessionId(): Promise<string | null> {
   if (currentSessionId) return currentSessionId;
   try {
-    const stored = await SecureStore.getItemAsync(SESSION_KEY);
+    const stored = await getStoredItem(SESSION_KEY);
     if (stored) {
       currentSessionId = stored;
       return stored;
@@ -151,15 +151,15 @@ export async function getSessionId(): Promise<string | null> {
 }
 
 export async function saveUser(user: User): Promise<void> {
-  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+  await setStoredItem(USER_KEY, JSON.stringify(user));
 }
 
 export async function loadUser(): Promise<User | null> {
   try {
-    const raw = await SecureStore.getItemAsync(USER_KEY);
+    const raw = await getStoredItem(USER_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
-    await SecureStore.deleteItemAsync(USER_KEY);
+    await deleteStoredItem(USER_KEY);
     return null;
   }
 }
@@ -245,9 +245,27 @@ export async function loginWithCredentials(
     });
 
     if (!res.ok) {
+      const status = res.status;
+      const detail = await res.text().catch(() => "");
+      console.warn("[auth] password grant rejected:", status, detail.slice(0, 200));
+
+      if (status === 429) {
+        return {
+          success: false,
+          error: "Too many sign-in attempts. Please wait a moment and try again.",
+        };
+      }
+
+      if (status >= 500) {
+        return {
+          success: false,
+          error: "The sign-in service is unavailable right now. Please try again shortly.",
+        };
+      }
+
       recordFailedLogin(identifier);
       logSecurityEvent(SecurityEventType.LOGIN_FAILURE, {
-        metadata: { reason: "invalid_credentials" },
+        metadata: { reason: status === 401 || status === 400 ? "invalid_credentials" : `http_${status}` },
       });
       return {
         success: false,

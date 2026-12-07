@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
 
 const DEVICE_INTEGRITY_KEY = "padahub_device_integrity";
 const INTEGRITY_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -138,7 +138,7 @@ export async function performDeviceIntegrityCheck(): Promise<DeviceIntegrityStat
 
 export async function getDeviceIntegrity(): Promise<DeviceIntegrityResult> {
   try {
-    const stored = await SecureStore.getItemAsync(DEVICE_INTEGRITY_KEY);
+    const stored = await getStoredItem(DEVICE_INTEGRITY_KEY);
     if (stored) {
       const state: DeviceIntegrityState = JSON.parse(stored);
       const now = Date.now();
@@ -154,7 +154,7 @@ export async function getDeviceIntegrity(): Promise<DeviceIntegrityResult> {
   } catch {}
 
   const freshResult = await performDeviceIntegrityCheck();
-  await SecureStore.setItemAsync(DEVICE_INTEGRITY_KEY, JSON.stringify(freshResult)).catch(() => {});
+  await setStoredItem(DEVICE_INTEGRITY_KEY, JSON.stringify(freshResult)).catch(() => {});
 
   return {
     isSecure: freshResult.isSecure,
@@ -165,7 +165,7 @@ export async function getDeviceIntegrity(): Promise<DeviceIntegrityResult> {
 }
 
 export async function clearDeviceIntegrityCache(): Promise<void> {
-  await SecureStore.deleteItemAsync(DEVICE_INTEGRITY_KEY).catch(() => {});
+  await deleteStoredItem(DEVICE_INTEGRITY_KEY).catch(() => {});
 }
 
 export function getRiskIndicatorLabel(risk: RiskIndicator): string {
