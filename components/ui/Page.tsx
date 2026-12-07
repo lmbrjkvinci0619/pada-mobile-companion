@@ -10,6 +10,7 @@ interface PageHeaderProps {
   title: string;
   subtitle?: string;
   back?: (() => void) | true;
+  left?: React.ReactNode;
   right?: React.ReactNode;
   large?: boolean;
   className?: string;
@@ -19,6 +20,7 @@ export function PageHeader({
   title,
   subtitle,
   back,
+  left,
   right,
   large = false,
   className,
@@ -44,9 +46,13 @@ export function PageHeader({
               <Ionicons name="chevron-back" size={26} color={colors.txtPrimary} />
             </TouchableOpacity>
           )}
+          {left && <View className="mr-3">{left}</View>}
           <View className="flex-1">
-            <Section numberOfLines={1}>
-              {title}
+            <Section
+              numberOfLines={1}
+              style={/pada/i.test(title) ? { textTransform: "none" } : undefined}
+            >
+              {/pada/i.test(title) ? title.toLowerCase().replace(/pada/gi, "PADA") : title}
             </Section>
             {subtitle && (
               <Eyebrow tone="secondary" className="mt-1">

@@ -16,6 +16,18 @@ export { APP_USER_AGENT as PADA_USER_AGENT } from "@/constants/config";
 
 export const MAX_PER_PAGE = 100;
 
+/**
+ * Single-resource TopScore lookups (`/api/events?id=X`, `/api/games/show?id=X`,
+ * `/api/teams/show?id=X`, `/api/persons/me`) still wrap the record in the
+ * response envelope's `result` array, so the unwrapped payload is an array
+ * even though only one record exists. This collapses it to that record.
+ */
+export function unwrapSingle<T>(data: T | T[] | null | undefined): T | undefined {
+  if (data === null || data === undefined) return undefined;
+  if (Array.isArray(data)) return data[0] as T | undefined;
+  return data as T;
+}
+
 interface RequestConfig {
   method?: "GET" | "POST";
   headers?: Record<string, string>;

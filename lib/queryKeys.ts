@@ -9,6 +9,9 @@ export const queryKeys = {
   events: {
     all: ["events", "all"] as const,
     byTeam: (teamId: string, filter?: "upcoming" | "past") => ["events", "team", teamId, ...(filter ? [filter] : [])] as const,
+    list: (scope: string, personId?: string) => ["events", "list", scope, personId ?? "none"] as const,
+    personEvents: (personId: string, scope: string) => ["events", "person", personId, scope] as const,
+    personGames: (personId: string, from?: string, to?: string) => ["events", "person-games", personId, from ?? "", to ?? ""] as const,
     byId: (id: string) => ["events", "id", id] as const,
     standings: (eventId: string) => ["events", eventId, "standings"] as const,
     attendance: (eventId: string) => ["events", eventId, "attendance"] as const,
@@ -18,32 +21,25 @@ export const queryKeys = {
   },
   teams: {
     all: ["teams", "all"] as const,
+    byPerson: (personId: string, active: boolean) => ["teams", "person", personId, active ? "active" : "all"] as const,
     byId: (id: string) => ["teams", "id", id] as const,
-    roster: (teamId: string) => ["teams", teamId, "roster"] as const,
+    roster: (teamId: string, eventId?: string) => ["teams", teamId, "roster", eventId ?? "none"] as const,
+    captains: (teamId: string, eventId?: string) => ["teams", teamId, "captains", eventId ?? "none"] as const,
     standingRoster: (teamId: string) => ["teams", teamId, "standing_roster"] as const,
     activeRoster: (teamId: string) => ["teams", teamId, "active_roster"] as const,
     stats: (teamId: string) => ["teams", teamId, "stats"] as const,
     standings: (teamId: string) => ["teams", teamId, "standings"] as const,
     scheduleExport: (teamId: string) => ["teams", teamId, "schedule_export"] as const,
   },
-  registrations: {
-    all: ["registrations", "all"] as const,
-    byId: (id: string) => ["registrations", "id", id] as const,
-    byPerson: (personId: string) => ["registrations", "person", personId] as const,
-    byTeam: (teamId: string) => ["registrations", "team", teamId] as const,
-    byEvent: (eventId: string) => ["registrations", "event", eventId] as const,
-  },
   announcements: {
     all: (userId: string) => ["announcements", "all", userId] as const,
     byId: (id: string) => ["announcements", "id", id] as const,
   },
-  articles: {
-    all: ["articles", "all"] as const,
-    bySlug: (slug: string) => ["articles", "slug", slug] as const,
-  },
   games: {
     all: (eventId: string) => ["games", eventId] as const,
+    team: (teamId: string) => ["games", "team", teamId] as const,
     byId: (gameId: string) => ["games", "id", gameId] as const,
+    appearances: (gameId: string) => ["games", gameId, "appearances"] as const,
   },
   locations: {
     all: (organizationId?: number) => ["locations", organizationId ?? "all"] as const,

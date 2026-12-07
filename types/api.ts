@@ -1,19 +1,22 @@
 import type {
   SitePermission,
   OrgPermission,
-  RegistrationStatus,
   TeamRole,
   UserRole as ApiUserRole,
 } from "./index";
 
 export interface ApiPerson {
-  person_id: number;
+  /** `/api/persons/me` returns `id`; other endpoints may return `person_id`. */
+  person_id?: number;
+  id?: number;
   first_name: string;
   last_name: string;
   full_name?: string;
-  email: string;
+  email?: string;
   avatar_url?: string;
   profile_picture?: string;
+  /** Size-keyed image map returned by roster endpoints (`20`, `40`, `200`, `280`, `370`). */
+  images?: Record<string, string>;
   role?: ApiUserRole;
   phone?: string;
   phone_number?: string;
@@ -22,6 +25,11 @@ export interface ApiPerson {
   is_youth?: boolean;
   date_of_birth?: string;
   gender?: string;
+  gender_identification?: {
+    id?: string;
+    name?: string;
+    value?: string;
+  };
   city?: string;
   state?: string;
   zip?: string;
@@ -38,40 +46,27 @@ export interface ApiPerson {
   last_login?: string;
 }
 
-export interface ApiRegistration {
-  registration_id?: number;
-  id?: number;
-  type?: string;
-  status?: string;
-  organization_name?: string;
-  name?: string;
-  season_name?: string;
-  start_date?: string;
-  end_date?: string;
-  team_id?: number;
-  league_id?: number;
-  event_id?: number;
-  division?: string;
-  event_roster?: ApiRosterMember[];
-  payment_status?: "pending" | "paid" | "refunded" | "partial";
-  amount_due?: number;
-  amount_paid?: number;
-}
-
 export interface ApiTeam {
   id: number;
   name: string;
+  slug?: string;
+  status?: string;
+  is_event_team?: boolean;
+  event_id?: number;
+  division_id?: number;
   division?: string;
   sport?: string;
   season?: string;
   logo_url?: string;
   color?: string;
+  images?: Record<string, string>;
   record?: {
     wins?: number;
     losses?: number;
     ties?: number;
   };
   roster?: ApiRosterMember[] | null;
+  Roster?: ApiRosterMember[] | null;
   standing_roster?: ApiRosterMember[] | null;
   active_roster?: ApiRosterMember[] | null;
   locations?: ApiLocation[] | null;
@@ -107,6 +102,9 @@ export interface ApiEvent {
   status?: string;
   name?: string;
   title?: string;
+  slug?: string;
+  start?: string;
+  end?: string;
   start_date?: string;
   end_date?: string;
   team_id?: number;
@@ -114,7 +112,11 @@ export interface ApiEvent {
   opponent_id?: number;
   opponent_name?: string;
   location?: ApiLocation;
+  Location?: ApiLocation;
+  location_id?: number;
   notes?: string;
+  description?: string;
+  summary?: string;
   score?: ApiScore;
   attendance?: number;
   is_home?: boolean;
@@ -123,21 +125,36 @@ export interface ApiEvent {
   round_number?: number;
   game_number?: number;
   division?: string;
+  division_name?: string;
+  images?: Record<string, string>;
 }
 
 export interface ApiGame {
   id: number;
   event_id?: number;
+  event_name?: string;
   home_team_id?: number;
   home_team_name?: string;
+  home_team_description?: string;
   home_score?: number;
   away_team_id?: number;
   away_team_name?: string;
+  away_team_description?: string;
   away_score?: number;
   scheduled_date?: string;
   start_date?: string;
   end_date?: string;
+  start_time?: string;
+  end_time?: string;
+  start_datetime_tz?: string;
+  end_datetime_tz?: string;
+  field_id?: number;
+  field_name?: string;
+  field_number?: string | number;
+  name?: string | null;
+  is_played?: boolean;
   location?: ApiLocation;
+  Location?: ApiLocation;
   status?: string;
   is_overtime?: boolean;
   is_final?: boolean;
@@ -147,20 +164,66 @@ export interface ApiGame {
   pool_name?: string;
   division?: string;
   notes?: string;
+  description?: string;
+  summary?: string;
+  HomeTeam?: ApiTeam;
+  AwayTeam?: ApiTeam;
+}
+
+export interface ApiGameAppearance {
+  id?: number;
+  game_id?: number;
+  person_id: number;
+  is_attending: number | string;
+  status?: string;
+  team_id?: number;
 }
 
 export interface ApiLocation {
   id?: number;
   name?: string;
   address?: string;
+  address_1?: string | null;
+  address_2?: string | null;
   city?: string;
+  locality?: string | null;
   state?: string;
+  region?: string | null;
   zip?: string;
+  postal_code?: string | null;
+  country?: string | null;
+  formatted_address?: string;
   latitude?: number;
   longitude?: number;
   field_count?: number;
   notes?: string;
+  description?: string;
+  summary?: string;
   is_indoor?: boolean;
+}
+
+export interface ApiField {
+  id: number | string;
+  name?: string;
+  field_name?: string;
+  address?: string;
+  address_1?: string | null;
+  address_2?: string | null;
+  street?: string | null;
+  city?: string;
+  locality?: string | null;
+  state?: string;
+  region?: string | null;
+  zip?: string;
+  postal_code?: string | null;
+  formatted_address?: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  lat?: number | string | null;
+  lng?: number | string | null;
+  notes?: string;
+  location?: ApiLocation;
+  Location?: ApiLocation;
 }
 
 export interface ApiScore {
@@ -187,18 +250,6 @@ export interface ApiAnnouncement {
   is_urgent: boolean;
   created_at: string;
   expires_at?: string;
-}
-
-export interface ApiArticle {
-  id: number;
-  title: string;
-  summary?: string;
-  content?: string;
-  slug?: string;
-  published_at?: string;
-  category?: string;
-  image_url?: string;
-  author_name?: string;
 }
 
 export interface ApiAnnouncementCreate {
@@ -259,6 +310,8 @@ export interface ApiAttendanceRecord {
   status: "attending" | "declined" | "maybe" | "no_response";
   responded_at?: string;
   notes?: string;
+  description?: string;
+  summary?: string;
   survey_responses?: ApiAttendanceSurveyResponse[];
 }
 
@@ -349,6 +402,8 @@ export interface ApiPractice {
   end_date?: string;
   location?: ApiLocation;
   notes?: string;
+  description?: string;
+  summary?: string;
   attendee_ids?: number[];
 }
 

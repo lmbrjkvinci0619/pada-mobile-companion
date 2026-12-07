@@ -73,14 +73,14 @@ export const PAGE_SIZE = 20;
 
 // ─── App ─────────────────────────────────────────────────────────────────────
 
-export const APP_NAME = "PadaHub";
+export const APP_NAME = "PADA Buddy";
 export const APP_VERSION = "1.0.0";
 export const PADA_ORG_URL = "https://pada.org";
 export const PADA_REGISTER_URL = "https://pada.org/e";
 
 // ─── User Agent ──────────────────────────────────────────────────────────────
 // Per API spec Section 2: include a descriptive User-Agent to pass bot filters.
-// - APP_USER_AGENT is the recommended value for the PadaHub mobile app, and is
+// - APP_USER_AGENT is the recommended value for the PADA Buddy mobile app, and is
 //   the default used for every outbound API request.
 // - API_USER_AGENT matches the literal example shown in the spec and is kept
 //   for parity with curl / Postman examples; do not use it in production

@@ -4,9 +4,7 @@
 export * from "./api/useAuthApi";
 export * from "./api/useTeamsApi";
 export * from "./api/useEventsApi";
-export * from "./api/useRegistrationsApi";
 export * from "./api/useAnnouncementsApi";
-export * from "./api/useArticlesApi";
 export * from "./api/useDashboardApi";
 
 // Re-export other hooks

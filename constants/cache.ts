@@ -27,9 +27,6 @@ export const STALE_TIME = {
   teamStats: 6 * 60 * 60 * 1000,    // 6 hours - team stats
   scheduleExport: 6 * 60 * 60 * 1000, // 6 hours - schedule export
 
-  // Registrations
-  registrations: 2 * 60 * 60 * 1000, // 2 hours - registrations
-
   // Announcements & Articles
   announcements: 5 * 60 * 1000,     // 5 minutes - announcements
   articles: 5 * 60 * 1000,          // 5 minutes - articles

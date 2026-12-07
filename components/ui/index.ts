@@ -4,6 +4,7 @@ export { Button } from "./Button";
 export { Card, CardSection } from "./Card";
 export { ChipGroup } from "./ChipGroup";
 export { EmptyState } from "./EmptyState";
+export { GameTile } from "./GameTile";
 export { Hub, HubPanel } from "./Hub";
 export { ListRow } from "./ListRow";
 export { LoaderBar } from "./LoaderBar";

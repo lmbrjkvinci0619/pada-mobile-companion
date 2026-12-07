@@ -92,7 +92,12 @@ export function PivotPanorama({
                 accessibilityLabel={`${unread} unread`}
               />
             ) : null}
-            <Title numberOfLines={1}>{title}</Title>
+            <Title
+              numberOfLines={1}
+              style={/pada/i.test(title) ? { textTransform: "none" } : undefined}
+            >
+              {/pada/i.test(title) ? title.toLowerCase().replace(/pada/gi, "PADA") : title}
+            </Title>
           </View>
           {subtitle && (
             <Eyebrow tone="secondary" className="mt-2">

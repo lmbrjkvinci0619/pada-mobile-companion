@@ -8,8 +8,6 @@ export { apiClient, buildFieldsParam, MAX_PER_PAGE };
 export * from "./api/user";
 export * from "./api/teams";
 export * from "./api/events";
-export * from "./api/registrations";
-export * from "./api/articles";
 export * from "./api/score";
 export * from "./api/family";
 export * from "./api/waivers";
@@ -26,20 +24,14 @@ export type {
   FetchGamesOptions,
 } from "./api/events";
 
-export type {
-  FetchRegistrationsOptions,
-} from "./api/registrations";
-
 export type { PaginatedResponse } from "@/types/api-response";
 
 // Re-export mappers
 export {
   mapPerson,
-  mapRegistration,
   mapTeam,
   mapEvent,
   mapGame,
-  mapArticle,
   mapScheduleExport,
   mapStandings,
   mapStandingEntry,

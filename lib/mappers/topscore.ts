@@ -1,10 +1,8 @@
 import type {
   User,
-  Registration,
   Team,
   Event,
   Location,
-  Article,
   TeamMember,
   TeamStanding,
   EventStandings,
@@ -24,14 +22,14 @@ import type {
   BracketRound,
   BracketGame,
   BracketType,
+  GameAppearance,
 } from "@/types";
 import type {
   ApiPerson,
-  ApiRegistration,
   ApiTeam,
   ApiEvent,
   ApiGame,
-  ApiArticle,
+  ApiGameAppearance,
   ApiRosterMember,
   ApiStandingEntry,
   ApiStandings,
@@ -51,7 +49,24 @@ import type {
   ApiBracketRound,
   ApiBracketGame,
   ApiLocation,
+  ApiField,
 } from "@/types/api";
+
+/**
+ * TopScore returns size-keyed image maps (`20`, `40`, `200`, `280`, `370`).
+ * Prefer the largest size that still exists so retina screens stay crisp.
+ */
+const IMAGE_SIZE_ORDER = ["370", "280", "200", "40", "20"];
+
+export function pickImageUrl(images: Record<string, string> | undefined | null): string | undefined {
+  if (!images) return undefined;
+  for (const size of IMAGE_SIZE_ORDER) {
+    const url = images[size];
+    if (url) return url;
+  }
+  const first = Object.values(images).find(Boolean);
+  return first ?? undefined;
+}
 
 export function mapPerson(data: ApiPerson): User {
   const sitePermission = data.site_permission ?? data.site_permissions?.[0];
@@ -70,11 +85,11 @@ export function mapPerson(data: ApiPerson): User {
     orgPermissions.includes("trusted_admin");
 
   return {
-    id: String(data.person_id),
+    id: String(data.person_id ?? data.id ?? ""),
     firstName: data.first_name,
     lastName: data.last_name,
-    email: data.email,
-    avatarUrl: data.avatar_url ?? data.profile_picture,
+    email: data.email ?? "",
+    avatarUrl: data.avatar_url ?? data.profile_picture ?? pickImageUrl(data.images),
     role: (data.role ?? "player") as User["role"],
     phone: data.phone ?? data.phone_number,
     isYouth: data.is_youth,
@@ -104,68 +119,58 @@ export function mapPerson(data: ApiPerson): User {
   };
 }
 
-const VALID_REGISTRATION_STATUSES: Registration["status"][] = ["accepted", "pending", "waitlisted", "incomplete", "inactive", "interested", "active", "paid", "refunded", "partial"];
-const VALID_REGISTRATION_TYPES: Registration["type"][] = ["team", "league", "event"];
-
-function mapRegistrationStatus(status: string | undefined): Registration["status"] {
-  if (!status) {
-    return "pending";
-  }
-  if (VALID_REGISTRATION_STATUSES.includes(status as Registration["status"])) {
-    return status as Registration["status"];
-  }
-  console.warn(`Unknown registration status "${status}" from TopScore API. Defaulting to "pending". Known statuses: ${VALID_REGISTRATION_STATUSES.join(", ")}`);
-  return "pending";
-}
-
-function mapRegistrationType(type: string | undefined): Registration["type"] {
-  if (!type) {
-    return "league";
-  }
-  if (VALID_REGISTRATION_TYPES.includes(type as Registration["type"])) {
-    return type as Registration["type"];
-  }
-  return "league";
-}
-
-export function mapRegistration(data: ApiRegistration): Registration {
-  const registrationId = data.registration_id ?? data.id;
-  if (registrationId == null) {
-    console.warn("mapRegistration: Missing registration_id and id:", data);
-  }
-  return {
-    id: String(registrationId ?? "unknown"),
-    type: mapRegistrationType(data.type),
-    status: mapRegistrationStatus(data.status),
-    organizationName: data.organization_name ?? data.name ?? "",
-    seasonName: data.season_name,
-    startDate: data.start_date ?? "",
-    endDate: data.end_date,
-    teamId: data.team_id != null ? String(data.team_id) : undefined,
-    leagueId: data.league_id != null ? String(data.league_id) : undefined,
-    eventId: data.event_id != null ? String(data.event_id) : undefined,
-    division: data.division,
-  };
-}
-
 export function mapLocation(data: ApiLocation | null | undefined): Location | undefined {
   if (!data) return undefined;
   if (data.id == null) {
     console.warn("Location missing id:", data);
     return undefined;
   }
+  const address = [data.address ?? data.address_1, data.address_2]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(", ");
   return {
     id: String(data.id),
-    name: data.name ?? "",
-    address: data.address ?? "",
-    city: data.city ?? "",
-    state: data.state,
-    zip: data.zip,
+    name: data.name ?? data.formatted_address ?? "",
+    address: address || (data.formatted_address ?? ""),
+    city: data.city ?? data.locality ?? "",
+    state: data.state ?? data.region ?? undefined,
+    zip: data.zip ?? data.postal_code ?? undefined,
     latitude: data.latitude,
     longitude: data.longitude,
     fieldCount: data.field_count,
     notes: data.notes,
     isIndoor: data.is_indoor,
+  };
+}
+
+function toFiniteNumber(val: number | string | null | undefined): number | undefined {
+  if (val == null || val === "") return undefined;
+  const num = typeof val === "number" ? val : Number(val);
+  return Number.isFinite(num) ? num : undefined;
+}
+
+export function mapFieldLocation(data: ApiField | null | undefined): Location | undefined {
+  if (!data) return undefined;
+  const embedded = mapLocation(data.location ?? data.Location);
+  const directAddress = [
+    data.address ?? data.address_1 ?? data.street,
+    data.address_2,
+  ]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(", ");
+  const latitude = embedded?.latitude ?? toFiniteNumber(data.latitude ?? data.lat);
+  const longitude = embedded?.longitude ?? toFiniteNumber(data.longitude ?? data.lng);
+
+  return {
+    id: String(data.id),
+    name: data.name ?? data.field_name ?? embedded?.name ?? "",
+    address: directAddress || embedded?.address || data.formatted_address || "",
+    city: data.city ?? data.locality ?? embedded?.city ?? "",
+    state: data.state ?? data.region ?? embedded?.state ?? undefined,
+    zip: data.zip ?? data.postal_code ?? embedded?.zip ?? undefined,
+    latitude,
+    longitude,
+    notes: data.notes ?? embedded?.notes,
   };
 }
 
@@ -186,12 +191,35 @@ export function mapScore(data: ApiEvent["score"]): Event["score"] {
 const VALID_EVENT_TYPES: Event["type"][] = ["game", "practice", "tournament", "other"];
 const VALID_EVENT_STATUSES: Event["status"][] = ["scheduled", "in_progress", "completed", "cancelled", "postponed"];
 
+// TopScore event types that have no closer match in the app's domain model.
+const TOPSCORE_EVENT_TYPES = new Set([
+  "administrative",
+  "camp",
+  "day camp",
+  "class",
+  "clinic",
+  "coaching",
+  "competition",
+  "hat tournament",
+  "function",
+  "league",
+  "meet",
+  "pickup",
+  "race",
+  "season",
+  "training",
+  "tryout",
+]);
+
 function mapEventType(type: string | undefined): Event["type"] {
   if (!type) {
     return "other";
   }
   if (VALID_EVENT_TYPES.includes(type as Event["type"])) {
     return type as Event["type"];
+  }
+  if (TOPSCORE_EVENT_TYPES.has(type)) {
+    return "other";
   }
   console.warn(`Unknown event type "${type}" from TopScore API. Defaulting to "other". Known types: ${VALID_EVENT_TYPES.join(", ")}`);
   return "other";
@@ -204,8 +232,56 @@ function mapEventStatus(status: string | undefined): Event["status"] {
   if (VALID_EVENT_STATUSES.includes(status as Event["status"])) {
     return status as Event["status"];
   }
+  if (status === "active" || status === "happening" || status === "registering") {
+    return "scheduled";
+  }
   console.warn(`Unknown event status "${status}" from TopScore API. Defaulting to "scheduled". Known statuses: ${VALID_EVENT_STATUSES.join(", ")}`);
   return "scheduled";
+}
+
+function toLocalTimestamp(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  return value.includes(" ") ? value.replace(" ", "T") : value;
+}
+
+const GAME_STATUS_MAP: Record<string, Event["status"]> = {
+  teams_not_set: "scheduled",
+  scheduled: "scheduled",
+  in_progress: "in_progress",
+  has_outcome: "completed",
+};
+
+function mapGameStatus(data: ApiGame): Event["status"] {
+  if (data.status && GAME_STATUS_MAP[data.status]) return GAME_STATUS_MAP[data.status];
+  if (data.is_played) return "completed";
+  return "scheduled";
+}
+
+function mapGameLocation(data: ApiGame): Location | undefined {
+  const explicit = mapLocation(data.location ?? data.Location);
+  if (explicit) return explicit;
+  if (data.field_name || data.field_number != null) {
+    return {
+      id: data.field_id != null ? String(data.field_id) : "field",
+      name: data.field_name ?? `Field ${data.field_number}`,
+      address: "",
+      city: "",
+    };
+  }
+  return undefined;
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export function mapEvent(data: ApiEvent): Event {
@@ -221,16 +297,25 @@ export function mapEvent(data: ApiEvent): Event {
   return {
     id: String(data.id),
     type: mapEventType(data.type),
+    rawType: data.type?.trim() || undefined,
     status: mapEventStatus(data.status),
     title: title ?? fallbackTitle,
-    startDate: data.start_date,
-    endDate: data.end_date,
+    startDate: toLocalTimestamp(data.start_date ?? data.start),
+    endDate: toLocalTimestamp(data.end_date ?? data.end),
+    slug: data.slug,
+    eventName: data.name,
     teamId: data.team_id != null ? String(data.team_id) : undefined,
     teamName: data.team_name,
     opponentId: data.opponent_id != null ? String(data.opponent_id) : undefined,
     opponentName: data.opponent_name,
-    location: mapLocation(data.location),
-    notes: data.notes,
+    location: mapLocation(data.location ?? data.Location),
+    notes:
+      data.notes ??
+      (data.description
+        ? stripHtml(data.description)
+        : data.summary
+          ? stripHtml(data.summary)
+          : undefined),
     attendance: data.attendance,
     score: mapScore(data.score),
     isHome: data.is_home,
@@ -238,23 +323,26 @@ export function mapEvent(data: ApiEvent): Event {
     poolName: data.pool_name,
     roundNumber: data.round_number,
     gameNumber: data.game_number,
-    division: data.division,
+    division: data.division ?? data.division_name,
+    imageUrl: pickImageUrl(data.images),
   };
 }
 
 export function mapGame(data: ApiGame): Event {
-  const fallbackTitle = data.home_team_name && data.away_team_name
-    ? `${data.home_team_name} vs ${data.away_team_name}`
-    : data.home_team_name
-      ? data.home_team_name
-      : data.away_team_name
-        ? data.away_team_name
+  const homeName = data.home_team_description ?? data.home_team_name;
+  const awayName = data.away_team_description ?? data.away_team_name;
+  const fallbackTitle = homeName && awayName
+    ? `${homeName} vs ${awayName}`
+    : homeName
+      ? homeName
+      : awayName
+        ? awayName
         : "Untitled Game";
 
-  const score = (data.home_score !== undefined || data.away_score !== undefined)
+  const score = (data.home_score != null || data.away_score != null)
     ? {
-        homeTeamName: data.home_team_name ?? "",
-        awayTeamName: data.away_team_name ?? "",
+        homeTeamName: homeName ?? "",
+        awayTeamName: awayName ?? "",
         homeScore: data.home_score ?? 0,
         awayScore: data.away_score ?? 0,
         isOvertime: data.is_overtime,
@@ -262,18 +350,28 @@ export function mapGame(data: ApiGame): Event {
       }
     : undefined;
 
+  const start =
+    data.start_datetime_tz ??
+    (data.start_date && data.start_time ? `${data.start_date} ${data.start_time}` : data.start_date) ??
+    data.scheduled_date;
+
+  const location = mapGameLocation(data);
+
   return {
     id: String(data.id),
     type: "game",
-    status: mapEventStatus(data.status),
+    status: mapGameStatus(data),
     title: fallbackTitle,
-    startDate: data.start_date ?? data.scheduled_date,
-    endDate: data.end_date,
+    startDate: toLocalTimestamp(start),
+    endDate: toLocalTimestamp(data.end_datetime_tz),
+    eventName: data.event_name,
+    eventId: data.event_id != null ? String(data.event_id) : undefined,
+    fieldName: data.field_name ?? location?.name,
     teamId: data.home_team_id != null ? String(data.home_team_id) : undefined,
-    teamName: data.home_team_name,
+    teamName: homeName,
     opponentId: data.away_team_id != null ? String(data.away_team_id) : undefined,
-    opponentName: data.away_team_name,
-    location: mapLocation(data.location),
+    opponentName: awayName,
+    location,
     notes: data.notes,
     score: score,
     isHome: undefined,
@@ -282,6 +380,27 @@ export function mapGame(data: ApiGame): Event {
     roundNumber: data.round_number,
     gameNumber: data.game_number,
     division: data.division,
+    homeTeamLogoUrl: pickImageUrl(data.HomeTeam?.images),
+    awayTeamLogoUrl: pickImageUrl(data.AwayTeam?.images),
+  };
+}
+
+export function mapGameAppearance(data: ApiGameAppearance): GameAppearance {
+  let status: GameAppearance["status"] = "declined";
+  if (data.is_attending === 1 || data.is_attending === "1" || data.is_attending === "attending") {
+    status = "attending";
+  } else if (
+    data.is_attending === 2 ||
+    data.is_attending === "2" ||
+    data.is_attending === "maybe" ||
+    data.status === "maybe"
+  ) {
+    status = "maybe";
+  }
+  return {
+    personId: String(data.person_id),
+    isAttending: status === "attending",
+    status,
   };
 }
 
@@ -322,7 +441,7 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
     }
   }
 
-  const personId = rosterMember?.person_id ?? person.person_id;
+  const personId = rosterMember?.person_id ?? person.person_id ?? person.id;
   if (personId == null) {
     console.warn("mapRosterMember: Missing person_id", { rosterMember, person });
     return {
@@ -333,26 +452,28 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
       jerseyNumber: rosterMember?.jersey_number,
       position: rosterMember?.position,
       role: "player",
-      avatarUrl: person.avatar_url,
+      avatarUrl: person.avatar_url ?? pickImageUrl(person.images),
       email: person.email,
       phone: person.phone,
       status: rosterMember?.status,
       joinedAt: rosterMember?.joined_at,
+      gender: person.gender,
     };
   }
   return {
     id: String(rosterMember?.id ?? personId),
     personId: String(personId),
-    firstName: person.first_name,
-    lastName: person.last_name,
+    firstName: person.first_name?.trim() ?? "",
+    lastName: person.last_name?.trim() ?? "",
     jerseyNumber: rosterMember?.jersey_number,
     position: rosterMember?.position,
     role,
-    avatarUrl: person.avatar_url,
+    avatarUrl: person.avatar_url ?? pickImageUrl(person.images),
     email: person.email,
     phone: person.phone,
     status: rosterMember?.status,
     joinedAt: rosterMember?.joined_at,
+    gender: person.gender,
   };
 }
 
@@ -365,10 +486,12 @@ export function mapTeam(data: ApiTeam): Team {
   return {
     id: String(data.id),
     name: data.name,
+    slug: data.slug,
+    registrationStatus: data.status,
     division: data.division,
     sport: data.sport ?? "Ultimate Frisbee",
     season: data.season,
-    logoUrl: data.logo_url,
+    logoUrl: data.logo_url ?? pickImageUrl(data.images),
     color: data.color,
     wins: data.record?.wins,
     losses: data.record?.losses,
@@ -389,20 +512,6 @@ export function mapTeam(data: ApiTeam): Team {
       joinedAt: data.my_membership.joined_at,
       status: data.my_membership.status,
     } : undefined,
-  };
-}
-
-export function mapArticle(data: ApiArticle): Article {
-  return {
-    id: String(data.id),
-    title: data.title,
-    summary: data.summary,
-    content: data.content,
-    slug: data.slug,
-    publishedAt: data.published_at,
-    category: data.category,
-    imageUrl: data.image_url,
-    authorName: data.author_name,
   };
 }
 

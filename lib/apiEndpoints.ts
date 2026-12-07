@@ -80,9 +80,8 @@ export const ENDPOINT_PATTERNS = {
   TEAMS_BY_EVENT: "/api/teams?event_id={eventId}",
   PERSON_ME: "/api/persons/me",
   PERSON_BY_ID: null,
-  REGISTRATIONS_BY_EVENT: "/api/registrations?event_id={eventId}",
-  REGISTRATIONS_BY_PERSON: "/api/registrations?person_id={personId}",
-  REGISTRATIONS_BY_TEAM: "/api/registrations?team_id={teamId}",
+  ROSTER_BY_TEAM: "/api/persons?team_id={teamId}&event_id={eventId}",
+  GAME_APPEARANCES: "/api/game_appearances?game_id={gameId}",
   SCHEDULE_EXPORT: "/api/teams/{teamId}/schedule/export",
 } as const;
 
@@ -94,9 +93,9 @@ export const API_QUIRKS = [
     severity: "high",
   },
   {
-    issue: "/api/registrations requires parameters",
-    endpoints: ["/api/registrations"],
-    workaround: "Always pass event_id, team_id, or person_id",
+    issue: "/api/persons with team_id requires event_id",
+    endpoints: ["/api/persons"],
+    workaround: "Always pass event_id alongside team_id to list a roster",
     severity: "high",
   },
   {

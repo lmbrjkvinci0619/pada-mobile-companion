@@ -1,8 +1,8 @@
-import { apiClient, buildFieldsParam, MAX_PER_PAGE } from "@/lib/apiClient";
+import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
 import type { Event, EventStatus } from "@/types";
-import type { ApiEvent, ApiGame, ApiSchedule, ApiStandings, ApiPoolStandings, ApiEventBracket, ApiLocation, ApiEventRosterSettings, ApiAttendanceSurvey } from "@/types/api";
-import { mapEvent, mapGame, mapScheduleExport, mapStandings, mapStandingEntry, mapEventAttendance, mapLocation, mapBracket, mapRosterMember } from "@/lib/mappers/topscore";
+import type { ApiEvent, ApiGame, ApiGameAppearance, ApiSchedule, ApiStandings, ApiPoolStandings, ApiEventBracket, ApiLocation, ApiField, ApiEventRosterSettings, ApiAttendanceSurvey } from "@/types/api";
+import { mapEvent, mapGame, mapGameAppearance, mapScheduleExport, mapStandings, mapStandingEntry, mapEventAttendance, mapLocation, mapFieldLocation, mapBracket, mapRosterMember } from "@/lib/mappers/topscore";
 import type { PaginatedResponse } from "@/types/api-response";
 
 // ─── Events / Schedule ────────────────────────────────────────────────────────
@@ -16,22 +16,30 @@ import type { PaginatedResponse } from "@/types/api-response";
 
 export interface FetchEventsOptions {
   teamId?: string;
+  personId?: string;
+  start?: "all" | "current" | "future" | "ongoing";
+  orderBy?: "date_desc" | "date_asc" | "name_asc" | "start_date_asc";
   page?: number;
   perPage?: number;
 }
+
+const EVENT_FIELDS = ["Location", "Division"];
 
 export async function fetchEvents(
   options: FetchEventsOptions = {},
   signal?: AbortSignal
 ): Promise<PaginatedResponse<Event>> {
-  const { teamId, page = 1, perPage = 20 } = options;
+  const { teamId, personId, start, orderBy, page = 1, perPage = 20 } = options;
   const safePerPage = Math.min(Math.max(1, perPage), MAX_PER_PAGE);
-  const fieldsPart = buildFieldsParam(["locations", "scores"]);
+  const fieldsPart = buildFieldsParam(EVENT_FIELDS);
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(safePerPage),
   });
   if (teamId) params.set("team_id", teamId);
+  if (personId) params.set("person_id", personId);
+  if (start) params.set("start", start);
+  if (orderBy) params.set("order_by", orderBy);
 
   const { data: rawData, count } = await apiClient.getWithMeta<ApiEvent[]>(
     `/api/events?${params}&${fieldsPart}`,
@@ -53,12 +61,13 @@ export async function fetchEvents(
 
 export async function fetchEvent(eventId: string, signal?: AbortSignal): Promise<Event | undefined> {
   try {
-    const fieldsPart = buildFieldsParam(["locations", "scores"]);
-    const data = await apiClient.get<ApiEvent>(
+    const fieldsPart = buildFieldsParam(EVENT_FIELDS);
+    const data = await apiClient.get<ApiEvent | ApiEvent[]>(
       `/api/events?id=${eventId}&${fieldsPart}`,
       { signal }
     );
-    return mapEvent(data);
+    const event = unwrapSingle(data);
+    return event ? mapEvent(event) : undefined;
   } catch {
     return undefined;
   }
@@ -69,35 +78,11 @@ export async function fetchUpcomingEvents(
   limit: number = 10,
   signal?: AbortSignal
 ): Promise<Event[]> {
-  const fieldsPart = buildFieldsParam(["locations", "scores"]);
-  const perPageVal = String(Math.min(Math.max(limit * 4, 50), 100));
-  let path: string;
-  if (teamId) {
-    const params = new URLSearchParams({
-      team_id: teamId,
-      page: "1",
-      per_page: perPageVal,
-    });
-    path = `/api/events?${params}&${fieldsPart}`;
-  } else {
-    const params = new URLSearchParams({
-      page: "1",
-      per_page: perPageVal,
-    });
-    path = `/api/events?${params}&${fieldsPart}`;
-  }
-
-  const data = await apiClient.get<ApiEvent[]>(path, { signal });
-  const nowIso = new Date().toISOString();
-  return data
-    .filter((e) => {
-      if (!e.start_date) return false;
-      return e.start_date >= nowIso &&
-        (e.status === undefined || e.status === "scheduled" || e.status === "in_progress");
-    })
-    .map(mapEvent)
-    .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
-    .slice(0, limit);
+  const { data } = await fetchEvents(
+    { teamId, start: "future", orderBy: "start_date_asc", perPage: 100 },
+    signal
+  );
+  return data.slice(0, limit);
 }
 
 export async function fetchPastEvents(
@@ -105,32 +90,13 @@ export async function fetchPastEvents(
   limit: number = 10,
   signal?: AbortSignal
 ): Promise<Event[]> {
-  const fieldsPart = buildFieldsParam(["locations", "scores"]);
-  const perPageVal = String(Math.min(Math.max(limit * 4, 50), 100));
-  let path: string;
-  if (teamId) {
-    const params = new URLSearchParams({
-      team_id: teamId,
-      page: "1",
-      per_page: perPageVal,
-    });
-    path = `/api/events?${params}&${fieldsPart}`;
-  } else {
-    const params = new URLSearchParams({
-      page: "1",
-      per_page: perPageVal,
-    });
-    path = `/api/events?${params}&${fieldsPart}`;
-  }
-
-  const data = await apiClient.get<ApiEvent[]>(path, { signal });
-  const nowIso = new Date().toISOString();
+  const { data } = await fetchEvents(
+    { teamId, start: "all", orderBy: "date_desc", perPage: 100 },
+    signal
+  );
+  const today = new Date().toISOString().slice(0, 10);
   return data
-    .filter((e) => {
-      if (!e.start_date) return false;
-      return e.start_date < nowIso || e.status === "completed";
-    })
-    .map(mapEvent)
+    .filter((e) => (e.endDate ?? e.startDate ?? "").slice(0, 10) < today)
     .sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))
     .slice(0, limit);
 }
@@ -193,8 +159,9 @@ export async function fetchGames(
     per_page: String(safePerPage),
   });
 
+  const fieldsPart = buildFieldsParam(["Location"]);
   const { data: rawData, count } = await apiClient.getWithMeta<ApiGame[]>(
-    `/api/games?${params}`,
+    `/api/games?${params}&${fieldsPart}`,
     { signal }
   );
 
@@ -216,14 +183,141 @@ export async function fetchGameById(
   signal?: AbortSignal
 ): Promise<Event | null> {
   try {
-    const data = await apiClient.get<ApiGame>(
-      `/api/games/show?id=${gameId}`,
+    const fieldsPart = buildFieldsParam(["Location"]);
+    const data = await apiClient.get<ApiGame | ApiGame[]>(
+      `/api/games/show?id=${gameId}&${fieldsPart}`,
       { signal }
     );
-    return mapGame(data);
+    const game = unwrapSingle(data);
+    return game ? mapGame(game) : null;
   } catch {
     return null;
   }
+}
+
+export interface FetchPersonGamesOptions {
+  /** Inclusive lower bound, YYYY-MM-DD. */
+  from?: string;
+  /** Inclusive upper bound, YYYY-MM-DD. */
+  to?: string;
+  maxPages?: number;
+}
+
+/**
+ * Every game a team has played or is scheduled to play, newest first.
+ */
+export async function fetchTeamGames(
+  teamId: string,
+  signal?: AbortSignal
+): Promise<Event[]> {
+  const params = new URLSearchParams({
+    team_id: teamId,
+    page: "1",
+    per_page: String(MAX_PER_PAGE),
+    order_by: "start_date desc",
+  });
+
+  const fieldsPart = buildFieldsParam(["Location"]);
+  const { data: rawData } = await apiClient.getWithMeta<ApiGame[]>(
+    `/api/games?${params}&${fieldsPart}`,
+    { signal }
+  );
+  const games = Array.isArray(rawData) ? rawData : [];
+  return games.map(mapGame);
+}
+
+/**
+ * Every game the given person appears in, ordered by date ascending.
+ * `/api/games?person_id=` is the only endpoint that returns a player's own
+ * fixtures (past and future) — `/api/events` returns the leagues they belong to.
+ */
+export async function fetchPersonGames(
+  personId: string,
+  options: FetchPersonGamesOptions = {},
+  signal?: AbortSignal
+): Promise<Event[]> {
+  const { from, to, maxPages = 5 } = options;
+  const games: ApiGame[] = [];
+
+  for (let page = 1; page <= maxPages; page++) {
+    const params = new URLSearchParams({
+      person_id: personId,
+      page: String(page),
+      per_page: String(MAX_PER_PAGE),
+      order_by: "start_date asc",
+    });
+    if (from) params.set("min_date", from);
+    if (to) params.set("max_date", to);
+
+    const fieldsPart = buildFieldsParam(["Location"]);
+    const { data: rawData, count } = await apiClient.getWithMeta<ApiGame[]>(
+      `/api/games?${params}&${fieldsPart}`,
+      { signal }
+    );
+    const batch = Array.isArray(rawData) ? rawData : [];
+    games.push(...batch);
+
+    if (batch.length === 0) break;
+    if (count != null && games.length >= count) break;
+  }
+
+  return games.map(mapGame);
+}
+
+export interface FetchPersonEventsOptions {
+  /** `current` spans leagues running now, `future` starts after today, `all` includes past. */
+  start?: "all" | "current" | "future";
+  orderBy?: "start_date_asc" | "date_desc";
+  perPage?: number;
+  page?: number;
+}
+
+/**
+ * Every event (league, tournament, clinic, …) a person is registered for.
+ *
+ * `/api/events?person_id=` is the only way to get a player's own events —
+ * the unfiltered event list is public and includes leagues they never joined.
+ */
+export async function fetchPersonEvents(
+  personId: string,
+  options: FetchPersonEventsOptions = {},
+  signal?: AbortSignal
+): Promise<Event[]> {
+  const { data } = await fetchEvents(
+    {
+      personId,
+      start: options.start ?? "current",
+      orderBy: options.orderBy ?? "start_date_asc",
+      page: options.page ?? 1,
+      perPage: options.perPage ?? 50,
+    },
+    signal
+  );
+  return data;
+}
+
+/**
+ * Who signed up for a game, and whether they are attending.
+ *
+ * `/api/game_appearances?game_id=` returns one row per player with
+ * `is_attending` (1 = attending, 0 = not attending). Names come from the two
+ * team rosters, which the caller joins onto these rows.
+ */
+export async function fetchGameAppearances(
+  gameId: string,
+  signal?: AbortSignal
+): Promise<import("@/types").GameAppearance[]> {
+  const params = new URLSearchParams({
+    game_id: gameId,
+    per_page: String(MAX_PER_PAGE),
+  });
+
+  const { data } = await apiClient.getWithMeta<ApiGameAppearance[]>(
+    `/api/game_appearances?${params}`,
+    { signal }
+  );
+  const rows = Array.isArray(data) ? data : [];
+  return rows.map(mapGameAppearance);
 }
 
 // ─── Standings / Rankings ────────────────────────────────────────────────────
@@ -378,25 +472,13 @@ export async function fetchEventRoster(
   signal?: AbortSignal
 ): Promise<import("@/types").TeamMember[]> {
   await ensureEndpoint(`/api/events/${eventId}/roster`, "GET");
-  const { data: rawData } = await apiClient.getWithMeta<import("@/types/api").ApiRegistration | import("@/types/api").ApiRegistration[]>(
+  const { data: rawData } = await apiClient.getWithMeta<import("@/types/api").ApiRosterMember[]>(
     `/api/events/${eventId}/roster`,
     { signal }
   );
 
-  if (!rawData) {
-    return [];
-  }
-
-  const registrations = Array.isArray(rawData) ? rawData : [rawData];
-  const allRosterMembers: import("@/types/api").ApiRosterMember[] = [];
-
-  for (const reg of registrations) {
-    if (reg && Array.isArray(reg.event_roster)) {
-      allRosterMembers.push(...reg.event_roster);
-    }
-  }
-
-  return allRosterMembers.map(mapRosterMember) as import("@/types").TeamMember[];
+  const members = Array.isArray(rawData) ? rawData : [];
+  return members.map(mapRosterMember);
 }
 
 // ─── Brackets / Tournaments ───────────────────────────────────────────────────
@@ -417,6 +499,30 @@ export async function fetchEventBracket(
 }
 
 // ─── Locations ────────────────────────────────────────────────────────────────
+
+export async function fetchEventFields(
+  eventId: string,
+  signal?: AbortSignal
+): Promise<import("@/types").Location[]> {
+  if (!eventId) return [];
+  try {
+    const fieldsPart = buildFieldsParam(["Location"]);
+    const params = new URLSearchParams({
+      event_id: eventId,
+      per_page: String(MAX_PER_PAGE),
+    });
+    const { data: rawData } = await apiClient.getWithMeta<ApiField[]>(
+      `/api/fields?${params}&${fieldsPart}`,
+      { signal }
+    );
+    const fieldsData = Array.isArray(rawData) ? rawData : [];
+    return fieldsData
+      .map((field) => mapFieldLocation(field))
+      .filter((loc): loc is import("@/types").Location => loc !== undefined);
+  } catch {
+    return [];
+  }
+}
 
 export async function fetchLocations(
   organizationId?: number,

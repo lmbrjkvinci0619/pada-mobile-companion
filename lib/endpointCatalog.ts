@@ -58,6 +58,34 @@ const VERIFIED: EndpointRecord[] = [
     notes: "Current authenticated user profile — ONLY way to fetch user data",
   },
   {
+    path: "/api/persons",
+    method: "GET",
+    status: "VERIFIED",
+    verifiedAt: "2026-12-06",
+    notes: "Team roster: /api/persons?team_id={id}&event_id={id}. Requires event_id when team_id is set. role=captain narrows to captains.",
+  },
+  {
+    path: "/api/game_appearances",
+    method: "GET",
+    status: "VERIFIED",
+    verifiedAt: "2026-12-06",
+    notes: "Game signups: /api/game_appearances?game_id={id}. Returns person_id + is_attending (0/1).",
+  },
+  {
+    path: "/api/fields",
+    method: "GET",
+    status: "VERIFIED",
+    verifiedAt: "2026-12-06",
+    notes: "Fields for an event: /api/fields?event_id={id}",
+  },
+  {
+    path: "/api/subfields",
+    method: "GET",
+    status: "VERIFIED",
+    verifiedAt: "2026-12-06",
+    notes: "Subfields for a field: /api/subfields?field_id={id}",
+  },
+  {
     path: "/api/events",
     method: "GET",
     status: "VERIFIED",
@@ -106,13 +134,6 @@ const VERIFIED: EndpointRecord[] = [
     verifiedAt: "2026-07-02",
     notes: "Score reporting — captains only",
   },
-  {
-    path: "/api/registrations",
-    method: "GET",
-    status: "REQUIRES_PARAMS",
-    verifiedAt: "2026-07-02",
-    notes: "Needs event_id, team_id, or person_id parameter — returns 400/403 without",
-  },
 ];
 
 /** Endpoints confirmed to return 404 on pada.usetopscore.com — DO NOT USE */
@@ -137,13 +158,6 @@ const DEPRECATED: EndpointRecord[] = [
     status: "DEPRECATED",
     verifiedAt: "2026-07-02",
     notes: "Returns 404. Use /api/teams/show?id={id} instead.",
-  },
-  {
-    path: "/api/registrations/{id}",
-    method: "GET",
-    status: "DEPRECATED",
-    verifiedAt: "2026-07-02",
-    notes: "Returns 404. Registrations require context params.",
   },
   {
     path: "/api/schedule",
@@ -190,15 +204,10 @@ const SPECULATIVE: EndpointRecord[] = [
   { path: "/api/teams/{id}/attendance", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
   { path: "/api/teams/{id}/schedule/export", method: "GET", status: "SPECULATIVE", notes: "Schedule export — not in official spec, needs verification with /api/help. May 404." },
   { path: "/api/teams/{id}/schedule/url", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
-  { path: "/api/teams/{id}/registrations", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
-  // Registrations by context
-  { path: "/api/persons/{id}/registrations", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
-  { path: "/api/events/{id}/registrations", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
   // Profiles
   { path: "/api/persons/{id}", method: "POST", status: "SPECULATIVE", notes: "Not in official spec — uses _method=PUT" },
   { path: "/api/persons/search", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
   { path: "/api/teams/search", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
-  { path: "/api/registrations/{id}", method: "POST", status: "SPECULATIVE", notes: "Not in official spec — uses _method=PUT" },
   // Waivers
   { path: "/api/waivers", method: "GET", status: "SPECULATIVE", notes: "Not in official spec" },
   { path: "/api/waivers/{id}/sign", method: "POST", status: "SPECULATIVE", notes: "Not in official spec" },
