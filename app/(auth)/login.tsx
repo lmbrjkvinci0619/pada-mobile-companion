@@ -10,7 +10,7 @@ import {
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/authStore";
 import { APP_NAME } from "@/constants/config";
 import { useColors } from "@/lib/tokens";
@@ -21,6 +21,7 @@ import { openUrl } from "@/lib/urlUtils";
 
 export default function LoginScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { login, isLoading, error } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,17 +45,28 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
+    <SafeAreaView className="flex-1 bg-bg" edges={["bottom"]}>
     <KeyboardAvoidingView
       className="flex-1 bg-bg"
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         className="flex-1"
-        contentContainerClassName="flex-grow items-center justify-center px-6 py-12"
+        contentContainerClassName="flex-grow items-center"
         keyboardShouldPersistTaps="handled"
       >
-        <View className="items-center mb-10">
+        <View
+          className="w-full items-center justify-center px-6 pb-10 mb-10"
+          style={{ paddingTop: insets.top + 48, backgroundColor: "#000" }}
+        >
+          <Image
+            source={require("../../assets/logos/login-hero.jpg")}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            contentFit="cover"
+          />
+          <View
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" }}
+          />
           <View
             className="w-24 h-24 items-center justify-center mb-6"
             style={{ backgroundColor: colors.primary }}
@@ -67,15 +79,15 @@ export default function LoginScreen() {
               contentFit="contain"
             />
           </View>
-          <Title>{APP_NAME}</Title>
+          <Title style={{ color: "#fff" }}>{APP_NAME}</Title>
           <View className="flex-row items-center gap-2 mt-3">
             <View className="h-px w-6" style={{ backgroundColor: colors.primary }} />
-            <Eyebrow tone="secondary">pada.org companion</Eyebrow>
+            <Eyebrow style={{ color: "#fff" }}>pada.org companion</Eyebrow>
             <View className="h-px w-6" style={{ backgroundColor: colors.primary }} />
           </View>
         </View>
 
-        <View className="w-full bg-surface border border-surface-border p-6 gap-5">
+        <View className="self-stretch mx-6 bg-surface border border-surface-border p-6 gap-5 mb-12">
           <Label tone="primary" className="text-xl text-center tracking-[0.2em]">
             sign in
           </Label>
