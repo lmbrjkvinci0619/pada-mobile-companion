@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/authStore";
 import { APP_NAME } from "@/constants/config";
@@ -57,10 +58,14 @@ export default function LoginScreen() {
           <View
             className="w-24 h-24 items-center justify-center mb-6"
             style={{ backgroundColor: colors.primary }}
+            accessibilityRole="image"
+            accessibilityLabel={`${APP_NAME} logo`}
           >
-            <Title style={{ color: colors.txtInverse }} className="text-[64px] font-light leading-none">
-              p
-            </Title>
+            <Image
+              source={require("../../assets/logos/padabuddylogo3.png")}
+              style={{ width: 66, height: 86 }}
+              contentFit="contain"
+            />
           </View>
           <Title>{APP_NAME}</Title>
           <View className="flex-row items-center gap-2 mt-3">

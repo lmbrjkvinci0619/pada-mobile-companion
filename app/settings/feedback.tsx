@@ -4,9 +4,7 @@ import {
   ScrollView,
   TextInput,
   Alert,
-  Linking,
   Platform,
-  Share,
   KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,42 +12,29 @@ import { router } from "expo-router";
 import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
+import { useSubmitFeedback } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/SegmentedControl";
-import { Body, Eyebrow, EyebrowTight, Subtitle } from "@/components/ui";
-
-const FEEDBACK_EMAIL = "michaelsvinci@gmail.com";
+import { Eyebrow, EyebrowTight, Subtitle } from "@/components/ui";
 
 type FeedbackCategory = "bug" | "feature";
 
 export default function FeedbackScreen() {
   const colors = useColors();
   const { user } = useAuthStore();
+  const submitFeedback = useSubmitFeedback();
   const [category, setCategory] = useState<FeedbackCategory>("bug");
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
-  const [isSending, setIsSending] = useState(false);
+  const isSending = submitFeedback.isPending;
 
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
   const categoryLabel = category === "bug" ? "Bug Report" : "Feature Request";
 
-  const buildEmailBody = () => {
-    const lines = [
-      description.trim(),
-      "",
-      "---",
-      `Type: ${categoryLabel}`,
-      `App Version: ${appVersion}`,
-      `Platform: ${Platform.OS} ${String(Platform.Version)}`,
-      ...(user?.id ? [`User ID: ${user.id}`] : []),
-    ];
-    return lines.join("\n");
-  };
-
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     const trimmedSubject = subject.trim();
     const trimmedDescription = description.trim();
 
@@ -62,38 +47,34 @@ export default function FeedbackScreen() {
       return;
     }
 
-    const fullSubject = `[PadaHub ${categoryLabel}] ${trimmedSubject}`;
-    const fullBody = buildEmailBody();
-    const mailtoUrl = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(fullSubject)}&body=${encodeURIComponent(fullBody)}`;
-
-    setIsSending(true);
-    try {
-      const canOpen = await Linking.canOpenURL(mailtoUrl);
-      if (canOpen) {
-        await Linking.openURL(mailtoUrl);
-        setSubject("");
-        setDescription("");
-      } else {
-        await Share.share({
-          title: fullSubject,
-          message: `To: ${FEEDBACK_EMAIL}\nSubject: ${fullSubject}\n\n${fullBody}`,
-        });
+    submitFeedback.mutate(
+      {
+        category,
+        subject: trimmedSubject,
+        description: trimmedDescription,
+        appVersion,
+        platform: Platform.OS,
+        osVersion: String(Platform.Version),
+        userId: user?.id,
+      },
+      {
+        onSuccess: (result) => {
+          if (result.ok) {
+            setSubject("");
+            setDescription("");
+            Alert.alert(
+              "Thanks!",
+              `Your ${categoryLabel.toLowerCase()} was sent to the PADA Buddy team.`
+            );
+            return;
+          }
+          Alert.alert("Unable to Send", result.error ?? "Please try again.");
+        },
+        onError: () => {
+          Alert.alert("Unable to Send", "We couldn't send your feedback. Please try again.");
+        },
       }
-    } catch {
-      try {
-        await Share.share({
-          title: fullSubject,
-          message: `To: ${FEEDBACK_EMAIL}\nSubject: ${fullSubject}\n\n${fullBody}`,
-        });
-      } catch {
-        Alert.alert(
-          "Unable to Open Email",
-          `Please send your ${categoryLabel.toLowerCase()} directly to ${FEEDBACK_EMAIL}.`,
-        );
-      }
-    } finally {
-      setIsSending(false);
-    }
+    );
   };
 
   return (
@@ -116,13 +97,14 @@ export default function FeedbackScreen() {
         >
           <Card variant="default" className="mb-5">
             <Card.Content className="flex-row items-start gap-3">
-              <Ionicons name="mail-outline" size={20} color={colors.primary} />
+              <Ionicons name="cloud-upload-outline" size={20} color={colors.primary} />
               <View className="flex-1">
                 <Subtitle tone="primary" className="font-medium">
-                  Direct to the developer
+                  Sent securely to the team
                 </Subtitle>
                 <Subtitle tone="secondary" className="mt-0.5">
-                  Reports and feature ideas are sent to {FEEDBACK_EMAIL} with basic app/device info.
+                  Reports and feature ideas are stored in our Supabase backend along with basic
+                  app/device info.
                 </Subtitle>
               </View>
             </Card.Content>
@@ -191,7 +173,7 @@ export default function FeedbackScreen() {
           </Card>
 
           <Button
-            label={isSending ? "Opening Email..." : `Send ${categoryLabel}`}
+            label={isSending ? "Sending..." : `Send ${categoryLabel}`}
             onPress={handleSubmit}
             disabled={isSending}
           />

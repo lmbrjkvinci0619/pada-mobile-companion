@@ -87,6 +87,19 @@ CREATE TABLE IF NOT EXISTS user_push_tokens (
   UNIQUE (topscore_person_id, push_token)
 );
 
+-- In-app feedback submissions (bug reports and feature requests)
+CREATE TABLE IF NOT EXISTS feedback (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category TEXT NOT NULL CHECK (category IN ('bug', 'feature')),
+  subject TEXT NOT NULL,
+  description TEXT NOT NULL,
+  app_version TEXT,
+  platform TEXT,
+  os_version TEXT,
+  topscore_person_id TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- ROW LEVEL SECURITY
 -- 1. Announcements Policies
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
@@ -125,6 +138,15 @@ DROP POLICY IF EXISTS "Users manage own push tokens" ON user_push_tokens;
 CREATE POLICY "Users manage own push tokens" ON user_push_tokens
   FOR ALL USING (topscore_person_id = current_setting('request.jwt.claims', true)::json->>'topscore_person_id');
 
+-- 8. Feedback - anonymous inserts only, rows are never readable from the client
+ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Anyone can submit feedback" ON feedback;
+DROP POLICY IF EXISTS "No direct reads of feedback" ON feedback;
+CREATE POLICY "Anyone can submit feedback" ON feedback
+  FOR INSERT WITH CHECK (true);
+CREATE POLICY "No direct reads of feedback" ON feedback
+  FOR SELECT USING (false);
+
 -- Note: These RLS policies rely on topscore_person_id being set in JWT claims.
 -- Currently the app uses edge functions with service role key for writes, so RLS is
 -- defense-in-depth. Ensure Supabase JWT configuration includes topscore_person_id claim.
@@ -135,6 +157,10 @@ CREATE INDEX IF NOT EXISTS idx_announcement_reads_announcement_id ON announcemen
 
 -- Index for user push tokens
 CREATE INDEX IF NOT EXISTS idx_user_push_tokens_person_id ON user_push_tokens(topscore_person_id);
+
+-- Indexes for feedback
+CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feedback_category ON feedback(category);
 
 -- Indexes for team_members (critical for join performance)
 CREATE INDEX IF NOT EXISTS idx_team_members_team_id ON team_members(team_id);

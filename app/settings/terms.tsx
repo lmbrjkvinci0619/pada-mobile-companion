@@ -25,7 +25,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "5. Contact",
-    body: "Questions, bug reports, or takedown requests can be sent directly to michaelsvinci@gmail.com.",
+    body: "Questions, bug reports, feature requests, and takedown requests can be submitted from the app via Settings → Report a Bug & Request a Feature.",
   },
 ];
 

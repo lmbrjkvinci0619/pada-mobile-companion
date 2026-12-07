@@ -130,8 +130,9 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
 
 ## 12. Supabase Backend
 ### Schema (`supabase/schema.sql`)
-- Tables: `teams`, `team_members`, `messages`, `message_reactions`, `pinned_messages`, `announcements`, `announcement_reads`, `user_preferences`, `user_push_tokens`.
+- Tables: `teams`, `team_members`, `messages`, `message_reactions`, `pinned_messages`, `announcements`, `announcement_reads`, `user_preferences`, `user_push_tokens`, `feedback`.
 - Row‑Level Security (RLS) policies: public SELECT on messages/announcements, inserts blocked (must use Edge Functions), fine‑grained policies on reads, preferences, push tokens tied to JWT `topscore_person_id` claim.
+- `feedback` holds in‑app bug reports and feature requests: anonymous INSERT only, SELECT blocked for clients.
 - Indexes for target filtering and performance.
 
 ### Edge Functions
