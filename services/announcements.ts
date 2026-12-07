@@ -30,7 +30,7 @@ async function saveLocalReadAnnouncementId(announcementId: string, userId: strin
     const readIds = await getLocalReadAnnouncementIds(userId);
     if (readIds.has(announcementId)) return;
     readIds.add(announcementId);
-    await AsyncStorage.setItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`, JSON.stringify([...readIds]));
+    await AsyncStorage.setItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`, JSON.stringify([...readIds].slice(-500)));
   } catch {
     // ignore local read cache errors
   }
@@ -50,7 +50,7 @@ async function getHiddenAnnouncementIds(): Promise<Set<string>> {
 
 async function saveHiddenAnnouncementIds(ids: Set<string>): Promise<void> {
   try {
-    await AsyncStorage.setItem(HIDDEN_ANNOUNCEMENTS_KEY, JSON.stringify([...ids]));
+    await AsyncStorage.setItem(HIDDEN_ANNOUNCEMENTS_KEY, JSON.stringify([...ids].slice(-500)));
   } catch (err) {
     console.error("Failed to save hidden announcement IDs:", err);
   }
@@ -273,11 +273,16 @@ export async function markAnnouncementAsRead(announcementId: string, userId: str
   }
 }
 
+let announcementsChannelCounter = 0;
+
 export function subscribeToAnnouncements(onChange: () => void): () => void {
   if (!isSupabaseConfigured()) return () => {};
 
+  // Each subscriber gets its own topic: supabase.channel() returns the *existing*
+  // channel when the topic already exists, so reusing one topic means the second
+  // caller registers `.on()` after `.subscribe()` and realtime-js throws.
   const channel = supabase
-    .channel("announcements-realtime")
+    .channel(`announcements-realtime-${++announcementsChannelCounter}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "announcements" },
@@ -460,6 +465,33 @@ export async function syncUserPreferences(
   }
 }
 
+type PushTokenAction = "register" | "unregister" | "unregister_all";
+
+// Push tokens are written service-side via the register-push-token edge function
+// (direct table writes are blocked by RLS). Falls back to a direct upsert only
+// as a best effort for environments where the function is not deployed yet.
+async function invokeRegisterPushToken(body: {
+  action: PushTokenAction;
+  topscore_person_id: string;
+  push_token?: string;
+  device_id?: string;
+  platform?: string;
+}): Promise<boolean> {
+  const token = await getValidAccessToken();
+  if (!token) {
+    console.warn("Cannot sync push token: no TopScore token available");
+    return false;
+  }
+  const { error } = await supabase.functions.invoke("register-push-token", {
+    body: { ...body, topscore_token: token },
+  });
+  if (error) {
+    console.error("Push token sync failed:", error);
+    return false;
+  }
+  return true;
+}
+
 export async function registerPushToken(
   userId: string,
   pushToken: string,
@@ -468,6 +500,16 @@ export async function registerPushToken(
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
+    const ok = await invokeRegisterPushToken({
+      action: "register",
+      topscore_person_id: userId,
+      push_token: pushToken,
+      device_id: deviceId,
+      platform,
+    });
+    if (ok) return true;
+
+    // Fallback: direct upsert (blocked by RLS unless policies are relaxed).
     const { error } = await supabase
       .from("user_push_tokens")
       .upsert({
@@ -494,6 +536,13 @@ export async function registerPushToken(
 export async function unregisterPushToken(userId: string, pushToken: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
+    const ok = await invokeRegisterPushToken({
+      action: "unregister",
+      topscore_person_id: userId,
+      push_token: pushToken,
+    });
+    if (ok) return true;
+
     const { error } = await supabase
       .from("user_push_tokens")
       .delete()
@@ -514,6 +563,12 @@ export async function unregisterPushToken(userId: string, pushToken: string): Pr
 export async function unregisterAllPushTokensForUser(userId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
+    const ok = await invokeRegisterPushToken({
+      action: "unregister_all",
+      topscore_person_id: userId,
+    });
+    if (ok) return true;
+
     const { error } = await supabase
       .from("user_push_tokens")
       .delete()

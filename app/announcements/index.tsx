@@ -192,12 +192,7 @@ export default function AnnouncementsListScreen() {
         setIsLoading(false);
         setAnnouncements([]);
         setHasMore(false);
-        const visibleAnnouncements = React.useMemo(
-    () => filterAnnouncementsByPreferences(announcements, notifications),
-    [announcements, notifications],
-  );
-
-  return () => { active = false; };
+        return () => { active = false; };
       }
 
       setIsLoading(true);
@@ -218,12 +213,7 @@ export default function AnnouncementsListScreen() {
         }
       })();
 
-      const visibleAnnouncements = React.useMemo(
-    () => filterAnnouncementsByPreferences(announcements, notifications),
-    [announcements, notifications],
-  );
-
-  return () => { active = false; };
+      return () => { active = false; };
     }, [user?.id]),
   );
 
@@ -251,10 +241,6 @@ export default function AnnouncementsListScreen() {
 
   const renderFooter = () => {
     if (!isLoadingMore) return null;
-    const visibleAnnouncements = React.useMemo(
-    () => filterAnnouncementsByPreferences(announcements, notifications),
-    [announcements, notifications],
-  );
 
   return (
       <View className="py-4 items-center flex-row justify-center gap-3">

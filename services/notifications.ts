@@ -64,25 +64,31 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
   let permissionStatus: NotificationPermissionStatus = "not_determined";
 
   if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "default",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      enableVibrate: true,
-      enableLights: true,
-    });
-    await Notifications.setNotificationChannelAsync("urgent", {
-      name: "Urgent",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      enableVibrate: true,
-      enableLights: true,
-    });
-    await Notifications.setNotificationChannelAsync("announcements", {
-      name: "Announcements",
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-    });
+    // Channel creation can reject (e.g. known SDK 58 Expo Go NPE in
+    // ExpoNotificationChannelManager). It must not abort push registration.
+    try {
+      await Notifications.setNotificationChannelAsync("default", {
+        name: "default",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        enableVibrate: true,
+        enableLights: true,
+      });
+      await Notifications.setNotificationChannelAsync("urgent", {
+        name: "Urgent",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        enableVibrate: true,
+        enableLights: true,
+      });
+      await Notifications.setNotificationChannelAsync("announcements", {
+        name: "Announcements",
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+      });
+    } catch (error) {
+      console.warn("Unable to create Android notification channels:", error);
+    }
   }
 
   if (Platform.OS !== "web") {

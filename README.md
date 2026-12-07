@@ -168,5 +168,27 @@ platform, React Native and Expo package versions plus the result of each font-lo
    - `EXPO_PUBLIC_SUPABASE_URL=your_supabase_url`
    - `EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key`
 3. Ensure `EXPO_PUBLIC_USE_MOCK_DATA` is **NOT** set to `"true"` in `.env` (defaults to `false`).
-4. Configure push notifications using your Expo EAS account.
+4. Configure push notifications using your Expo EAS account (`EXPO_PUBLIC_PROJECT_ID` is optional; the app also reads `extra.eas.projectId` from `app.json`).
 5. Run `npx expo prebuild` then `npx expo run:android` or `npx expo run:ios` to build.
+
+### How announcements flow in production
+
+1. Apply `supabase/schema.sql` (idempotent) in the Supabase SQL Editor. It creates the tables, RLS policies, indexes, and adds `announcements` to the `supabase_realtime` publication (required for live announcement updates in the app).
+2. Deploy the edge functions (all five are required for announcements/push):
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase functions deploy create-announcement manage-announcement user-preferences register-push-token notify-urgent-announcement
+   npx supabase secrets set EXPO_ACCESS_TOKEN=<expo-access-token> EXPO_PUBLIC_TOPSCORE_BASE_URL=https://pada.usetopscore.com
+   ```
+   `create-announcement` invokes `notify-urgent-announcement` internally (service-role authenticated) after each insert, so no database webhook is required. If you also configure a Database Webhook for announcement inserts, protect it with the `x-notify-secret` header and set the same value as the `NOTIFY_FUNCTION_SECRET` secret, or pushes will be sent twice.
+3. Recipient resolution happens at send time directly against the TopScore API (no team sync required). Calls are paced (400ms apart) and retried on HTTP 429:
+   - **Team announcement** -> games for that team (`/api/games?team_id=`) -> distinct recent/upcoming event ids -> `/api/persons?team_id&event_id=...` rosters.
+   - **League/event announcement** (target id is an event) -> `/api/registrations?event_id=` (uses the author's token - coordinators/admins only, may 403) -> falls back to per-team rosters via `/api/teams?event_id=` + `/api/persons`.
+   - **Division announcement** (target id is a division name) -> events whose division matches -> per-event resolution as above. On TopScore installs without event division data this resolves nobody; it then falls back to the `team_members` table.
+   - **pada-global** (PADA org-wide) -> every registered device.
+   The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant (function secrets `TOPSCORE_CLIENT_ID`/`TOPSCORE_CLIENT_SECRET`, falling back to the `EXPO_PUBLIC_*` values). Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled, per-type toggles, quiet hours in UTC) and sent via Expo Push. Dead tokens (`DeviceNotRegistered`) are deleted automatically.
+4. Clients fetch announcements from Supabase directly (anon key, RLS allows public read) and receive live inserts via the `supabase_realtime` publication.
+5. Read receipts sync to `announcement_reads` (insert-only policy); push tokens sync through the `register-push-token` edge function (direct table writes are blocked by RLS).
+
+> Roster visibility caveat: the TopScore API only exposes rosters event-scoped (`/api/persons?team_id=X&event_id=Y`). "Current roster" for a team notification is therefore resolved from the team's most recent/upcoming events (up to 5). This matches how the app displays rosters.

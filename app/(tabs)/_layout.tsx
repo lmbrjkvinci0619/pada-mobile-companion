@@ -103,9 +103,6 @@ export default function TabsLayout() {
     [visibleAnnouncements],
   );
 
-  if (isLoading) return <TabsLoading />;
-  if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
-
   const renderHomeIcon = useCallback(
     ({ color, size }: { color: ColorValue; size: number }) => (
       <View>
@@ -115,6 +112,9 @@ export default function TabsLayout() {
     ),
     [unreadCount],
   );
+
+  if (isLoading) return <TabsLoading />;
+  if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
 
   return (
     <Tabs

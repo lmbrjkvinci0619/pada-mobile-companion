@@ -68,18 +68,17 @@ export default function LoginScreen() {
             style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" }}
           />
           <View
-            className="w-24 h-24 items-center justify-center mb-6"
-            style={{ backgroundColor: colors.primary }}
+            className="w-32 h-32 items-center justify-center mb-6"
             accessibilityRole="image"
             accessibilityLabel={`${APP_NAME} logo`}
           >
             <Image
               source={require("../../assets/logos/padabuddylogo3.png")}
-              style={{ width: 66, height: 86 }}
+              style={{ width: 88, height: 114 }}
               contentFit="contain"
             />
           </View>
-          <Title style={{ color: "#fff" }}>{APP_NAME}</Title>
+          <Title style={{ color: "#fff", textTransform: "none" }}>{APP_NAME}</Title>
           <View className="flex-row items-center gap-2 mt-3">
             <View className="h-px w-6" style={{ backgroundColor: colors.primary }} />
             <Eyebrow style={{ color: "#fff" }}>pada.org companion</Eyebrow>

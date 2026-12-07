@@ -83,6 +83,10 @@ export function logSecurityEvent(
     metadata?: Record<string, unknown>;
   }
 ): void {
+  if (deviceIdHash === null) {
+    deviceIdHash = hashString(getDeviceFingerprint());
+  }
+
   const event: SecurityEvent = {
     type,
     timestamp: Date.now(),

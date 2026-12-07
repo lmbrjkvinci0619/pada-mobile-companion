@@ -1,4 +1,4 @@
-import { format, isToday, isTomorrow, parseISO, differenceInCalendarDays } from "date-fns";
+import { format, parseISO, differenceInCalendarDays } from "date-fns";
 import type { Href } from "expo-router";
 import type { Announcement, Event, NotificationPreferences } from "@/types";
 
@@ -38,9 +38,11 @@ export function buildPadaAlerts(
 
     if (!game.startDate) continue;
     const start = parseISO(game.startDate);
+    const daysAway = differenceInCalendarDays(start, now);
 
-    if (game.status === "scheduled" && (isToday(start) || isTomorrow(start))) {
-      const dayLabel = isToday(start) ? "Today" : "Tomorrow";
+    if (game.status === "scheduled" && daysAway >= 0 && daysAway <= 1) {
+      const isTodayGame = daysAway === 0;
+      const dayLabel = isTodayGame ? "Today" : "Tomorrow";
       const timeLabel = format(start, "h:mm a");
       const field = game.fieldName ?? game.location?.name;
       alerts.push({
@@ -49,7 +51,7 @@ export function buildPadaAlerts(
         title: `${dayLabel}: ${game.title}`,
         subtitle: [timeLabel, field, game.eventName].filter(Boolean).join(" · "),
         timestamp: game.startDate,
-        isUrgent: isToday(start),
+        isUrgent: isTodayGame,
         href: `/games/${game.id}` as Href,
       });
       continue;
