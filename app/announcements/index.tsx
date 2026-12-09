@@ -14,10 +14,10 @@ import { Body, EyebrowTight, Label, TileTitle } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { useTeams, useAnnouncementsInfinite } from "@/hooks/useApi";
+import { useTeams, useAnnouncementsInfinite, useMyTeamRoles } from "@/hooks/useApi";
 import { filterAnnouncementsByPreferences } from "@/lib/alerts";
 import { canCreateAnnouncement } from "@/lib/permissions";
-import { hideAnnouncement } from "@/services/announcements";
+import { hideAnnouncement, withTeamRoles } from "@/services/announcements";
 import { PageHeader } from "@/components/ui/Page";
 import { Announcement, AnnouncementType } from "@/types";
 
@@ -149,7 +149,9 @@ export default function AnnouncementsListScreen() {
   const queryClient = useQueryClient();
   const colors = useColors();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
-  const canPost = canCreateAnnouncement(user, myTeams);
+  const { data: teamRoles = {} } = useMyTeamRoles(user?.id);
+  const teamsWithRoles = useMemo(() => withTeamRoles(myTeams, teamRoles), [myTeams, teamRoles]);
+  const canPost = canCreateAnnouncement(user, teamsWithRoles);
   const [refreshing, setRefreshing] = useState(false);
 
   const {

@@ -1,0 +1,1094 @@
+{
+  "/api/help": {
+    "status": 200,
+    "api_status": 200,
+    "count": 140,
+    "errors": [],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "documentation_for_humans",
+      "endpoint",
+      "errors",
+      "help_url",
+      "method",
+      "result",
+      "status"
+    ]
+  },
+  "/api/me": {
+    "status": 200,
+    "api_status": 200,
+    "count": 1,
+    "errors": [],
+    "keys": [
+      "action",
+      "api_csrf_valid",
+      "array<",
+      "count",
+      "errors",
+      "person_id",
+      "result",
+      "status"
+    ]
+  },
+  "/api/auth_connect_session": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "This route is only on the login site."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/events": {
+    "status": 200,
+    "api_status": 200,
+    "count": 646,
+    "errors": [],
+    "keys": [
+      "20",
+      "200",
+      "280",
+      "370",
+      "40",
+      "action",
+      "allow_team_admin_edit_schedule",
+      "array<",
+      "contact_email",
+      "count",
+      "created_at",
+      "creator_id",
+      "default_registrant_roles",
+      "end",
+      "errors",
+      "id",
+      "images",
+      "is_feature_event",
+      "is_hidden",
+      "is_public",
+      "is_roster_email_enabled",
+      "is_spirit_standings_enabled",
+      "location_id",
+      "media_item_id",
+      "model",
+      "name",
+      "organization_id",
+      "pending_teams_view_mode",
+      "rank_algorithm",
+      "ranking_weight",
+      "reg_close",
+      "reg_close_session_interval_offset",
+      "reg_close_timestamp",
+      "reg_open",
+      "reg_open_session_interval_offset",
+      "reg_open_timestamp",
+      "reg_waitlist",
+      "reg_waitlist_teams",
+      "reg_waitlist_teams_timestamp",
+      "reg_waitlist_timestamp",
+      "result",
+      "roster_view_mode",
+      "sell_network_products",
+      "site_id",
+      "slug",
+      "sport_id",
+      "start",
+      "status",
+      "twitter_handle",
+      "type",
+      "updated_at",
+      "website_url",
+      "youtube_key"
+    ]
+  },
+  "/api/events/final_standings": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "No event found"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/event_series/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Event series not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/tags": {
+    "status": 200,
+    "api_status": 200,
+    "count": 12782,
+    "errors": [],
+    "keys": [
+      "20",
+      "200",
+      "280",
+      "370",
+      "40",
+      "action",
+      "array<",
+      "count",
+      "errors",
+      "id",
+      "images",
+      "media_item_id",
+      "model",
+      "name",
+      "organization_id",
+      "result",
+      "status"
+    ]
+  },
+  "/api/tags/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Tag not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/games": {
+    "status": 200,
+    "api_status": 200,
+    "count": 27407,
+    "errors": [],
+    "keys": [
+      "20",
+      "200",
+      "280",
+      "370",
+      "40",
+      "AwayTeam",
+      "HomeTeam",
+      "action",
+      "array<",
+      "attendance_window",
+      "away_game_report_score",
+      "away_score",
+      "away_team_description",
+      "away_team_id",
+      "away_team_proxy_id",
+      "carryover_source_game_id",
+      "color",
+      "contact_email",
+      "count",
+      "created_at",
+      "creator_id",
+      "date_breakup",
+      "date_founded",
+      "division_name",
+      "end_date",
+      "end_datetime_tz",
+      "end_time",
+      "errors",
+      "event_id",
+      "event_name",
+      "facebook_url",
+      "field_id",
+      "field_name",
+      "field_number",
+      "field_reservation_id",
+      "home_game_report_score",
+      "home_score",
+      "home_team_description",
+      "home_team_id",
+      "home_team_proxy_id",
+      "id",
+      "images",
+      "is_event_team",
+      "is_forfeit",
+      "is_locked",
+      "is_played",
+      "is_practice",
+      "location_id",
+      "losing_team_id",
+      "media_item_id",
+      "model",
+      "name",
+      "organization_id",
+      "reported_at",
+      "result",
+      "school_id",
+      "site_id",
+      "slug",
+      "sport_id",
+      "stage_format",
+      "stage_id",
+      "stage_name",
+      "start_date",
+      "start_datetime_tz",
+      "start_time",
+      "status",
+      "twitter_name",
+      "type",
+      "updated_at",
+      "view_mode",
+      "website",
+      "winning_team_id",
+      "youtube_key"
+    ]
+  },
+  "/api/games/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Game not found"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/games/filter_variables": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Missing required field: event_id or team_slug"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/game_appearances": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "One of the following params required: id, game_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/surveys": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Authentication required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/surveys/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Survey not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/transactions": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Unauthorized"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/transactions/summary": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Unauthorized"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/transactions/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Transaction not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/coupons": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Unauthorized"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/coupons/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Coupon not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/products": {
+    "status": 200,
+    "api_status": 200,
+    "count": 2760,
+    "errors": [],
+    "keys": [
+      "accounting_code",
+      "action",
+      "age_cutoff",
+      "array<",
+      "available_until",
+      "cost",
+      "costs",
+      "count",
+      "created_at",
+      "currency",
+      "errors",
+      "family_product_id",
+      "has_variations",
+      "id",
+      "is_active",
+      "is_buyable",
+      "is_facility_rental",
+      "is_feature_event",
+      "is_full_product",
+      "is_price_variable",
+      "is_registration_excluded",
+      "is_service_extra",
+      "is_shopable",
+      "is_subscription",
+      "is_variation",
+      "max_age",
+      "media_item_id",
+      "min_age",
+      "model",
+      "name",
+      "organization_id",
+      "page_id",
+      "payment_plan_family_id",
+      "product_category_id",
+      "quantity_available",
+      "result",
+      "sell_on_network",
+      "site_id",
+      "status",
+      "subscription_frequency",
+      "subscription_initial_cost_adjust",
+      "survey_answer_set_id",
+      "tax_rate",
+      "updated_at"
+    ]
+  },
+  "/api/products/show": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "Product not found."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/membership-tiers": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"organization_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/registrations": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Event id required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/registrations/count": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Event id required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/divisions": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "event_id required"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/divisions/final_results": {
+    "status": 404,
+    "api_status": 404,
+    "count": 0,
+    "errors": [
+      "No division found"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/fields": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"event_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/subfields": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"field_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/field_atoms": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"field_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/teams": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Must provide at least one of: id, event_id, person_id, slug"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/teams/show": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "id required"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/persons": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Authentication required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/persons/me": {
+    "status": 403,
+    "api_status": 403,
+    "count": 0,
+    "errors": [
+      "You are not a person."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/schools": {
+    "status": 200,
+    "api_status": 200,
+    "count": 1088,
+    "errors": [],
+    "keys": [
+      "20",
+      "200",
+      "280",
+      "370",
+      "40",
+      "action",
+      "array<",
+      "count",
+      "created_at",
+      "errors",
+      "id",
+      "images",
+      "media_item_id",
+      "model",
+      "name",
+      "result",
+      "slug",
+      "status",
+      "updated_at"
+    ]
+  },
+  "/api/session_days": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "One of the following params required: id, session_interval_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/session_intervals": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "One of the following params required: id, division_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/session_day_registrations": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/event_product_attributes": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "One of the following params required: id, product_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/game-actions": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Requires at least one of: event_id, game_id, actor_id, target_id, team_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/pricing_rules": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"product_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/field_reservations": {
+    "status": 200,
+    "api_status": 200,
+    "count": 693,
+    "errors": [],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "created_at",
+      "creator_id",
+      "division_id",
+      "end_date",
+      "end_time",
+      "errors",
+      "event_id",
+      "game_length",
+      "group_id",
+      "id",
+      "is_guestpass",
+      "model",
+      "name",
+      "purchase_id",
+      "result",
+      "stage_id",
+      "start_date",
+      "start_time",
+      "status",
+      "subfield_id",
+      "updated_at"
+    ]
+  },
+  "/api/field_timeslots": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "\"event_id\" required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/subscriptions": {
+    "status": 401,
+    "api_status": 401,
+    "count": 0,
+    "errors": [
+      "Authentication required."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/site_event_waivers": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Unexpected extra form field named 'in_order'."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "data",
+      "errors",
+      "field",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/site_event_surveys": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Unexpected extra form field named 'in_order'."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "data",
+      "errors",
+      "field",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/baggage_groups": {
+    "status": 200,
+    "api_status": 200,
+    "count": 155721,
+    "errors": [],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "errors",
+      "id",
+      "model",
+      "owner_id",
+      "result",
+      "status"
+    ]
+  },
+  "/api/schedule_templates": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "organization_id: Please provide this."
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "count",
+      "data",
+      "errors",
+      "field",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/export_templates": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "One of the following params required: organization_id, id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  },
+  "/api/memberships": {
+    "status": 400,
+    "api_status": 400,
+    "count": 0,
+    "errors": [
+      "Requires at least one of: person_id, organization_id"
+    ],
+    "keys": [
+      "action",
+      "array<",
+      "code",
+      "count",
+      "errors",
+      "is_auth",
+      "message",
+      "result",
+      "status"
+    ]
+  }
+}

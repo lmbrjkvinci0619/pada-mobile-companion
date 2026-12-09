@@ -1,11 +1,21 @@
-import type { Announcement, Team, TeamRole, User } from "@/types";
+import type { Announcement, Team, User } from "@/types";
+import { isTeamAdminRole } from "@/lib/roles";
 
-const TEAM_LEAD_ROLES: ReadonlySet<TeamRole> = new Set([
-  "captain",
-  "coach",
-  "assistant_coach",
-  "admin",
-]);
+/**
+ * Permission model.
+ *
+ * TopScore does not return a user role: `/api/persons/me`, `/api/teams`, and
+ * `/api/teams/show` carry no `role`, `site_permissions`, or `my_membership`
+ * (verified 2026-12-09). What the API does expose:
+ *
+ *  - Site capability: `is_desktop_edit_enabled` / `is_mobile_edit_enabled`,
+ *    mapped to `User.isSiteEditor` / `isCoordinator` in `mapPerson`.
+ *  - Nothing at team level. Team roles come from the Supabase `team_members`
+ *    mirror (`fetchMyTeamRoles` + `withTeamRoles`), cached by React Query.
+ *
+ * The server-side check in `supabase/functions/create-announcement` is
+ * authoritative; the helpers below only decide which UI a user sees.
+ */
 
 export function isOrgAdmin(user?: User | null): boolean {
   if (!user) return false;
@@ -20,12 +30,13 @@ export function isOrgAdmin(user?: User | null): boolean {
 
 export function isEventCoordinator(user?: User | null): boolean {
   if (!user) return false;
-  // Note: site editors are deliberately NOT event coordinators — editing
-  // site content is not the same as running leagues. Coordinators are
-  // explicit (`coordinator` permission or the league_admin role).
+  // Site editors are deliberately NOT event coordinators — editing site content
+  // is not the same as running leagues. Coordinators are explicit
+  // (`coordinator` permission or the league_admin role).
   return !!(
     user.isCoordinator ||
-    user.role === "league_admin"
+    user.role === "league_admin" ||
+    user.role === "coordinator"
   );
 }
 
@@ -36,7 +47,7 @@ export function canManageLeagueOrEvent(user?: User | null): boolean {
 export function getManagedTeamIds(teams: Team[], userId?: string): Set<string> {
   const ids = new Set<string>();
   for (const team of teams) {
-    if (team.myMembership && TEAM_LEAD_ROLES.has(team.myMembership.role)) {
+    if (team.myMembership && isTeamAdminRole(team.myMembership.role)) {
       ids.add(team.id);
     } else if (userId && team.captainId === userId) {
       ids.add(team.id);
@@ -48,8 +59,9 @@ export function getManagedTeamIds(teams: Team[], userId?: string): Set<string> {
 export function canCreateAnnouncement(user: User | null | undefined, teams: Team[]): boolean {
   if (!user) return false;
   if (canManageLeagueOrEvent(user)) return true;
-  if (user.role === "captain" || user.role === "team_admin" || user.role === "coach") return true;
-  return getManagedTeamIds(teams, user.id).size > 0;
+  if (getManagedTeamIds(teams, user.id).size > 0) return true;
+  // `/api/persons/me` may report the user's highest team role directly.
+  return isTeamAdminRole(user.role);
 }
 
 export function canManageAnnouncement(

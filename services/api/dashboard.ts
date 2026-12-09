@@ -3,6 +3,7 @@ import { fetchTeams } from "./teams";
 import { fetchUpcomingEvents, fetchPastEvents } from "./events";
 import type { Team, Event, User } from "@/types";
 import type { PaginatedResponse } from "@/types/api-response";
+import { isTeamAdminRole } from "@/lib/roles";
 
 // ─── Parallel Fetching Helpers ──────────────────────────────────────────
 
@@ -157,7 +158,6 @@ export async function fetchEventDetailData(
   };
 }
 
-const TEAM_ADMIN_ROLES: import("@/types").TeamRole[] = ["captain", "coach", "assistant_coach", "admin"];
 const SCORE_REPORTING_ROLES: import("@/types").TeamRole[] = ["captain"];
 
 export function canUserCreateTeamAnnouncement(team: Team | undefined, user?: User | null): boolean {
@@ -167,7 +167,7 @@ export function canUserCreateTeamAnnouncement(team: Team | undefined, user?: Use
   if (user?.isTrustedAdmin || user?.isLiteAdmin || user?.isCoordinator) {
     return true;
   }
-  return TEAM_ADMIN_ROLES.includes(team.myMembership.role);
+  return isTeamAdminRole(team.myMembership.role);
 }
 
 export function canUserReportTeamScores(team: Team | undefined, user?: User | null): boolean {
@@ -188,5 +188,5 @@ export function isUserTeamAdmin(team: Team | undefined): boolean {
   if (!team?.myMembership) {
     return false;
   }
-  return TEAM_ADMIN_ROLES.includes(team.myMembership.role);
+  return isTeamAdminRole(team.myMembership.role);
 }

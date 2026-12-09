@@ -1,16 +1,60 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase, isSupabaseConfigured } from "./supabase";
-import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences } from "@/types";
+import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences, Team, TeamRole } from "@/types";
 import { getValidAccessToken } from "./auth";
 import { fetchTeams } from "./api/teams";
 import { fetchPersonEvents } from "./api/events";
 import { sanitizeString, sanitizeAnnouncementContent } from "@/lib/validation";
+import { normalizeTeamRole } from "@/lib/roles";
 
 const HIDDEN_ANNOUNCEMENTS_KEY = "hidden_announcements";
 const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
 
 function isSafeFilterValue(value: string): boolean {
   return typeof value === "string" && /^[A-Za-z0-9_\-:.]+$/.test(value);
+}
+
+/**
+ * Team roles for a person, keyed by TopScore team id.
+ *
+ * TopScore returns no role on `/api/persons/me`, `/api/teams`, or
+ * `/api/teams/show`; registration roles are only readable through
+ * `/api/registrations`, which is coordinator/admin-only. The app therefore
+ * mirrors team membership in Supabase (`team_members`), which is the only
+ * role source a regular user can read. The `create-announcement` function
+ * still re-checks membership server-side.
+ */
+export async function fetchMyTeamRoles(userId: string): Promise<Record<string, TeamRole>> {
+  if (!userId || !isSupabaseConfigured()) return {};
+
+  const { data, error } = await supabase
+    .from("team_members")
+    .select("role, teams!inner(topscore_id)")
+    .eq("topscore_person_id", userId);
+
+  if (error || !Array.isArray(data)) return {};
+
+  const roles: Record<string, TeamRole> = {};
+  for (const row of data) {
+    const related = (row as { teams?: unknown }).teams;
+    const team = Array.isArray(related) ? related[0] : related;
+    const topscoreId = (team as { topscore_id?: unknown } | null | undefined)?.topscore_id;
+    const role = normalizeTeamRole((row as { role?: unknown }).role);
+    if (typeof topscoreId === "string" && topscoreId.length > 0 && role) {
+      roles[topscoreId] = role;
+    }
+  }
+  return roles;
+}
+
+/** Merges Supabase membership roles into teams that arrived without one. */
+export function withTeamRoles(teams: Team[], roles: Record<string, TeamRole>): Team[] {
+  if (Object.keys(roles).length === 0) return teams;
+  return teams.map((team) => {
+    const role = roles[team.id];
+    if (!role || team.myMembership) return team;
+    return { ...team, myMembership: { role } };
+  });
 }
 
 async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
@@ -166,7 +210,9 @@ export async function fetchAnnouncements(
   }
   for (const ev of padaEventsResult) {
     if (ev.id) eventIdSet.add(ev.id);
-    if (ev.division) divisionSet.add(ev.division);
+    for (const division of ev.divisions ?? (ev.division ? [ev.division] : [])) {
+      divisionSet.add(division);
+    }
   }
 
   const safeTeamIds = Array.from(teamIdSet).filter((id) => isSafeFilterValue(id));

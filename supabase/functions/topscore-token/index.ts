@@ -10,16 +10,24 @@
 //   password (username/password)-> { access_token, refresh_token, ... }
 //   refresh_token               -> refreshed token set
 //
-// Auth model: callers must present the project's anon key as the `apikey`
-// header (supabase-js does this automatically). This does not authenticate
-// a user — it just binds the endpoint to this project. The client secret is
-// never returned; only tokens minted by TopScore are.
+// Auth model: callers must present a Supabase API key for this project in
+// the `apikey` header (supabase-js does this automatically). The mobile app
+// uses a publishable key (`sb_publishable_…`), while `SUPABASE_ANON_KEY`
+// holds the legacy anon JWT (`eyJ…`). Both are public and project-scoped, so
+// accept either. This does not authenticate a user — it just binds the
+// endpoint to this project. The client secret is never returned; only tokens
+// minted by TopScore are.
 
 const TOPSCORE_OAUTH_URL =
   Deno.env.get("TOPSCORE_OAUTH_URL") ?? "https://pada.usetopscore.com/api/oauth/server";
 const TOPSCORE_CLIENT_ID = Deno.env.get("TOPSCORE_CLIENT_ID") ?? "";
 const TOPSCORE_CLIENT_SECRET = Deno.env.get("TOPSCORE_CLIENT_SECRET") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const SUPABASE_PUBLISHABLE_KEYS = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "";
+const SUPABASE_PROJECT_REF =
+  Deno.env.get("SUPABASE_PROJECT_REF") ??
+  (Deno.env.get("SUPABASE_URL") ?? "").match(/https:\/\/([a-z0-9]+)\.supabase\./)?.[1] ??
+  "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,13 +45,66 @@ function jsonResponse(body: unknown, status: number): Response {
   });
 }
 
+/**
+ * The public API keys that may call this function. `SUPABASE_PUBLISHABLE_KEYS`
+ * is a JSON array of publishable keys; `SUPABASE_ANON_KEY` is the legacy anon
+ * JWT. Publishable keys are opaque, so they can only be matched exactly.
+ */
+function projectApiKeys(): string[] {
+  const publishable = SUPABASE_PUBLISHABLE_KEYS
+    .trim()
+    .replace(/^\[/, "")
+    .replace(/\]$/, "")
+    .split(",")
+    .map((key) => key.trim().replace(/^["']|["']$/g, ""))
+    .filter((key) => key.length > 0);
+  return SUPABASE_ANON_KEY ? [SUPABASE_ANON_KEY, ...publishable] : publishable;
+}
+
+/** Decodes a base64url-encoded JWT payload. Returns null when it is not a JWT. */
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const normalized = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(
+      normalized.length + ((4 - (normalized.length % 4)) % 4),
+      "=",
+    );
+    const parsed = JSON.parse(atob(padded));
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Legacy anon keys are JWTs carrying the project ref and role. The platform
+ * still accepts them, so accept a JWT that is an anon key for this project.
+ */
+function isProjectAnonKey(key: string): boolean {
+  if (!SUPABASE_PROJECT_REF) return false;
+  const payload = decodeJwtPayload(key);
+  return (
+    payload !== null &&
+    payload.iss === "supabase" &&
+    payload.role === "anon" &&
+    payload.ref === SUPABASE_PROJECT_REF
+  );
+}
+
 function isAuthorized(req: Request): boolean {
-  // If the platform did not inject an anon key there is nothing to check.
-  if (!SUPABASE_ANON_KEY) return true;
-  const apikey = req.headers.get("apikey");
+  const keys = projectApiKeys();
+  // If the platform injected no keys there is nothing to check against.
+  if (keys.length === 0) return true;
+  const apikey = req.headers.get("apikey") ?? "";
   const auth = req.headers.get("authorization") ?? "";
   const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-  return apikey === SUPABASE_ANON_KEY || bearer === SUPABASE_ANON_KEY;
+  return [apikey, bearer].some(
+    (value) => value.length > 0 && (keys.includes(value) || isProjectAnonKey(value)),
+  );
 }
 
 async function requestTopScoreToken(params: URLSearchParams): Promise<Response> {

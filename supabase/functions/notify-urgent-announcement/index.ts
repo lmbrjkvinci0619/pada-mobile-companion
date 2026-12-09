@@ -181,14 +181,35 @@ async function eventsForTeam(teamId: string, token: string): Promise<string[]> {
   return [...seen];
 }
 
+/**
+ * The division names attached to an event.
+ *
+ * TopScore exposes divisions only through the embedded `fields[]=Divisions`
+ * field, which is always an array. The singular `fields[]=Division` is
+ * rejected with 403 ("Division may not be requested").
+ */
+function divisionNamesOf(ev: any): string[] {
+  const embedded = ev?.Divisions;
+  if (!embedded) return [];
+  const divisions = Array.isArray(embedded) ? embedded : [embedded];
+  return divisions
+    .map((division: any) => division?.name)
+    .filter((name: unknown): name is string => typeof name === "string" && name.length > 0);
+}
+
 async function eventsInDivision(division: string, token: string): Promise<string[]> {
   const ids: string[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const data = await tsGet(`/api/events?per_page=100&page=${page}`, token);
+    const data = await tsGet(
+      `/api/events?per_page=100&page=${page}&fields%5B%5D=Divisions`,
+      token,
+    );
     const rows = Array.isArray(data?.result) ? data.result : [];
     for (const ev of rows) {
-      const div = ev?.division ?? ev?.division_name;
-      if (typeof div === "string" && div === division && ev?.id !== undefined) {
+      const names = divisionNamesOf(ev);
+      if (names.length === 0 && typeof ev?.division === "string") names.push(ev.division);
+      if (names.length === 0 && typeof ev?.division_name === "string") names.push(ev.division_name);
+      if (names.includes(division) && ev?.id !== undefined) {
         ids.push(String(ev.id));
       }
       if (ids.length >= MAX_EVENTS_PER_RESOLUTION) return ids;

@@ -24,6 +24,18 @@ describe("TopScore mappers", () => {
 
       expect(user.id).toBe("42");
     });
+
+    it("normalizes the role returned by /api/persons/me", () => {
+      const user = mapPerson({
+        id: 7,
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        role: "assistant coach",
+      } as never);
+
+      expect(user.role).toBe("assistant_coach");
+    });
   });
 
   describe("mapEvent", () => {
@@ -58,6 +70,57 @@ describe("TopScore mappers", () => {
       expect(event.location?.city).toBe("Philadelphia");
       expect(event.location?.state).toBe("PA");
       expect(event.location?.zip).toBe("19103");
+    });
+
+    it("reads the division from the embedded Divisions field", () => {
+      const event = mapEvent({
+        id: 177891,
+        name: "Philly Fall Indoor 2026",
+        start: "2026-11-08",
+        Divisions: [{ id: 159648, name: "Mixed", gender: "Mixed" }],
+      } as never);
+
+      expect(event.division).toBe("Mixed");
+      expect(event.divisions).toEqual(["Mixed"]);
+    });
+
+    it("keeps every division when an event has several", () => {
+      const event = mapEvent({
+        id: 177972,
+        name: "U20 Winter Leagues 2027",
+        start: "2027-01-10",
+        Divisions: [
+          { id: 159788, name: "Boy-Matching Players" },
+          { id: 159787, name: "Girl-Matching Players" },
+        ],
+      } as never);
+
+      expect(event.division).toBe("Boy-Matching Players");
+      expect(event.divisions).toEqual(["Boy-Matching Players", "Girl-Matching Players"]);
+    });
+
+    it("falls back to the flat division string", () => {
+      const event = mapEvent({
+        id: 5,
+        name: "Event",
+        start: "2026-01-01",
+        division_name: "Open",
+      } as never);
+
+      expect(event.division).toBe("Open");
+      expect(event.divisions).toEqual(["Open"]);
+    });
+
+    it("leaves divisions empty when the event has none", () => {
+      const event = mapEvent({
+        id: 6,
+        name: "Event",
+        start: "2026-01-01",
+        Divisions: [],
+      } as never);
+
+      expect(event.division).toBeUndefined();
+      expect(event.divisions).toEqual([]);
     });
   });
 
@@ -201,6 +264,30 @@ describe("TopScore mappers", () => {
       } as never);
 
       expect(member.role).toBe("assistant_coach");
+    });
+
+    it("normalizes the API's spaced role names", () => {
+      const member = mapRosterMember({
+        id: 10,
+        person_id: 47,
+        jersey_number: 12,
+        role: "assistant coach",
+        person,
+      } as never);
+
+      expect(member.role).toBe("assistant_coach");
+    });
+
+    it("keeps spirit captain distinct from captain", () => {
+      const member = mapRosterMember({
+        id: 11,
+        person_id: 48,
+        jersey_number: 13,
+        role: "spirit captain",
+        person,
+      } as never);
+
+      expect(member.role).toBe("spirit_captain");
     });
   });
 });

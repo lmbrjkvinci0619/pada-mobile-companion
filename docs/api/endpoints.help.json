@@ -1,0 +1,6771 @@
+{
+  "status": 200,
+  "endpoints": [
+    {
+      "path": "/api/help",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fhelp"
+    },
+    {
+      "path": "/api/oauth/server",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Foauth%2Fserver"
+    },
+    {
+      "path": "/api/me",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fme"
+    },
+    {
+      "path": "/api/me",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fme"
+    },
+    {
+      "path": "/api/auth_connect_session",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fauth_connect_session"
+    },
+    {
+      "path": "/api/events",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents"
+    },
+    {
+      "path": "/api/events/basic/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fbasic%2Fnew"
+    },
+    {
+      "path": "/api/events/basic/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fbasic%2Fedit"
+    },
+    {
+      "path": "/api/events/basic/mode",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fbasic%2Fmode"
+    },
+    {
+      "path": "/api/events/basic/reservations",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fbasic%2Freservations"
+    },
+    {
+      "path": "/api/events/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fedit"
+    },
+    {
+      "path": "/api/events/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fdelete"
+    },
+    {
+      "path": "/api/events/final_standings",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Ffinal_standings"
+    },
+    {
+      "path": "/api/events/edit-data-collection",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fedit-data-collection"
+    },
+    {
+      "path": "/api/event_series/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevent_series%2Fshow"
+    },
+    {
+      "path": "/api/events/basic/editPricePointsOrder",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents%2Fbasic%2FeditPricePointsOrder"
+    },
+    {
+      "path": "/api/tags",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftags"
+    },
+    {
+      "path": "/api/tags/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftags%2Fshow"
+    },
+    {
+      "path": "/api/tags/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftags%2Fedit"
+    },
+    {
+      "path": "/api/tags/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftags%2Fnew"
+    },
+    {
+      "path": "/api/tags/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftags%2Fdelete"
+    },
+    {
+      "path": "/api/taggings/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftaggings%2Fedit"
+    },
+    {
+      "path": "/api/taggings/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftaggings%2Fdelete"
+    },
+    {
+      "path": "/api/games",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames"
+    },
+    {
+      "path": "/api/games/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Fshow"
+    },
+    {
+      "path": "/api/games/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Fnew"
+    },
+    {
+      "path": "/api/games/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Fedit"
+    },
+    {
+      "path": "/api/games/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Fdelete"
+    },
+    {
+      "path": "/api/games/report-score",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Freport-score"
+    },
+    {
+      "path": "/api/games/filter_variables",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgames%2Ffilter_variables"
+    },
+    {
+      "path": "/api/game_appearances",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame_appearances"
+    },
+    {
+      "path": "/api/game_appearances/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame_appearances%2Fedit"
+    },
+    {
+      "path": "/api/game_appearances/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame_appearances%2Fnew"
+    },
+    {
+      "path": "/api/game_appearances/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame_appearances%2Fdelete"
+    },
+    {
+      "path": "/api/surveys",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsurveys"
+    },
+    {
+      "path": "/api/surveys/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsurveys%2Fshow"
+    },
+    {
+      "path": "/api/surveys/clone",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsurveys%2Fclone"
+    },
+    {
+      "path": "/api/refunds/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Frefunds%2Fnew"
+    },
+    {
+      "path": "/api/refunds/reverse",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Frefunds%2Freverse"
+    },
+    {
+      "path": "/api/transactions",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftransactions"
+    },
+    {
+      "path": "/api/transactions/summary",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftransactions%2Fsummary"
+    },
+    {
+      "path": "/api/transactions/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftransactions%2Fshow"
+    },
+    {
+      "path": "/api/transactions/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ftransactions%2Fedit"
+    },
+    {
+      "path": "/api/coupons",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fcoupons"
+    },
+    {
+      "path": "/api/coupons/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fcoupons%2Fshow"
+    },
+    {
+      "path": "/api/coupons/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fcoupons%2Fnew"
+    },
+    {
+      "path": "/api/coupons/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fcoupons%2Fedit"
+    },
+    {
+      "path": "/api/coupons/batch",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fcoupons%2Fbatch"
+    },
+    {
+      "path": "/api/products",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts"
+    },
+    {
+      "path": "/api/products/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts%2Fshow"
+    },
+    {
+      "path": "/api/products/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts%2Fnew"
+    },
+    {
+      "path": "/api/products/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts%2Fedit"
+    },
+    {
+      "path": "/api/products/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts%2Fdelete"
+    },
+    {
+      "path": "/api/products/edit_family",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fproducts%2Fedit_family"
+    },
+    {
+      "path": "/api/membership-tiers",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-tiers"
+    },
+    {
+      "path": "/api/membership-tiers/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-tiers%2Fnew"
+    },
+    {
+      "path": "/api/membership-tiers/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-tiers%2Fdelete"
+    },
+    {
+      "path": "/api/membership-tiers/set-rule",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-tiers%2Fset-rule"
+    },
+    {
+      "path": "/api/membership-requirement/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-requirement%2Fnew"
+    },
+    {
+      "path": "/api/membership-requirement/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmembership-requirement%2Fdelete"
+    },
+    {
+      "path": "/api/registrations",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations"
+    },
+    {
+      "path": "/api/registrations/count",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fcount"
+    },
+    {
+      "path": "/api/registrations/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fnew"
+    },
+    {
+      "path": "/api/registrations/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fedit"
+    },
+    {
+      "path": "/api/registrations/validate-step",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fvalidate-step"
+    },
+    {
+      "path": "/api/registrations/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fdelete"
+    },
+    {
+      "path": "/api/registrations/batch",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fbatch"
+    },
+    {
+      "path": "/api/registrations/auto-drawt",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fauto-drawt"
+    },
+    {
+      "path": "/api/registrations/import-team-roster",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fimport-team-roster"
+    },
+    {
+      "path": "/api/registrations/import-teams",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fregistrations%2Fimport-teams"
+    },
+    {
+      "path": "/api/divisions",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fdivisions"
+    },
+    {
+      "path": "/api/divisions/final_results",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fdivisions%2Ffinal_results"
+    },
+    {
+      "path": "/api/fields/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffields%2Fedit"
+    },
+    {
+      "path": "/api/fields",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffields"
+    },
+    {
+      "path": "/api/fields/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffields%2Fnew"
+    },
+    {
+      "path": "/api/subfields",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsubfields"
+    },
+    {
+      "path": "/api/subfields/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsubfields%2Fnew"
+    },
+    {
+      "path": "/api/subfields/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsubfields%2Fedit"
+    },
+    {
+      "path": "/api/subfields/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsubfields%2Fdelete"
+    },
+    {
+      "path": "/api/field_atoms",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_atoms"
+    },
+    {
+      "path": "/api/field_atoms/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_atoms%2Fnew"
+    },
+    {
+      "path": "/api/field_atoms/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_atoms%2Fedit"
+    },
+    {
+      "path": "/api/field_atoms/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_atoms%2Fdelete"
+    },
+    {
+      "path": "/api/team-ratings/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteam-ratings%2Fedit"
+    },
+    {
+      "path": "/api/team-ratings/reset",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteam-ratings%2Freset"
+    },
+    {
+      "path": "/api/teams",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams"
+    },
+    {
+      "path": "/api/teams/show",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams%2Fshow"
+    },
+    {
+      "path": "/api/teams/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams%2Fnew"
+    },
+    {
+      "path": "/api/teams/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams%2Fedit"
+    },
+    {
+      "path": "/api/teams/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams%2Fdelete"
+    },
+    {
+      "path": "/api/teams/mailing-list",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fteams%2Fmailing-list"
+    },
+    {
+      "path": "/api/person-award/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-award%2Fedit"
+    },
+    {
+      "path": "/api/person-award/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-award%2Fnew"
+    },
+    {
+      "path": "/api/person-award/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-award%2Fdelete"
+    },
+    {
+      "path": "/api/person-note/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-note%2Fnew"
+    },
+    {
+      "path": "/api/person-note/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-note%2Fdelete"
+    },
+    {
+      "path": "/api/person-meta/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-meta%2Fnew"
+    },
+    {
+      "path": "/api/person-meta/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-meta%2Fedit"
+    },
+    {
+      "path": "/api/person-meta/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-meta%2Fdelete"
+    },
+    {
+      "path": "/api/person-meta/batch",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fperson-meta%2Fbatch"
+    },
+    {
+      "path": "/api/persons",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons"
+    },
+    {
+      "path": "/api/persons/send-message",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fsend-message"
+    },
+    {
+      "path": "/api/persons/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fedit"
+    },
+    {
+      "path": "/api/persons/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fnew"
+    },
+    {
+      "path": "/api/persons/new-family-persons",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fnew-family-persons"
+    },
+    {
+      "path": "/api/persons/edit-family-persons",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fedit-family-persons"
+    },
+    {
+      "path": "/api/persons/request-join-family",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Frequest-join-family"
+    },
+    {
+      "path": "/api/persons/validate",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fvalidate"
+    },
+    {
+      "path": "/api/persons/membership-lookup",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fmembership-lookup"
+    },
+    {
+      "path": "/api/persons/me",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpersons%2Fme"
+    },
+    {
+      "path": "/api/schools",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fschools"
+    },
+    {
+      "path": "/api/session_days",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsession_days"
+    },
+    {
+      "path": "/api/session_intervals",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsession_intervals"
+    },
+    {
+      "path": "/api/session_day_registrations",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsession_day_registrations"
+    },
+    {
+      "path": "/api/event_product_attributes",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevent_product_attributes"
+    },
+    {
+      "path": "/api/game-actions",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions"
+    },
+    {
+      "path": "/api/game-actions/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions%2Fnew"
+    },
+    {
+      "path": "/api/game-actions/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions%2Fedit"
+    },
+    {
+      "path": "/api/game-actions/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions%2Fdelete"
+    },
+    {
+      "path": "/api/game-actions/cumulative-stats",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions%2Fcumulative-stats"
+    },
+    {
+      "path": "/api/game-actions/bulk-sumbission",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fgame-actions%2Fbulk-sumbission"
+    },
+    {
+      "path": "/api/pricing_rules",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fpricing_rules"
+    },
+    {
+      "path": "/api/field_reservations",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_reservations"
+    },
+    {
+      "path": "/api/admin/schedule/timeslots/subfield/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fadmin%2Fschedule%2Ftimeslots%2Fsubfield%2Fnew"
+    },
+    {
+      "path": "/api/admin/schedule/timeslots/subfield/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fadmin%2Fschedule%2Ftimeslots%2Fsubfield%2Fdelete"
+    },
+    {
+      "path": "/api/field_timeslots",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_timeslots"
+    },
+    {
+      "path": "/api/field_timeslots/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_timeslots%2Fnew"
+    },
+    {
+      "path": "/api/field_timeslots/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_timeslots%2Fedit"
+    },
+    {
+      "path": "/api/field_timeslots/delete",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Ffield_timeslots%2Fdelete"
+    },
+    {
+      "path": "/api/subscriptions",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsubscriptions"
+    },
+    {
+      "path": "/api/site_event_waivers",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsite_event_waivers"
+    },
+    {
+      "path": "/api/site_event_surveys",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fsite_event_surveys"
+    },
+    {
+      "path": "/api/baggage_groups",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fbaggage_groups"
+    },
+    {
+      "path": "/api/schedule_templates",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fschedule_templates"
+    },
+    {
+      "path": "/api/export_templates",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fexport_templates"
+    },
+    {
+      "path": "/api/featureFlagEnable",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2FfeatureFlagEnable"
+    },
+    {
+      "path": "/api/featureFlagDisable",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2FfeatureFlagDisable"
+    },
+    {
+      "path": "/api/memberships",
+      "method": "GET",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmemberships"
+    },
+    {
+      "path": "/api/memberships/edit",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmemberships%2Fedit"
+    },
+    {
+      "path": "/api/memberships/new",
+      "method": "POST",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fmemberships%2Fnew"
+    }
+  ],
+  "schemas": {
+    "/api/help": {
+      "status": 200,
+      "fields": {
+        "endpoint": [
+          "string",
+          "get documentation about a single endpoint"
+        ],
+        "full": [
+          "boolean",
+          "include full documentation about all endpoints in the endpoint list"
+        ]
+      }
+    },
+    "/api/oauth/server": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/me": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/auth_connect_session": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/events": {
+      "status": 200,
+      "fields": {
+        "age": [
+          "optional",
+          "one of: (1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72|73|74|75|76|77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99)",
+          "multiple choices allowed"
+        ],
+        "ancestor_page_id": [
+          "integer",
+          "optional"
+        ],
+        "all_tags": [
+          "boolean",
+          "optional"
+        ],
+        "end": [
+          "date",
+          "optional"
+        ],
+        "event_series_id": [
+          "EventSeries id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_status": [
+          "optional",
+          "one of: (registering|happening)",
+          "multiple choices allowed"
+        ],
+        "family_id": [
+          "Person id",
+          "optional"
+        ],
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "gender": [
+          "optional",
+          "one of: (men|mixed|open|women)",
+          "multiple choices allowed"
+        ],
+        "order_by": [
+          "optional",
+          "one of: (date_desc|date_asc|name_asc|start_date_asc)"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "optional"
+        ],
+        "publicity": [
+          "optional",
+          "one of: (any|hidden|person|public|coordinator)"
+        ],
+        "registration_status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "multiple choices allowed"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "service_id": [
+          "Service id",
+          "optional"
+        ],
+        "site_id": [
+          "Site id",
+          "optional"
+        ],
+        "site_list_scope": [
+          "optional",
+          "one of: (site|network|service)",
+          "case-sensitive"
+        ],
+        "sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "surface": [
+          "optional",
+          "one of: (grass|sand|turf|hard|venue|outdoor_venue|ice|indoor_turf|indoor_pool|outdoor_pool)",
+          "multiple choices allowed"
+        ],
+        "start": [
+          "optional",
+          "match one of the following sets:",
+          [
+            [
+              "one of: (all|current|future|ongoing)"
+            ],
+            [
+              "date"
+            ]
+          ]
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "through": [
+          "date",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (administrative|camp|day camp|class|clinic|coaching|competition|hat tournament|function|league|meet|other|pickup|race|season|tournament|training|tryout|practice)",
+          "multiple choices allowed"
+        ],
+        "location": [
+          "string",
+          "optional"
+        ],
+        "region": [
+          "string",
+          "optional"
+        ],
+        "country": [
+          "string",
+          "optional",
+          "min length: 2",
+          "max length: 2"
+        ],
+        "distance": [
+          "integer",
+          "optional",
+          "between 1 and 10000"
+        ],
+        "distance_unit": [
+          "optional",
+          "one of: (km|mi)",
+          "case-sensitive"
+        ],
+        "latitude": [
+          "number",
+          "optional",
+          "between -90 and 90"
+        ],
+        "longitude": [
+          "number",
+          "optional",
+          "between -180 and 180"
+        ],
+        "locality": [
+          "string",
+          "optional"
+        ],
+        "continent": [
+          "string",
+          "optional"
+        ],
+        "is_fixed_bounds": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/events/basic/new": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/basic/edit": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/basic/mode": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/basic/reservations": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/edit": {
+      "status": 200,
+      "fields": {
+        "creator_id": [
+          "Person id",
+          "required"
+        ],
+        "end": [
+          "date",
+          "required"
+        ],
+        "event_status": [
+          "optional",
+          "one of: (registering|happening)"
+        ],
+        "id": [
+          "id",
+          "optional"
+        ],
+        "is_public": [
+          "boolean",
+          "required"
+        ],
+        "is_hidden": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 75"
+        ],
+        "location_id": [
+          "Location id",
+          "required"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "sport_id": [
+          "Sport id",
+          "required"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "start": [
+          "date",
+          "required"
+        ],
+        "type": [
+          "required",
+          "one of: (administrative|camp|day camp|class|clinic|coaching|competition|hat tournament|function|league|meet|other|pickup|race|season|tournament|training|tryout|practice|private event|party|field booking)",
+          "case-sensitive"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "reg_open": [
+          "date",
+          "optional"
+        ],
+        "reg_open_timestamp": [
+          "date",
+          "optional"
+        ],
+        "reg_close": [
+          "date",
+          "optional"
+        ],
+        "reg_close_timestamp": [
+          "date",
+          "optional"
+        ],
+        "reg_open_session_interval_offset": [
+          "integer",
+          "optional"
+        ],
+        "reg_close_session_interval_offset": [
+          "integer",
+          "optional"
+        ]
+      }
+    },
+    "/api/events/delete": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/final_standings": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/edit-data-collection": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/event_series/show": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/events/basic/editPricePointsOrder": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/tags": {
+      "status": 200,
+      "fields": {
+        "include_shared": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "service_id": [
+          "Service id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "has_feature_event_product": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/tags/show": {
+      "status": 200,
+      "fields": {
+        "include_shared": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "service_id": [
+          "Service id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "has_feature_event_product": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/tags/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "include_shared": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ]
+      }
+    },
+    "/api/tags/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "include_shared": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ]
+      }
+    },
+    "/api/tags/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "include_shared": [
+          "boolean",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ]
+      }
+    },
+    "/api/taggings/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "is_tag_owner_approved": [
+          "boolean",
+          "optional"
+        ],
+        "is_item_owner_approved": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/taggings/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "is_tag_owner_approved": [
+          "boolean",
+          "optional"
+        ],
+        "is_item_owner_approved": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/games": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "Site id",
+          "optional"
+        ],
+        "network_id": [
+          "SiteLink network_id",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "stage_id": [
+          "Stage id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "team": [
+          "Team slug",
+          "optional"
+        ],
+        "field_id": [
+          "Field id",
+          "optional"
+        ],
+        "field": [
+          "Field slug",
+          "optional"
+        ],
+        "division_id": [
+          "Division id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "optional"
+        ],
+        "schedule_group_id": [
+          "ScheduleGroup id",
+          "optional"
+        ],
+        "allow_hidden": [
+          "boolean",
+          "optional"
+        ],
+        "active_events_only": [
+          "boolean",
+          "optional"
+        ],
+        "recent_events_only": [
+          "boolean",
+          "optional"
+        ],
+        "status": [
+          "optional",
+          "one of: (teams_not_set|scheduled|has_outcome|in_progress)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "referee_id": [
+          "Person id",
+          "optional"
+        ],
+        "updated_since": [
+          "datetime",
+          "optional"
+        ],
+        "date": [
+          "date",
+          "optional"
+        ],
+        "time": [
+          "time",
+          "optional"
+        ],
+        "min_date": [
+          "date",
+          "optional"
+        ],
+        "max_date": [
+          "date",
+          "optional"
+        ],
+        "min_end_date": [
+          "date",
+          "optional"
+        ],
+        "max_end_date": [
+          "date",
+          "optional"
+        ],
+        "min_time": [
+          "time",
+          "optional"
+        ],
+        "max_time": [
+          "time",
+          "optional"
+        ],
+        "min_end_time": [
+          "time",
+          "optional"
+        ],
+        "max_end_time": [
+          "time",
+          "optional"
+        ],
+        "weekday": [
+          "integer",
+          "optional",
+          "between 0 and 6"
+        ],
+        "min_start_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "max_start_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "min_end_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "max_end_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "allow_unplayed_ties": [
+          "boolean",
+          "optional"
+        ],
+        "limit_returned_fields": [
+          "boolean",
+          "optional"
+        ],
+        "order_by": [
+          "string",
+          "optional",
+          "must be a valid field name of this model, or a comma-separated list of field names",
+          "each field name may be followed by \" asc\" or \" desc\" to specify ascending or descending order"
+        ],
+        "game_type": [
+          "optional",
+          "one of: (all|missing_result|with_result|upcoming|played|live_scoreboard|low_game_report|conflicting|missing_spirit|missing_score)",
+          "case-sensitive"
+        ],
+        "field_reservation_id": [
+          "id",
+          "optional"
+        ],
+        "field_number": [
+          "string",
+          "optional"
+        ],
+        "is_practice": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/games/show": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "Site id",
+          "optional"
+        ],
+        "network_id": [
+          "SiteLink network_id",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "stage_id": [
+          "Stage id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "team": [
+          "Team slug",
+          "optional"
+        ],
+        "field_id": [
+          "Field id",
+          "optional"
+        ],
+        "field": [
+          "Field slug",
+          "optional"
+        ],
+        "division_id": [
+          "Division id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "optional"
+        ],
+        "schedule_group_id": [
+          "ScheduleGroup id",
+          "optional"
+        ],
+        "allow_hidden": [
+          "boolean",
+          "optional"
+        ],
+        "active_events_only": [
+          "boolean",
+          "optional"
+        ],
+        "recent_events_only": [
+          "boolean",
+          "optional"
+        ],
+        "status": [
+          "optional",
+          "one of: (teams_not_set|scheduled|has_outcome|in_progress)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "referee_id": [
+          "Person id",
+          "optional"
+        ],
+        "updated_since": [
+          "datetime",
+          "optional"
+        ],
+        "date": [
+          "date",
+          "optional"
+        ],
+        "time": [
+          "time",
+          "optional"
+        ],
+        "min_date": [
+          "date",
+          "optional"
+        ],
+        "max_date": [
+          "date",
+          "optional"
+        ],
+        "min_end_date": [
+          "date",
+          "optional"
+        ],
+        "max_end_date": [
+          "date",
+          "optional"
+        ],
+        "min_time": [
+          "time",
+          "optional"
+        ],
+        "max_time": [
+          "time",
+          "optional"
+        ],
+        "min_end_time": [
+          "time",
+          "optional"
+        ],
+        "max_end_time": [
+          "time",
+          "optional"
+        ],
+        "weekday": [
+          "integer",
+          "optional",
+          "between 0 and 6"
+        ],
+        "min_start_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "max_start_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "min_end_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "max_end_diff_minutes": [
+          "integer",
+          "optional"
+        ],
+        "allow_unplayed_ties": [
+          "boolean",
+          "optional"
+        ],
+        "limit_returned_fields": [
+          "boolean",
+          "optional"
+        ],
+        "order_by": [
+          "string",
+          "optional",
+          "must be a valid field name of this model, or a comma-separated list of field names",
+          "each field name may be followed by \" asc\" or \" desc\" to specify ascending or descending order"
+        ],
+        "game_type": [
+          "optional",
+          "one of: (all|missing_result|with_result|upcoming|played|live_scoreboard|low_game_report|conflicting|missing_spirit|missing_score)",
+          "case-sensitive"
+        ],
+        "field_reservation_id": [
+          "id",
+          "optional"
+        ],
+        "field_number": [
+          "string",
+          "optional"
+        ],
+        "is_practice": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/games/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Game id",
+          "optional"
+        ],
+        "stage_id": [
+          "Stage id",
+          "optional"
+        ],
+        "home_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "home_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "is_forfeit": [
+          "boolean",
+          "optional"
+        ],
+        "is_practice": [
+          "boolean",
+          "optional"
+        ],
+        "is_locked": [
+          "boolean",
+          "optional"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "start_time": [
+          "time",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "end_time": [
+          "time",
+          "optional"
+        ],
+        "field_id": [
+          "Field id",
+          "optional"
+        ],
+        "field_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}][\\p{L}\\p{N}_-]*$/u",
+          "max length: 12"
+        ],
+        "home_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "away_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "referee_ids": [
+          "Person id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "field_reservation_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 255"
+        ]
+      }
+    },
+    "/api/games/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Game id",
+          "optional"
+        ],
+        "stage_id": [
+          "Stage id",
+          "optional"
+        ],
+        "home_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "home_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "is_forfeit": [
+          "boolean",
+          "optional"
+        ],
+        "is_practice": [
+          "boolean",
+          "optional"
+        ],
+        "is_locked": [
+          "boolean",
+          "optional"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "start_time": [
+          "time",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "end_time": [
+          "time",
+          "optional"
+        ],
+        "field_id": [
+          "Field id",
+          "optional"
+        ],
+        "field_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}][\\p{L}\\p{N}_-]*$/u",
+          "max length: 12"
+        ],
+        "home_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "away_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "referee_ids": [
+          "Person id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "field_reservation_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 255"
+        ]
+      }
+    },
+    "/api/games/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Game id",
+          "optional"
+        ],
+        "stage_id": [
+          "Stage id",
+          "optional"
+        ],
+        "home_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "home_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "away_game_report_score": [
+          "number",
+          "optional",
+          "between 0 and 9999"
+        ],
+        "is_forfeit": [
+          "boolean",
+          "optional"
+        ],
+        "is_practice": [
+          "boolean",
+          "optional"
+        ],
+        "is_locked": [
+          "boolean",
+          "optional"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "start_time": [
+          "time",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "end_time": [
+          "time",
+          "optional"
+        ],
+        "field_id": [
+          "Field id",
+          "optional"
+        ],
+        "field_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}][\\p{L}\\p{N}_-]*$/u",
+          "max length: 12"
+        ],
+        "home_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "away_team_proxy_id": [
+          "TeamProxy id",
+          "optional"
+        ],
+        "referee_ids": [
+          "Person id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "field_reservation_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 255"
+        ]
+      }
+    },
+    "/api/games/report-score": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/games/filter_variables": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/game_appearances": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "game_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "person_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "survey_answer_set_id": [
+          "id",
+          "optional"
+        ],
+        "is_attending": [
+          "number",
+          "optional",
+          "between 0 and 3"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/game_appearances/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "game_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "survey_answer_set_id": [
+          "id",
+          "optional"
+        ],
+        "is_attending": [
+          "number",
+          "optional",
+          "between 0 and 3"
+        ]
+      }
+    },
+    "/api/game_appearances/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "game_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "survey_answer_set_id": [
+          "id",
+          "optional"
+        ],
+        "is_attending": [
+          "number",
+          "optional",
+          "between 0 and 3"
+        ]
+      }
+    },
+    "/api/game_appearances/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "game_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "survey_answer_set_id": [
+          "id",
+          "optional"
+        ],
+        "is_attending": [
+          "number",
+          "optional",
+          "between 0 and 3"
+        ]
+      }
+    },
+    "/api/surveys": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Survey id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_id": [
+          "Event id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "is_scorable": [
+          "optional",
+          "one of: (''|1|0)"
+        ],
+        "order": [
+          "optional",
+          "one of: (updated)",
+          "case-sensitive"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "product_id": [
+          "Product id",
+          "optional"
+        ],
+        "reuse_answers": [
+          "optional",
+          "one of: (''|1|0)"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (demo|event|game_report|product|public|attendance)",
+          "case-sensitive"
+        ]
+      }
+    },
+    "/api/surveys/show": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Survey id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_id": [
+          "Event id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "is_scorable": [
+          "optional",
+          "one of: (''|1|0)"
+        ],
+        "order": [
+          "optional",
+          "one of: (updated)",
+          "case-sensitive"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "product_id": [
+          "Product id",
+          "optional"
+        ],
+        "reuse_answers": [
+          "optional",
+          "one of: (''|1|0)"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (demo|event|game_report|product|public|attendance)",
+          "case-sensitive"
+        ]
+      }
+    },
+    "/api/surveys/clone": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/refunds/new": {
+      "status": 200,
+      "fields": {
+        "is_manual_understood": [
+          "boolean",
+          "optional"
+        ],
+        "unprocess_purchase_ids": [
+          "Purchase id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "shipping_refund_purchase_ids": [
+          "Purchase id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "payment_purchases": [
+          "ignored"
+        ],
+        "payment_id": [
+          "Payment id",
+          "optional"
+        ],
+        "skip_refund_api_call": [
+          "boolean",
+          "optional"
+        ],
+        "transfer_payment_id": [
+          "Payment id",
+          "optional"
+        ],
+        "order_number": [
+          "string",
+          "optional"
+        ]
+      }
+    },
+    "/api/refunds/reverse": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/transactions": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "account_manager_id": [
+          "id",
+          "optional"
+        ],
+        "coupon_code": [
+          "Coupon code",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "event_type": [
+          "string",
+          "optional"
+        ],
+        "from": [
+          "datetime",
+          "optional"
+        ],
+        "has_coupon": [
+          "boolean",
+          "optional"
+        ],
+        "initiating_organization_id": [
+          "id",
+          "optional"
+        ],
+        "involving_person_id": [
+          "id",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_on_public_site": [
+          "boolean",
+          "optional"
+        ],
+        "is_past_event": [
+          "boolean",
+          "optional"
+        ],
+        "is_processed": [
+          "boolean",
+          "optional"
+        ],
+        "min_total": [
+          "number",
+          "optional",
+          "at least 0"
+        ],
+        "max_total": [
+          "number",
+          "optional",
+          "at least 0"
+        ],
+        "order_number": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "person_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "involving_site_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_category_id": [
+          "id",
+          "optional"
+        ],
+        "require_organization_purchase_match": [
+          "boolean",
+          "optional"
+        ],
+        "service_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "status": [
+          "optional",
+          "one of: (paid|owed|refunded)",
+          "case-sensitive"
+        ],
+        "team_id": [
+          "id",
+          "optional"
+        ],
+        "to": [
+          "datetime",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (authorize_net|bank_transfer|cash|check|interac|paypal|stripe|stripe_bank_transfer|payfac|offline|google|legacy|topscore|other|waived|waived_not_income)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "updated_since": [
+          "datetime",
+          "optional"
+        ],
+        "in_order": [
+          "boolean",
+          "optional"
+        ],
+        "excluded_purchase_ids": [
+          "ignored"
+        ],
+        "new_search": [
+          "optional",
+          "one of: (by_org|by_sites|by_both)",
+          "case-sensitive"
+        ],
+        "legacy_transaction_flow": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tag_exclude": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ]
+      }
+    },
+    "/api/transactions/summary": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/transactions/show": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "account_manager_id": [
+          "id",
+          "optional"
+        ],
+        "coupon_code": [
+          "Coupon code",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "event_type": [
+          "string",
+          "optional"
+        ],
+        "from": [
+          "datetime",
+          "optional"
+        ],
+        "has_coupon": [
+          "boolean",
+          "optional"
+        ],
+        "initiating_organization_id": [
+          "id",
+          "optional"
+        ],
+        "involving_person_id": [
+          "id",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_on_public_site": [
+          "boolean",
+          "optional"
+        ],
+        "is_past_event": [
+          "boolean",
+          "optional"
+        ],
+        "is_processed": [
+          "boolean",
+          "optional"
+        ],
+        "min_total": [
+          "number",
+          "optional",
+          "at least 0"
+        ],
+        "max_total": [
+          "number",
+          "optional",
+          "at least 0"
+        ],
+        "order_number": [
+          "string",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "person_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "involving_site_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_category_id": [
+          "id",
+          "optional"
+        ],
+        "require_organization_purchase_match": [
+          "boolean",
+          "optional"
+        ],
+        "service_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "status": [
+          "optional",
+          "one of: (paid|owed|refunded)",
+          "case-sensitive"
+        ],
+        "team_id": [
+          "id",
+          "optional"
+        ],
+        "to": [
+          "datetime",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (authorize_net|bank_transfer|cash|check|interac|paypal|stripe|stripe_bank_transfer|payfac|offline|google|legacy|topscore|other|waived|waived_not_income)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "updated_since": [
+          "datetime",
+          "optional"
+        ],
+        "in_order": [
+          "boolean",
+          "optional"
+        ],
+        "excluded_purchase_ids": [
+          "ignored"
+        ],
+        "new_search": [
+          "optional",
+          "one of: (by_org|by_sites|by_both)",
+          "case-sensitive"
+        ],
+        "legacy_transaction_flow": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tag_exclude": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ]
+      }
+    },
+    "/api/transactions/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Transaction id",
+          "optional"
+        ],
+        "memo": [
+          "string",
+          "optional",
+          "max length: 500"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ]
+      }
+    },
+    "/api/coupons": {
+      "status": 200,
+      "fields": {
+        "ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "code": [
+          "string",
+          "optional"
+        ],
+        "quantity": [
+          "number",
+          "optional"
+        ],
+        "unit": [
+          "optional",
+          "one of: (dollars|percent)",
+          "case-sensitive"
+        ],
+        "gender": [
+          "optional",
+          "one of: (''|female|male)",
+          "case-sensitive"
+        ],
+        "new_player": [
+          "boolean",
+          "optional"
+        ],
+        "is_disabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_auto_apply": [
+          "boolean",
+          "optional"
+        ],
+        "is_credit": [
+          "boolean",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/coupons/show": {
+      "status": 200,
+      "fields": {
+        "ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "code": [
+          "string",
+          "optional"
+        ],
+        "quantity": [
+          "number",
+          "optional"
+        ],
+        "unit": [
+          "optional",
+          "one of: (dollars|percent)",
+          "case-sensitive"
+        ],
+        "gender": [
+          "optional",
+          "one of: (''|female|male)",
+          "case-sensitive"
+        ],
+        "new_player": [
+          "boolean",
+          "optional"
+        ],
+        "is_disabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_auto_apply": [
+          "boolean",
+          "optional"
+        ],
+        "is_credit": [
+          "boolean",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/coupons/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Coupon id",
+          "optional"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "code": [
+          "string",
+          "required",
+          "must match /^[\\p{L}\\p{N}]+$/u",
+          "max length: 255"
+        ],
+        "quantity": [
+          "number",
+          "required",
+          "between 0 and 9999"
+        ],
+        "unit": [
+          "required",
+          "one of: (dollars|percent)",
+          "case-sensitive"
+        ],
+        "max_uses": [
+          "integer",
+          "optional"
+        ],
+        "max_uses_per_person": [
+          "integer",
+          "optional",
+          "between 1 and 255"
+        ],
+        "expires": [
+          "date",
+          "optional",
+          "at least -10 years from now",
+          "at most +10 years from now"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 0 and 150"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 0 and 150"
+        ],
+        "gender": [
+          "optional",
+          "one of: (female|male)",
+          "case-sensitive"
+        ],
+        "new_player": [
+          "boolean",
+          "optional"
+        ],
+        "is_disabled": [
+          "boolean",
+          "optional"
+        ],
+        "person_ids": [
+          "Person id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "exclude_product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "require_product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "membership_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "is_auto_apply": [
+          "boolean",
+          "optional"
+        ],
+        "allow_stacking": [
+          "boolean",
+          "optional"
+        ],
+        "single_product": [
+          "boolean",
+          "optional"
+        ],
+        "include_child_orgs": [
+          "boolean",
+          "optional"
+        ],
+        "min_quantity": [
+          "integer",
+          "required",
+          "between 1 and 999"
+        ],
+        "max_quantity": [
+          "integer",
+          "optional"
+        ],
+        "apply_per_item": [
+          "boolean",
+          "optional"
+        ],
+        "is_credit": [
+          "boolean",
+          "optional"
+        ],
+        "exclude_activated_payment_plan": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/coupons/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Coupon id",
+          "optional"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "code": [
+          "string",
+          "required",
+          "must match /^[\\p{L}\\p{N}]+$/u",
+          "max length: 255"
+        ],
+        "quantity": [
+          "number",
+          "required",
+          "between 0 and 9999"
+        ],
+        "unit": [
+          "required",
+          "one of: (dollars|percent)",
+          "case-sensitive"
+        ],
+        "max_uses": [
+          "integer",
+          "optional"
+        ],
+        "max_uses_per_person": [
+          "integer",
+          "optional",
+          "between 1 and 255"
+        ],
+        "expires": [
+          "date",
+          "optional",
+          "at least -10 years from now",
+          "at most +10 years from now"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 0 and 150"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 0 and 150"
+        ],
+        "gender": [
+          "optional",
+          "one of: (female|male)",
+          "case-sensitive"
+        ],
+        "new_player": [
+          "boolean",
+          "optional"
+        ],
+        "is_disabled": [
+          "boolean",
+          "optional"
+        ],
+        "person_ids": [
+          "Person id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "exclude_product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "require_product_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "membership_ids": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "is_auto_apply": [
+          "boolean",
+          "optional"
+        ],
+        "allow_stacking": [
+          "boolean",
+          "optional"
+        ],
+        "single_product": [
+          "boolean",
+          "optional"
+        ],
+        "include_child_orgs": [
+          "boolean",
+          "optional"
+        ],
+        "min_quantity": [
+          "integer",
+          "required",
+          "between 1 and 999"
+        ],
+        "max_quantity": [
+          "integer",
+          "optional"
+        ],
+        "apply_per_item": [
+          "boolean",
+          "optional"
+        ],
+        "is_credit": [
+          "boolean",
+          "optional"
+        ],
+        "exclude_activated_payment_plan": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/coupons/batch": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/products": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "accounting_code": [
+          "string",
+          "optional",
+          "max length: 17"
+        ],
+        "allow_variations": [
+          "boolean",
+          "optional"
+        ],
+        "category_ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "tier_ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_list_scope": [
+          "optional",
+          "one of: (site|network|service)",
+          "case-sensitive"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_shopable": [
+          "boolean",
+          "optional"
+        ],
+        "is_registration_excluded": [
+          "boolean",
+          "optional"
+        ],
+        "is_service_extra": [
+          "boolean",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (default|donation|event|facility|membership|feature_event)",
+          "case-sensitive"
+        ],
+        "exclude_type": [
+          "optional",
+          "one of: (default|donation|event|facility|membership|feature_event)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "min_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "max_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "order": [
+          "optional",
+          "one of: (new|popular|low_stock|event)",
+          "case-sensitive"
+        ],
+        "sell_on_network": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "ignored"
+        ],
+        "membership_attributes_type": [
+          "optional",
+          "one of: (0|1)"
+        ],
+        "payment_plan_family_id": [
+          "id",
+          "optional"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "multiple choices allowed"
+        ]
+      }
+    },
+    "/api/products/show": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "accounting_code": [
+          "string",
+          "optional",
+          "max length: 17"
+        ],
+        "allow_variations": [
+          "boolean",
+          "optional"
+        ],
+        "category_ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "tier_ids": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "site_list_scope": [
+          "optional",
+          "one of: (site|network|service)",
+          "case-sensitive"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_shopable": [
+          "boolean",
+          "optional"
+        ],
+        "is_registration_excluded": [
+          "boolean",
+          "optional"
+        ],
+        "is_service_extra": [
+          "boolean",
+          "optional"
+        ],
+        "type": [
+          "optional",
+          "one of: (default|donation|event|facility|membership|feature_event)",
+          "case-sensitive"
+        ],
+        "exclude_type": [
+          "optional",
+          "one of: (default|donation|event|facility|membership|feature_event)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "min_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "max_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "order": [
+          "optional",
+          "one of: (new|popular|low_stock|event)",
+          "case-sensitive"
+        ],
+        "sell_on_network": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "ignored"
+        ],
+        "membership_attributes_type": [
+          "optional",
+          "one of: (0|1)"
+        ],
+        "payment_plan_family_id": [
+          "id",
+          "optional"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "multiple choices allowed"
+        ]
+      }
+    },
+    "/api/products/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "accounting_code": [
+          "string",
+          "optional",
+          "max length: 17"
+        ],
+        "age_cutoff": [
+          "date",
+          "optional"
+        ],
+        "available_until": [
+          "date",
+          "optional"
+        ],
+        "cost": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "family_product_id": [
+          "Product id",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_service_extra": [
+          "boolean",
+          "optional"
+        ],
+        "is_shopable": [
+          "boolean",
+          "optional"
+        ],
+        "is_registration_excluded": [
+          "boolean",
+          "optional"
+        ],
+        "sell_on_network": [
+          "boolean",
+          "optional"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ],
+        "membership_tier_ids": [
+          "MembershipTier id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 200"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "page_id": [
+          "Page id",
+          "optional"
+        ],
+        "product_category_id": [
+          "ProductCategory id",
+          "required"
+        ],
+        "quantity_available": [
+          "integer",
+          "optional",
+          "at least 0"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "survey_ids": [
+          "Survey id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "survey_answer_set_id": [
+          "SurveyAnswerSet id",
+          "optional"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tax_rate": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "waiver_ids": [
+          "Waiver id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "payment_plan_family_id": [
+          "id",
+          "optional"
+        ],
+        "subfield_id": [
+          "id",
+          "optional"
+        ],
+        "start_time_interval": [
+          "optional",
+          "one of: (15|30|60|90|120|180|240|300|360|400)"
+        ],
+        "buffer_length": [
+          "optional",
+          "one of: (0|5|10|15|20|720)"
+        ],
+        "available_spots": [
+          "integer",
+          "optional",
+          "between 0 and 99"
+        ],
+        "is_quantity_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "case-sensitive"
+        ],
+        "subscription_initial_cost_adjust": [
+          "number",
+          "optional",
+          "between -99999 and 999999"
+        ]
+      }
+    },
+    "/api/products/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "accounting_code": [
+          "string",
+          "optional",
+          "max length: 17"
+        ],
+        "age_cutoff": [
+          "date",
+          "optional"
+        ],
+        "available_until": [
+          "date",
+          "optional"
+        ],
+        "cost": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "family_product_id": [
+          "Product id",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_service_extra": [
+          "boolean",
+          "optional"
+        ],
+        "is_shopable": [
+          "boolean",
+          "optional"
+        ],
+        "is_registration_excluded": [
+          "boolean",
+          "optional"
+        ],
+        "sell_on_network": [
+          "boolean",
+          "optional"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ],
+        "membership_tier_ids": [
+          "MembershipTier id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 200"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "page_id": [
+          "Page id",
+          "optional"
+        ],
+        "product_category_id": [
+          "ProductCategory id",
+          "required"
+        ],
+        "quantity_available": [
+          "integer",
+          "optional",
+          "at least 0"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "survey_ids": [
+          "Survey id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "survey_answer_set_id": [
+          "SurveyAnswerSet id",
+          "optional"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tax_rate": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "waiver_ids": [
+          "Waiver id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "payment_plan_family_id": [
+          "id",
+          "optional"
+        ],
+        "subfield_id": [
+          "id",
+          "optional"
+        ],
+        "start_time_interval": [
+          "optional",
+          "one of: (15|30|60|90|120|180|240|300|360|400)"
+        ],
+        "buffer_length": [
+          "optional",
+          "one of: (0|5|10|15|20|720)"
+        ],
+        "available_spots": [
+          "integer",
+          "optional",
+          "between 0 and 99"
+        ],
+        "is_quantity_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "case-sensitive"
+        ],
+        "subscription_initial_cost_adjust": [
+          "number",
+          "optional",
+          "between -99999 and 999999"
+        ]
+      }
+    },
+    "/api/products/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "accounting_code": [
+          "string",
+          "optional",
+          "max length: 17"
+        ],
+        "age_cutoff": [
+          "date",
+          "optional"
+        ],
+        "available_until": [
+          "date",
+          "optional"
+        ],
+        "cost": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "family_product_id": [
+          "Product id",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "is_service_extra": [
+          "boolean",
+          "optional"
+        ],
+        "is_shopable": [
+          "boolean",
+          "optional"
+        ],
+        "is_registration_excluded": [
+          "boolean",
+          "optional"
+        ],
+        "sell_on_network": [
+          "boolean",
+          "optional"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "media_item_id": [
+          "MediaItem id",
+          "optional"
+        ],
+        "membership_tier_ids": [
+          "MembershipTier id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 1 and 120"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 200"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "page_id": [
+          "Page id",
+          "optional"
+        ],
+        "product_category_id": [
+          "ProductCategory id",
+          "required"
+        ],
+        "quantity_available": [
+          "integer",
+          "optional",
+          "at least 0"
+        ],
+        "site_id": [
+          "Site id",
+          "required"
+        ],
+        "survey_ids": [
+          "Survey id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "survey_answer_set_id": [
+          "SurveyAnswerSet id",
+          "optional"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tax_rate": [
+          "number",
+          "optional",
+          "between 0 and 999999"
+        ],
+        "waiver_ids": [
+          "Waiver id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "payment_plan_family_id": [
+          "id",
+          "optional"
+        ],
+        "subfield_id": [
+          "id",
+          "optional"
+        ],
+        "start_time_interval": [
+          "optional",
+          "one of: (15|30|60|90|120|180|240|300|360|400)"
+        ],
+        "buffer_length": [
+          "optional",
+          "one of: (0|5|10|15|20|720)"
+        ],
+        "available_spots": [
+          "integer",
+          "optional",
+          "between 0 and 99"
+        ],
+        "is_quantity_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "case-sensitive"
+        ],
+        "subscription_initial_cost_adjust": [
+          "number",
+          "optional",
+          "between -99999 and 999999"
+        ]
+      }
+    },
+    "/api/products/edit_family": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/membership-tiers": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "is_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/membership-tiers/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 40"
+        ],
+        "is_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/membership-tiers/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 40"
+        ],
+        "is_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/membership-tiers/set-rule": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/membership-requirement/new": {
+      "status": 200,
+      "fields": {
+        "enforce_site_event_membership_requirements": [
+          "boolean",
+          "optional"
+        ],
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "product_id": [
+          "Product id",
+          "required"
+        ],
+        "membership_tier_id": [
+          "MembershipTier id",
+          "optional"
+        ],
+        "roles": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/membership-requirement/delete": {
+      "status": 200,
+      "fields": {
+        "enforce_site_event_membership_requirements": [
+          "boolean",
+          "optional"
+        ],
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "product_id": [
+          "Product id",
+          "required"
+        ],
+        "membership_tier_id": [
+          "MembershipTier id",
+          "optional"
+        ],
+        "roles": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/registrations": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "creator_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "division_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "event_through": [
+          "date",
+          "optional"
+        ],
+        "event_series_id": [
+          "EventSeries id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_status": [
+          "optional",
+          "one of: (registering|happening)",
+          "multiple choices allowed"
+        ],
+        "events": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "from": [
+          "datetime",
+          "optional"
+        ],
+        "gender": [
+          "optional",
+          "one of: (female|male)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "group_status": [
+          "optional",
+          "one of: (any|complete|incomplete|none)",
+          "case-sensitive"
+        ],
+        "has_coupon_credit": [
+          "boolean",
+          "optional"
+        ],
+        "has_waived_payment": [
+          "boolean",
+          "optional"
+        ],
+        "include_family": [
+          "boolean",
+          "optional"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ],
+        "invalid_guest_player": [
+          "boolean",
+          "optional"
+        ],
+        "missing_waivers": [
+          "boolean",
+          "optional"
+        ],
+        "missing_information": [
+          "boolean",
+          "optional"
+        ],
+        "mode_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "mode_type": [
+          "optional",
+          "one of: (team|roster|free_agent|booking)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "order": [
+          "optional",
+          "one of: (status|alpha|status_then_alpha)",
+          "case-sensitive"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "session_date": [
+          "date",
+          "optional"
+        ],
+        "session_product_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "sports": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "multiple choices allowed"
+        ],
+        "survey_answers": [],
+        "team_id": [
+          "match one of the following sets:",
+          [
+            [
+              "id",
+              "optional"
+            ],
+            [
+              "required",
+              "one of: (no_team)",
+              "case-sensitive"
+            ]
+          ]
+        ],
+        "to": [
+          "datetime",
+          "optional"
+        ],
+        "transaction_status": [
+          "optional",
+          "one of: (paid|owed|refunded)",
+          "case-sensitive"
+        ],
+        "origin": [
+          "optional",
+          "one of: (admin|baggage|user)",
+          "case-sensitive"
+        ],
+        "registered_at": [
+          "datetime",
+          "optional"
+        ],
+        "updated_since": [
+          "date",
+          "optional"
+        ],
+        "has_purchase": [
+          "boolean",
+          "optional"
+        ],
+        "created_between": [],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 0 and 120"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 0 and 120"
+        ],
+        "membership_product_id": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "membership_expiration": [
+          "date",
+          "optional"
+        ],
+        "membership_expiration_between": [],
+        "membership_active_between": [],
+        "membership_updated_between": [],
+        "all_tags": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_all_tags": [
+          "boolean",
+          "optional"
+        ],
+        "event_tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ]
+      }
+    },
+    "/api/registrations/count": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/registrations/new": {
+      "status": 200,
+      "fields": {
+        "baggage_group_id": [
+          "BaggageGroup id",
+          "optional"
+        ],
+        "creator_id": [
+          "Person id",
+          "required"
+        ],
+        "division_id": [
+          "Division id",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "id": [
+          "Registration id",
+          "optional"
+        ],
+        "mode_id": [
+          "RegistrationMode id",
+          "optional"
+        ],
+        "origin": [
+          "optional",
+          "one of: (admin|baggage|user)",
+          "case-sensitive"
+        ],
+        "paying_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "replaced_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "case-sensitive"
+        ],
+        "roles": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "case-sensitive"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "uniform_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}]+$/u"
+        ],
+        "memo": [
+          "string",
+          "optional",
+          "max length: 500"
+        ],
+        "is_baggage_user_approved": [
+          "boolean",
+          "optional"
+        ],
+        "is_baggage_owner_approved": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/registrations/edit": {
+      "status": 200,
+      "fields": {
+        "baggage_group_id": [
+          "BaggageGroup id",
+          "optional"
+        ],
+        "creator_id": [
+          "Person id",
+          "required"
+        ],
+        "division_id": [
+          "Division id",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "id": [
+          "Registration id",
+          "optional"
+        ],
+        "mode_id": [
+          "RegistrationMode id",
+          "optional"
+        ],
+        "origin": [
+          "optional",
+          "one of: (admin|baggage|user)",
+          "case-sensitive"
+        ],
+        "paying_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "replaced_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "case-sensitive"
+        ],
+        "roles": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "case-sensitive"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "uniform_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}]+$/u"
+        ],
+        "memo": [
+          "string",
+          "optional",
+          "max length: 500"
+        ],
+        "is_baggage_user_approved": [
+          "boolean",
+          "optional"
+        ],
+        "is_baggage_owner_approved": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/registrations/validate-step": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/registrations/delete": {
+      "status": 200,
+      "fields": {
+        "baggage_group_id": [
+          "BaggageGroup id",
+          "optional"
+        ],
+        "creator_id": [
+          "Person id",
+          "required"
+        ],
+        "division_id": [
+          "Division id",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "id": [
+          "Registration id",
+          "optional"
+        ],
+        "mode_id": [
+          "RegistrationMode id",
+          "optional"
+        ],
+        "origin": [
+          "optional",
+          "one of: (admin|baggage|user)",
+          "case-sensitive"
+        ],
+        "paying_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "replaced_registration_id": [
+          "Registration id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "case-sensitive"
+        ],
+        "roles": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "case-sensitive"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "uniform_number": [
+          "string",
+          "optional",
+          "must match /^[\\p{L}\\p{N}]+$/u"
+        ],
+        "memo": [
+          "string",
+          "optional",
+          "max length: 500"
+        ],
+        "is_baggage_user_approved": [
+          "boolean",
+          "optional"
+        ],
+        "is_baggage_owner_approved": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/registrations/batch": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/registrations/auto-drawt": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/registrations/import-team-roster": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/registrations/import-teams": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/divisions": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "event_name": [
+          "string",
+          "optional",
+          "no html allowed"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "all_tags": [
+          "boolean",
+          "optional"
+        ],
+        "end": [
+          "date",
+          "optional"
+        ],
+        "event_status": [
+          "optional",
+          "one of: (registering|happening)",
+          "multiple choices allowed"
+        ],
+        "age": [
+          "optional",
+          "one of: (1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72|73|74|75|76|77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99)",
+          "multiple choices allowed"
+        ],
+        "gender": [
+          "optional",
+          "one of: (men|mixed|open|women)",
+          "multiple choices allowed"
+        ],
+        "order_by": [
+          "optional",
+          "one of: (min_age|date_desc|date_asc|name_asc|start_date_asc)"
+        ],
+        "person_id": [
+          "Person id",
+          "optional"
+        ],
+        "publicity": [
+          "optional",
+          "one of: (any|hidden|person|public|coordinator)"
+        ],
+        "site_id": [
+          "Site id",
+          "optional"
+        ],
+        "site_list_scope": [
+          "optional",
+          "one of: (site|network|service)",
+          "case-sensitive"
+        ],
+        "start": [
+          "optional",
+          "match one of the following sets:",
+          [
+            [
+              "one of: (all|current|future|ongoing)"
+            ],
+            [
+              "date"
+            ]
+          ]
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "type": [
+          "optional",
+          "one of: (administrative|camp|day camp|class|clinic|coaching|competition|hat tournament|function|league|meet|other|pickup|race|season|tournament|training|tryout|practice)",
+          "multiple choices allowed"
+        ],
+        "location": [
+          "string",
+          "optional"
+        ],
+        "region": [
+          "string",
+          "optional"
+        ],
+        "country": [
+          "string",
+          "optional",
+          "min length: 2",
+          "max length: 2"
+        ],
+        "distance": [
+          "integer",
+          "optional",
+          "between 1 and 10000"
+        ],
+        "distance_unit": [
+          "optional",
+          "one of: (km|mi)",
+          "case-sensitive"
+        ],
+        "latitude": [
+          "number",
+          "optional",
+          "between -90 and 90"
+        ],
+        "longitude": [
+          "number",
+          "optional",
+          "between -180 and 180"
+        ],
+        "locality": [
+          "string",
+          "optional"
+        ],
+        "continent": [
+          "string",
+          "optional"
+        ],
+        "is_fixed_bounds": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/divisions/final_results": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/fields/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Field id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 100"
+        ],
+        "surface": [
+          "required",
+          "one of: (grass|sand|turf|hard|venue|outdoor_venue|ice|indoor_turf|indoor_pool|outdoor_pool)",
+          "case-sensitive"
+        ],
+        "page_id": [
+          "Page id",
+          "optional"
+        ],
+        "location_id": [
+          "Location id",
+          "required"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "media_item_id": [
+          "id",
+          "optional"
+        ],
+        "contact_phone_number": [
+          "string",
+          "optional",
+          "max length: 100"
+        ],
+        "website_url": [
+          "URL",
+          "optional",
+          "max length: 100"
+        ]
+      }
+    },
+    "/api/fields": {
+      "status": 200,
+      "fields": {
+        "event_id": [
+          "Event id",
+          "optional"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional"
+        ]
+      }
+    },
+    "/api/fields/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "Field id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 100"
+        ],
+        "surface": [
+          "required",
+          "one of: (grass|sand|turf|hard|venue|outdoor_venue|ice|indoor_turf|indoor_pool|outdoor_pool)",
+          "case-sensitive"
+        ],
+        "page_id": [
+          "Page id",
+          "optional"
+        ],
+        "location_id": [
+          "Location id",
+          "required"
+        ],
+        "organization_id": [
+          "Organization id",
+          "required"
+        ],
+        "media_item_id": [
+          "id",
+          "optional"
+        ],
+        "contact_phone_number": [
+          "string",
+          "optional",
+          "max length: 100"
+        ],
+        "website_url": [
+          "URL",
+          "optional",
+          "max length: 100"
+        ]
+      }
+    },
+    "/api/subfields": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "field_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "label": [
+          "string",
+          "optional",
+          "max length: 100"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/subfields/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required",
+          "max length: 100"
+        ],
+        "field_atom_ids": [
+          "id",
+          "required",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ]
+      }
+    },
+    "/api/subfields/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required",
+          "max length: 100"
+        ],
+        "field_atom_ids": [
+          "id",
+          "required",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ]
+      }
+    },
+    "/api/subfields/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required",
+          "max length: 100"
+        ],
+        "field_atom_ids": [
+          "id",
+          "required",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ]
+      }
+    },
+    "/api/field_atoms": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "field_id": [
+          "Field id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "label": [
+          "string",
+          "optional",
+          "max length: 100"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/field_atoms/new": {
+      "status": 200,
+      "fields": {
+        "field_id": [
+          "Field id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required"
+        ]
+      }
+    },
+    "/api/field_atoms/edit": {
+      "status": 200,
+      "fields": {
+        "field_id": [
+          "Field id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required"
+        ]
+      }
+    },
+    "/api/field_atoms/delete": {
+      "status": 200,
+      "fields": {
+        "field_id": [
+          "Field id",
+          "required"
+        ],
+        "label": [
+          "string",
+          "required"
+        ]
+      }
+    },
+    "/api/team-ratings/edit": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/team-ratings/reset": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/teams": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 50"
+        ],
+        "division_id": [
+          "id",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "school_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "active": [
+          "boolean",
+          "optional"
+        ],
+        "registration_role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "case-sensitive"
+        ],
+        "registration_status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "slug": [
+          "string",
+          "optional"
+        ]
+      }
+    },
+    "/api/teams/show": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 50"
+        ],
+        "division_id": [
+          "id",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "school_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "active": [
+          "boolean",
+          "optional"
+        ],
+        "registration_role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "case-sensitive"
+        ],
+        "registration_status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "slug": [
+          "string",
+          "optional"
+        ]
+      }
+    },
+    "/api/teams/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "attendance_window": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "color": [
+          "RGB color",
+          "optional",
+          "use standard HTML hex color notation"
+        ],
+        "contact_email": [
+          "string",
+          "optional",
+          "must match /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$/D"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "facebook_url": [
+          "URL",
+          "optional",
+          "max length: 100"
+        ],
+        "is_event_team": [
+          "boolean",
+          "optional"
+        ],
+        "location_id": [
+          "location"
+        ],
+        "media_item_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 50",
+          "must match [A-Za-z]"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "school_id": [
+          "id",
+          "optional"
+        ],
+        "site_id": [
+          "id",
+          "required"
+        ],
+        "sport_id": [
+          "id",
+          "optional"
+        ],
+        "twitter_name": [
+          "Twitter username",
+          "optional",
+          "max length: 30"
+        ],
+        "type": [
+          "optional",
+          "one of: (men|women|mixed|boys|girls|pro|masters open|masters women|masters mixed|grandmasters|grandmasters women|grandmasters mixed)",
+          "case-sensitive"
+        ],
+        "website": [
+          "URL",
+          "optional"
+        ],
+        "view_mode": [
+          "optional",
+          "one of: (default|recruiter)",
+          "case-sensitive"
+        ]
+      }
+    },
+    "/api/teams/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "attendance_window": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "color": [
+          "RGB color",
+          "optional",
+          "use standard HTML hex color notation"
+        ],
+        "contact_email": [
+          "string",
+          "optional",
+          "must match /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$/D"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "facebook_url": [
+          "URL",
+          "optional",
+          "max length: 100"
+        ],
+        "is_event_team": [
+          "boolean",
+          "optional"
+        ],
+        "location_id": [
+          "location"
+        ],
+        "media_item_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 50",
+          "must match [A-Za-z]"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "school_id": [
+          "id",
+          "optional"
+        ],
+        "site_id": [
+          "id",
+          "required"
+        ],
+        "sport_id": [
+          "id",
+          "optional"
+        ],
+        "twitter_name": [
+          "Twitter username",
+          "optional",
+          "max length: 30"
+        ],
+        "type": [
+          "optional",
+          "one of: (men|women|mixed|boys|girls|pro|masters open|masters women|masters mixed|grandmasters|grandmasters women|grandmasters mixed)",
+          "case-sensitive"
+        ],
+        "website": [
+          "URL",
+          "optional"
+        ],
+        "view_mode": [
+          "optional",
+          "one of: (default|recruiter)",
+          "case-sensitive"
+        ]
+      }
+    },
+    "/api/teams/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "attendance_window": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "color": [
+          "RGB color",
+          "optional",
+          "use standard HTML hex color notation"
+        ],
+        "contact_email": [
+          "string",
+          "optional",
+          "must match /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$/D"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "facebook_url": [
+          "URL",
+          "optional",
+          "max length: 100"
+        ],
+        "is_event_team": [
+          "boolean",
+          "optional"
+        ],
+        "location_id": [
+          "location"
+        ],
+        "media_item_id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 50",
+          "must match [A-Za-z]"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "school_id": [
+          "id",
+          "optional"
+        ],
+        "site_id": [
+          "id",
+          "required"
+        ],
+        "sport_id": [
+          "id",
+          "optional"
+        ],
+        "twitter_name": [
+          "Twitter username",
+          "optional",
+          "max length: 30"
+        ],
+        "type": [
+          "optional",
+          "one of: (men|women|mixed|boys|girls|pro|masters open|masters women|masters mixed|grandmasters|grandmasters women|grandmasters mixed)",
+          "case-sensitive"
+        ],
+        "website": [
+          "URL",
+          "optional"
+        ],
+        "view_mode": [
+          "optional",
+          "one of: (default|recruiter)",
+          "case-sensitive"
+        ]
+      }
+    },
+    "/api/teams/mailing-list": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/person-award/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "PersonAward id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "game_id": [
+          "Game id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "award": [
+          "required",
+          "one of: (male_mvp|female_mvp)",
+          "case-sensitive"
+        ],
+        "rank": [
+          "integer",
+          "optional",
+          "between 1 and 20"
+        ]
+      }
+    },
+    "/api/person-award/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "PersonAward id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "game_id": [
+          "Game id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "award": [
+          "required",
+          "one of: (male_mvp|female_mvp)",
+          "case-sensitive"
+        ],
+        "rank": [
+          "integer",
+          "optional",
+          "between 1 and 20"
+        ]
+      }
+    },
+    "/api/person-award/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "PersonAward id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "required"
+        ],
+        "game_id": [
+          "Game id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "award": [
+          "required",
+          "one of: (male_mvp|female_mvp)",
+          "case-sensitive"
+        ],
+        "rank": [
+          "integer",
+          "optional",
+          "between 1 and 20"
+        ]
+      }
+    },
+    "/api/person-note/new": {
+      "status": 200,
+      "fields": {
+        "note": [
+          "string",
+          "required"
+        ],
+        "person_id": [
+          "id",
+          "required"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ]
+      }
+    },
+    "/api/person-note/delete": {
+      "status": 200,
+      "fields": {
+        "note": [
+          "string",
+          "required"
+        ],
+        "person_id": [
+          "id",
+          "required"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ]
+      }
+    },
+    "/api/person-meta/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 20"
+        ],
+        "value": [
+          "string",
+          "required",
+          "max length: 256"
+        ],
+        "person_id": [
+          "id",
+          "required"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/person-meta/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 20"
+        ],
+        "value": [
+          "string",
+          "required",
+          "max length: 256"
+        ],
+        "person_id": [
+          "id",
+          "required"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/person-meta/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "name": [
+          "string",
+          "required",
+          "max length: 20"
+        ],
+        "value": [
+          "string",
+          "required",
+          "max length: 256"
+        ],
+        "person_id": [
+          "id",
+          "required"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/person-meta/batch": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "account_manager_id": [
+          "Person id",
+          "optional"
+        ],
+        "current_events_only": [
+          "boolean",
+          "optional"
+        ],
+        "division_id": [
+          "Division id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "email": [
+          "string",
+          "optional"
+        ],
+        "event_id": [
+          "Event id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_roster_view_modes": [
+          "optional",
+          "one of: (admin|captains|players|player_team_only|public)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "family_id": [
+          "Person id",
+          "optional"
+        ],
+        "first_name": [
+          "string",
+          "optional"
+        ],
+        "gender": [
+          "optional",
+          "one of: (man_boy|woman_girl|other_man|other_woman|non_binary_man|non_binary_woman|gender_fluid_man|gender_fluid_woman|agender_man|agender_woman|non_genedered_man|non_genedered_woman|two_spirit_man|two_spirit_woman|bigender_man|bigender_woman|pangender_man|pangender_woman|genderqueer_man|genderqueer_woman)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "group_id": [
+          "Group id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_email_opt_in": [
+          "boolean",
+          "optional"
+        ],
+        "is_sample": [
+          "boolean",
+          "optional"
+        ],
+        "last_name": [
+          "string",
+          "optional"
+        ],
+        "last_seen_since": [
+          "date",
+          "optional"
+        ],
+        "order": [
+          "optional",
+          "one of: (popular|alpha|id|last-login)",
+          "case-sensitive"
+        ],
+        "organization_id": [
+          "Organization id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "played_between": [],
+        "profile_view_mode": [
+          "optional",
+          "one of: (account|admin|captains|team|public)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "registration_status": [
+          "optional",
+          "one of: (accepted|waitlisted|pending|incomplete|inactive|interested)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "registration_updated_since": [
+          "date",
+          "optional"
+        ],
+        "role": [
+          "optional",
+          "one of: (admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "search": [
+          "string",
+          "optional"
+        ],
+        "service_id": [
+          "Service id",
+          "optional"
+        ],
+        "show_spammer": [
+          "boolean",
+          "optional"
+        ],
+        "site_id": [
+          "Site id",
+          "optional"
+        ],
+        "event_sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "event_type": [
+          "optional",
+          "one of: (administrative|camp|day camp|class|clinic|coaching|competition|hat tournament|function|league|meet|other|pickup|race|season|tournament|training|tryout|practice)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "survey_answers": [],
+        "team_id": [
+          "Team id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "person_sport_id": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "has_admin_notes": [
+          "optional",
+          "one of: (yes|no)",
+          "case-sensitive"
+        ],
+        "has_admin_flags": [
+          "optional",
+          "one of: (yes|no)",
+          "case-sensitive"
+        ],
+        "min_age": [
+          "integer",
+          "optional",
+          "between 0 and 120"
+        ],
+        "max_age": [
+          "integer",
+          "optional",
+          "between 0 and 120"
+        ],
+        "membership_product_id": [
+          "Product id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "membership_expiration": [
+          "date",
+          "optional"
+        ],
+        "membership_expiration_between": [],
+        "membership_active_between": [],
+        "membership_updated_between": [],
+        "all_tags": [
+          "boolean",
+          "optional"
+        ],
+        "tag": [
+          "Tag name",
+          "optional",
+          "multiple values allowed"
+        ],
+        "location": [
+          "string",
+          "optional"
+        ],
+        "region": [
+          "string",
+          "optional"
+        ],
+        "country": [
+          "string",
+          "optional",
+          "min length: 2",
+          "max length: 2"
+        ],
+        "distance": [
+          "integer",
+          "optional",
+          "between 1 and 10000"
+        ],
+        "distance_unit": [
+          "optional",
+          "one of: (km|mi)",
+          "case-sensitive"
+        ],
+        "latitude": [
+          "number",
+          "optional",
+          "between -90 and 90"
+        ],
+        "longitude": [
+          "number",
+          "optional",
+          "between -180 and 180"
+        ],
+        "locality": [
+          "string",
+          "optional"
+        ],
+        "continent": [
+          "string",
+          "optional"
+        ],
+        "is_fixed_bounds": [
+          "boolean",
+          "optional"
+        ]
+      }
+    },
+    "/api/persons/send-message": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "birth_date": [
+          "date",
+          "optional",
+          "at least -123 years from now",
+          "at most -1 days from now"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "email_address": [
+          "string",
+          "optional",
+          "must match /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$/D"
+        ],
+        "family_id": [
+          "id",
+          "optional"
+        ],
+        "family_role": [
+          "optional",
+          "one of: (parent|grandparent|guardian|child|grandchild|aunt/uncle|other)",
+          "case-sensitive"
+        ],
+        "first_name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "gender": [
+          "required",
+          "one of: (female|male)",
+          "case-sensitive"
+        ],
+        "is_desktop_edit_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_mobile_edit_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_opted_in_to_email": [
+          "boolean",
+          "optional"
+        ],
+        "is_head_of_household": [
+          "boolean",
+          "optional"
+        ],
+        "last_name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "location_id": [
+          "location"
+        ],
+        "sport_ids": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "verify_status": [
+          "optional",
+          "one of: (1|2|3|4|5|6)"
+        ],
+        "username": [
+          "string",
+          "optional",
+          "must match ^[^|~\\`[\\];{}\\/@]*$",
+          "max length: 255"
+        ],
+        "full_name": [
+          "string",
+          "optional",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "PhoneNumbers": [],
+        "player_rating": [
+          "string",
+          "optional",
+          "max length: 20"
+        ],
+        "discord_username": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "twitter_handle": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "youtube_key": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "website_url": [
+          "URL",
+          "optional",
+          "max length: 255"
+        ]
+      }
+    },
+    "/api/persons/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "birth_date": [
+          "date",
+          "optional",
+          "at least -123 years from now",
+          "at most -1 days from now"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "email_address": [
+          "string",
+          "optional",
+          "must match /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$/D"
+        ],
+        "family_id": [
+          "id",
+          "optional"
+        ],
+        "family_role": [
+          "optional",
+          "one of: (parent|grandparent|guardian|child|grandchild|aunt/uncle|other)",
+          "case-sensitive"
+        ],
+        "first_name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "gender": [
+          "required",
+          "one of: (female|male)",
+          "case-sensitive"
+        ],
+        "is_desktop_edit_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_mobile_edit_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "is_opted_in_to_email": [
+          "boolean",
+          "optional"
+        ],
+        "is_head_of_household": [
+          "boolean",
+          "optional"
+        ],
+        "last_name": [
+          "string",
+          "required",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "location_id": [
+          "location"
+        ],
+        "sport_ids": [
+          "Sport id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "tag_ids": [
+          "Tag id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "verify_status": [
+          "optional",
+          "one of: (1|2|3|4|5|6)"
+        ],
+        "username": [
+          "string",
+          "optional",
+          "must match ^[^|~\\`[\\];{}\\/@]*$",
+          "max length: 255"
+        ],
+        "full_name": [
+          "string",
+          "optional",
+          "must match ^[^|~\\`[\\];{}\\/]*$",
+          "max length: 255"
+        ],
+        "PhoneNumbers": [],
+        "player_rating": [
+          "string",
+          "optional",
+          "max length: 20"
+        ],
+        "discord_username": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "twitter_handle": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "youtube_key": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "website_url": [
+          "URL",
+          "optional",
+          "max length: 255"
+        ]
+      }
+    },
+    "/api/persons/new-family-persons": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/edit-family-persons": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/request-join-family": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/validate": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/membership-lookup": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/persons/me": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/schools": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "slug": [
+          "string",
+          "optional",
+          "max length: 255"
+        ],
+        "has_teams": [
+          "boolean",
+          "optional"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/session_days": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "session_interval_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "is_enabled": [
+          "boolean",
+          "optional"
+        ],
+        "date": [
+          "date",
+          "optional"
+        ],
+        "division_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "event_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/session_intervals": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "division_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/session_day_registrations": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "session_day_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "registration_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "purchase_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/event_product_attributes": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/game-actions": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "game_id": [
+          "Game id",
+          "optional"
+        ],
+        "actor_id": [
+          "Person id",
+          "optional"
+        ],
+        "target_id": [
+          "Person id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "quantity": [
+          "integer",
+          "optional"
+        ],
+        "action_type": [
+          "optional",
+          "one of: (completion|incompletion_passer|incompletion_receiver|incompletion_defended|shot|secondary_shot|goal|initiate|conversion|converted_goal|penalty_goal|penalty_attempt|converted_penalty_goal|secondary_score|tertiary_score|walk_score|offense_played|single_score|double_score|tripe_score|block|interception|save|allow_goal|secondary_defense|defense_score|defense_played|timeout|foul_minor|foul_major|foul_ejection)",
+          "case-sensitive"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "division_id": [
+          "id",
+          "optional"
+        ],
+        "stage_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "Person id",
+          "optional"
+        ]
+      }
+    },
+    "/api/game-actions/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "GameAction id",
+          "optional"
+        ],
+        "game_id": [
+          "Game id",
+          "required"
+        ],
+        "action_type": [
+          "required",
+          "one of: (completion|incompletion_passer|incompletion_receiver|incompletion_defended|shot|secondary_shot|goal|initiate|conversion|converted_goal|penalty_goal|penalty_attempt|converted_penalty_goal|secondary_score|tertiary_score|walk_score|offense_played|single_score|double_score|tripe_score|block|interception|save|allow_goal|secondary_defense|defense_score|defense_played|timeout|foul_minor|foul_major|foul_ejection)",
+          "case-sensitive"
+        ],
+        "actor_id": [
+          "Person id",
+          "optional"
+        ],
+        "target_id": [
+          "Person id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "quantity": [
+          "integer",
+          "optional"
+        ],
+        "sequence_num": [
+          "integer",
+          "optional"
+        ]
+      }
+    },
+    "/api/game-actions/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "GameAction id",
+          "optional"
+        ],
+        "game_id": [
+          "Game id",
+          "required"
+        ],
+        "action_type": [
+          "required",
+          "one of: (completion|incompletion_passer|incompletion_receiver|incompletion_defended|shot|secondary_shot|goal|initiate|conversion|converted_goal|penalty_goal|penalty_attempt|converted_penalty_goal|secondary_score|tertiary_score|walk_score|offense_played|single_score|double_score|tripe_score|block|interception|save|allow_goal|secondary_defense|defense_score|defense_played|timeout|foul_minor|foul_major|foul_ejection)",
+          "case-sensitive"
+        ],
+        "actor_id": [
+          "Person id",
+          "optional"
+        ],
+        "target_id": [
+          "Person id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "quantity": [
+          "integer",
+          "optional"
+        ],
+        "sequence_num": [
+          "integer",
+          "optional"
+        ]
+      }
+    },
+    "/api/game-actions/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "GameAction id",
+          "optional"
+        ],
+        "game_id": [
+          "Game id",
+          "required"
+        ],
+        "action_type": [
+          "required",
+          "one of: (completion|incompletion_passer|incompletion_receiver|incompletion_defended|shot|secondary_shot|goal|initiate|conversion|converted_goal|penalty_goal|penalty_attempt|converted_penalty_goal|secondary_score|tertiary_score|walk_score|offense_played|single_score|double_score|tripe_score|block|interception|save|allow_goal|secondary_defense|defense_score|defense_played|timeout|foul_minor|foul_major|foul_ejection)",
+          "case-sensitive"
+        ],
+        "actor_id": [
+          "Person id",
+          "optional"
+        ],
+        "target_id": [
+          "Person id",
+          "optional"
+        ],
+        "team_id": [
+          "Team id",
+          "optional"
+        ],
+        "quantity": [
+          "integer",
+          "optional"
+        ],
+        "sequence_num": [
+          "integer",
+          "optional"
+        ]
+      }
+    },
+    "/api/game-actions/cumulative-stats": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/game-actions/bulk-sumbission": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/pricing_rules": {
+      "status": 200,
+      "fields": {
+        "position": [
+          "integer",
+          "optional"
+        ],
+        "tier": [
+          "optional",
+          "one of: (general|day)",
+          "case-sensitive"
+        ],
+        "is_available": [
+          "boolean",
+          "optional"
+        ],
+        "days": [
+          "optional",
+          "one of: (sunday|monday|tuesday|wednesday|thursday|friday|saturday)",
+          "multiple choices allowed",
+          "case-sensitive"
+        ],
+        "cost": [
+          "number",
+          "optional"
+        ],
+        "block_interval": [
+          "optional",
+          "one of: (15 minutes|30 minutes|45 minutes|60 minutes|75 minutes|90 minutes|105 minutes|2 hours|3 hours|4 hours|5 hours|6 hours|7 hours|8 hours)",
+          "case-sensitive"
+        ],
+        "start_time": [
+          "time",
+          "optional"
+        ],
+        "end_time": [
+          "time",
+          "optional"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "product_id": [
+          "id",
+          "optional"
+        ]
+      }
+    },
+    "/api/field_reservations": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "FieldReservation id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "start_time": [
+          "time",
+          "optional"
+        ],
+        "end_time": [
+          "time",
+          "optional"
+        ],
+        "start_date": [
+          "date",
+          "optional"
+        ],
+        "end_date": [
+          "date",
+          "optional"
+        ],
+        "status": [
+          "optional",
+          "one of: (pending|cancelled|reserved)",
+          "multiple choices allowed"
+        ],
+        "subfield_id": [
+          "id",
+          "optional"
+        ],
+        "purchase_id": [
+          "id",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "division_id": [
+          "id",
+          "optional"
+        ],
+        "stage_id": [
+          "id",
+          "optional"
+        ],
+        "creator_id": [
+          "id",
+          "optional"
+        ],
+        "is_guestpass": [
+          "boolean",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "optional"
+        ],
+        "group_id": [
+          "integer",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional"
+        ],
+        "include_atoms": [
+          "boolean",
+          "optional"
+        ],
+        "min_date": [
+          "date",
+          "optional"
+        ],
+        "max_date": [
+          "date",
+          "optional"
+        ],
+        "min_end_date": [
+          "date",
+          "optional"
+        ],
+        "max_end_date": [
+          "date",
+          "optional"
+        ],
+        "field_sort": [
+          "boolean",
+          "optional"
+        ],
+        "include_unset_stage_id": [
+          "boolean",
+          "optional"
+        ],
+        "weekday": [
+          "integer",
+          "optional"
+        ],
+        "is_bulk": [
+          "boolean",
+          "optional"
+        ],
+        "involving_person_id": [
+          "id",
+          "optional"
+        ]
+      }
+    },
+    "/api/admin/schedule/timeslots/subfield/new": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/admin/schedule/timeslots/subfield/delete": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/field_timeslots": {
+      "status": 200,
+      "fields": {
+        "event_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/field_timeslots/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "event_to_field_id": [
+          "id",
+          "required"
+        ],
+        "stage_id": [
+          "id",
+          "required"
+        ],
+        "start_date": [
+          "date",
+          "required"
+        ],
+        "end_date": [
+          "date",
+          "required"
+        ],
+        "start_time": [
+          "time",
+          "required"
+        ],
+        "end_time": [
+          "time",
+          "required"
+        ],
+        "sunday": [
+          "boolean",
+          "optional"
+        ],
+        "monday": [
+          "boolean",
+          "optional"
+        ],
+        "tuesday": [
+          "boolean",
+          "optional"
+        ],
+        "wednesday": [
+          "boolean",
+          "optional"
+        ],
+        "thursday": [
+          "boolean",
+          "optional"
+        ],
+        "friday": [
+          "boolean",
+          "optional"
+        ],
+        "saturday": [
+          "boolean",
+          "optional"
+        ],
+        "field_reservation_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/field_timeslots/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "event_to_field_id": [
+          "id",
+          "required"
+        ],
+        "stage_id": [
+          "id",
+          "required"
+        ],
+        "start_date": [
+          "date",
+          "required"
+        ],
+        "end_date": [
+          "date",
+          "required"
+        ],
+        "start_time": [
+          "time",
+          "required"
+        ],
+        "end_time": [
+          "time",
+          "required"
+        ],
+        "sunday": [
+          "boolean",
+          "optional"
+        ],
+        "monday": [
+          "boolean",
+          "optional"
+        ],
+        "tuesday": [
+          "boolean",
+          "optional"
+        ],
+        "wednesday": [
+          "boolean",
+          "optional"
+        ],
+        "thursday": [
+          "boolean",
+          "optional"
+        ],
+        "friday": [
+          "boolean",
+          "optional"
+        ],
+        "saturday": [
+          "boolean",
+          "optional"
+        ],
+        "field_reservation_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/field_timeslots/delete": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "field_id": [
+          "id",
+          "required"
+        ],
+        "event_to_field_id": [
+          "id",
+          "required"
+        ],
+        "stage_id": [
+          "id",
+          "required"
+        ],
+        "start_date": [
+          "date",
+          "required"
+        ],
+        "end_date": [
+          "date",
+          "required"
+        ],
+        "start_time": [
+          "time",
+          "required"
+        ],
+        "end_time": [
+          "time",
+          "required"
+        ],
+        "sunday": [
+          "boolean",
+          "optional"
+        ],
+        "monday": [
+          "boolean",
+          "optional"
+        ],
+        "tuesday": [
+          "boolean",
+          "optional"
+        ],
+        "wednesday": [
+          "boolean",
+          "optional"
+        ],
+        "thursday": [
+          "boolean",
+          "optional"
+        ],
+        "friday": [
+          "boolean",
+          "optional"
+        ],
+        "saturday": [
+          "boolean",
+          "optional"
+        ],
+        "field_reservation_id": [
+          "id",
+          "required"
+        ]
+      }
+    },
+    "/api/subscriptions": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "owner_id": [
+          "id",
+          "optional"
+        ],
+        "involving_person_id": [
+          "id",
+          "optional"
+        ],
+        "subscription_plan_id": [
+          "id",
+          "optional"
+        ],
+        "stripe_subscription_id": [
+          "string",
+          "optional"
+        ],
+        "last_payment_date": [
+          "date",
+          "optional"
+        ],
+        "next_payment_date": [
+          "date",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "product_id": [
+          "id",
+          "optional"
+        ],
+        "site_id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "status": [
+          "optional",
+          "one of: (pending|active|frozen|archived)",
+          "case-sensitive"
+        ],
+        "page": [
+          "integer",
+          "optional",
+          "at least 1"
+        ],
+        "per_page": [
+          "integer",
+          "optional",
+          "between 1 and 100"
+        ]
+      }
+    },
+    "/api/site_event_waivers": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/site_event_surveys": {
+      "status": 200,
+      "fields": null
+    },
+    "/api/baggage_groups": {
+      "status": 200,
+      "fields": {
+        "owner_id": [
+          "id",
+          "optional"
+        ],
+        "is_approved": [
+          "boolean",
+          "optional"
+        ],
+        "event_id": [
+          "id",
+          "optional"
+        ],
+        "division_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ]
+      }
+    },
+    "/api/schedule_templates": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "ScheduleTemplate id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "organization_id": [
+          "id",
+          "required",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ]
+      }
+    },
+    "/api/export_templates": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "ExportTemplate id",
+          "optional",
+          "multiple values allowed"
+        ],
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "name": [
+          "string",
+          "optional",
+          "max length: 100"
+        ]
+      }
+    },
+    "/api/featureFlagEnable": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/featureFlagDisable": {
+      "status": 200,
+      "fields": "not available"
+    },
+    "/api/memberships": {
+      "status": 200,
+      "fields": {
+        "organization_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "product_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "involving_person_id": [
+          "id",
+          "optional"
+        ],
+        "team_id": [
+          "id",
+          "optional"
+        ],
+        "is_synced": [
+          "boolean",
+          "optional"
+        ],
+        "status": [
+          "boolean",
+          "optional"
+        ],
+        "include_network": [
+          "boolean",
+          "optional"
+        ],
+        "is_active": [
+          "boolean",
+          "optional"
+        ],
+        "min_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "max_cost": [
+          "number",
+          "optional",
+          "between 0 and 9999.99"
+        ],
+        "name": [
+          "string",
+          "optional"
+        ],
+        "member_identifier": [
+          "string",
+          "optional"
+        ],
+        "membership_tier_id": [
+          "id",
+          "optional",
+          "may be a single integer, an array of integers, or a string of integers separated by commas"
+        ],
+        "membership_attributes_type": [
+          "optional",
+          "one of: (0|1)"
+        ],
+        "is_subscription": [
+          "boolean",
+          "optional"
+        ],
+        "subscription_frequency": [
+          "optional",
+          "one of: (1 week|2 week|1 month|3 month|6 month|12 month)",
+          "multiple choices allowed"
+        ],
+        "expiration_between": [],
+        "active_between": [],
+        "active_throughout": [],
+        "purchased_between": []
+      }
+    },
+    "/api/memberships/edit": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ],
+        "product_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "team_id": [
+          "id",
+          "optional"
+        ],
+        "purchase_id": [
+          "id",
+          "optional"
+        ],
+        "start": [
+          "date",
+          "optional"
+        ],
+        "expiration": [
+          "date",
+          "optional"
+        ],
+        "is_synced": [
+          "boolean",
+          "optional"
+        ],
+        "member_identifier": [
+          "string",
+          "optional"
+        ]
+      }
+    },
+    "/api/memberships/new": {
+      "status": 200,
+      "fields": {
+        "id": [
+          "id",
+          "optional"
+        ],
+        "organization_id": [
+          "id",
+          "required"
+        ],
+        "product_id": [
+          "id",
+          "optional"
+        ],
+        "person_id": [
+          "id",
+          "optional"
+        ],
+        "team_id": [
+          "id",
+          "optional"
+        ],
+        "purchase_id": [
+          "id",
+          "optional"
+        ],
+        "start": [
+          "date",
+          "optional"
+        ],
+        "expiration": [
+          "date",
+          "optional"
+        ],
+        "is_synced": [
+          "boolean",
+          "optional"
+        ],
+        "member_identifier": [
+          "string",
+          "optional"
+        ]
+      }
+    }
+  }
+}

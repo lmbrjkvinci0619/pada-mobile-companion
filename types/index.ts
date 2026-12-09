@@ -1,6 +1,20 @@
 // ─── User / Auth ────────────────────────────────────────────────────────────
 
-export type UserRole = "player" | "captain" | "coach" | "assistant_coach" | "admin" | "team_admin" | "league_admin" | "site_admin";
+export type UserRole =
+  | "player"
+  | "captain"
+  | "coach"
+  | "assistant_coach"
+  | "admin"
+  | "team_admin"
+  | "league_admin"
+  | "site_admin"
+  | "coordinator"
+  | "spirit_captain"
+  | "chaperone"
+  | "volunteer"
+  | "staff"
+  | "sub";
 
 export type SitePermission =
   | "account_holder"
@@ -87,7 +101,10 @@ export type TeamRole =
   | "admin" 
   | "chaperone" 
   | "volunteer" 
-  | "staff";
+  | "staff"
+  | "coordinator"
+  | "spirit_captain"
+  | "sub";
 
 export type TeamAdminRole = "captain" | "coach" | "assistant_coach" | "admin";
 
@@ -269,6 +286,8 @@ export interface Event {
   roundNumber?: number;
   gameNumber?: number;
   division?: string;
+  /** Every division attached to the event; `division` holds the first one. */
+  divisions?: string[];
   imageUrl?: string;
   homeTeamLogoUrl?: string;
   awayTeamLogoUrl?: string;
