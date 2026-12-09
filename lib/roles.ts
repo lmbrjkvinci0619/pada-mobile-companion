@@ -1,4 +1,4 @@
-import type { TeamRole, UserRole } from "@/types";
+import type { Team, TeamRole, UserRole } from "@/types";
 
 /**
  * Canonical TopScore role vocabulary.
@@ -134,4 +134,24 @@ export function isPlayingRole(raw: unknown): boolean {
 export function isCoachRole(raw: unknown): boolean {
   const role = normalizeTeamRole(raw);
   return role !== undefined && COACH_ROLES.has(role);
+}
+
+/**
+ * Attaches a role that came from the Supabase `team_members` mirror.
+ *
+ * TopScore team payloads carry no `my_membership`, so anything that reads
+ * `team.myMembership` needs this. A role supplied by TopScore always wins.
+ */
+export function withTeamRole<T extends Team>(team: T, role: TeamRole | undefined): T {
+  if (!role || team.myMembership) return team;
+  return { ...team, myMembership: { role } };
+}
+
+/** Merges a `{topscoreTeamId: role}` map into a list of teams. */
+export function withTeamRoles(
+  teams: Team[],
+  roles: Record<string, TeamRole>,
+): Team[] {
+  if (Object.keys(roles).length === 0) return teams;
+  return teams.map((team) => withTeamRole(team, roles[team.id]));
 }

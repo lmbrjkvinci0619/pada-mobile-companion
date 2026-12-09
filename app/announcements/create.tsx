@@ -12,8 +12,9 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Body, Eyebrow, EyebrowTight, Title, TileTitle } from "@/components/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { createAnnouncement, fetchMyTeamRoles, withTeamRoles } from "@/services/announcements";
-import { fetchTeams, fetchEvents, fetchPersonEvents } from "@/services/topscore";
+import { createAnnouncement } from "@/services/announcements";
+import { fetchTeams, fetchEvents, fetchPersonEvents, fetchMyTeamRoles } from "@/services/topscore";
+import { withTeamRoles } from "@/lib/roles";
 import {
   canCreateAnnouncement,
   canManageLeagueOrEvent,

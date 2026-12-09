@@ -1,6 +1,8 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
 import { isAbortError } from "@/lib/errors";
+import { supabase, isSupabaseConfigured } from "../supabase";
+import { normalizeTeamRole } from "@/lib/roles";
 import type { Team, TeamMember, TeamRole } from "@/types";
 import type { ApiTeam, ApiRosterMember, ApiPerson } from "@/types/api";
 import { mapTeam, mapRoster, mapRosterMember, mapLocation, mapStandingEntry } from "@/lib/mappers/topscore";
@@ -71,8 +73,40 @@ export async function fetchTeams(
   };
 }
 
-export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {
-  try {
+/**
+ * Team roles for a person, keyed by TopScore team id.
+ *
+ * TopScore returns no role on `/api/persons/me`, `/api/teams`, or
+ * `/api/teams/show`; registration roles are only readable through
+ * `/api/registrations`, which is coordinator/admin-only. The app therefore
+ * mirrors team membership in Supabase (`team_members`), which is the only
+ * role source a regular user can read. Permission checks in the edge
+ * functions remain authoritative.
+ */
+export async function fetchMyTeamRoles(userId: string): Promise<Record<string, TeamRole>> {
+  if (!userId || !isSupabaseConfigured()) return {};
+
+  const { data, error } = await supabase
+    .from("team_members")
+    .select("role, teams!inner(topscore_id)")
+    .eq("topscore_person_id", userId);
+
+  if (error || !Array.isArray(data)) return {};
+
+  const roles: Record<string, TeamRole> = {};
+  for (const row of data) {
+    const related = (row as { teams?: unknown }).teams;
+    const team = Array.isArray(related) ? related[0] : related;
+    const topscoreId = (team as { topscore_id?: unknown } | null | undefined)?.topscore_id;
+    const role = normalizeTeamRole((row as { role?: unknown }).role);
+    if (typeof topscoreId === "string" && topscoreId.length > 0 && role) {
+      roles[topscoreId] = role;
+    }
+  }
+  return roles;
+}
+
+export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {  try {
     const data = await apiClient.get<ApiTeam | ApiTeam[]>(
       `/api/teams/show?id=${teamId}`,
       { signal }

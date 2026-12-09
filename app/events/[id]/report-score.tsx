@@ -4,10 +4,11 @@ import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
-import { useEvent, useTeam } from "@/hooks/useApi";
+import { useEvent, useTeam, useMyTeamRole } from "@/hooks/useApi";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useQueryClient } from "@tanstack/react-query";
 import { reportScore, updateScore, fetchGames, canUserReportTeamScores } from "@/services/topscore";
+import { withTeamRole } from "@/lib/roles";
 import { invalidateCache } from "@/lib/apiClient";
 import { useColors } from "@/lib/tokens";
 import type { EventStatus } from "@/types";
@@ -76,6 +77,8 @@ export default function ReportScoreScreen() {
   const event = eventData ?? null;
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");
+  const myTeamRole = useMyTeamRole(eventTeamId);
+  const authorizedTeam = team ? withTeamRole(team, myTeamRole) : team;
 
   const [homeScore, setHomeScore] = useState(0);
   const [awayScore, setAwayScore] = useState(0);
@@ -124,7 +127,7 @@ export default function ReportScoreScreen() {
     return () => { cancelled = true; };
   }, [id]);
 
-  const isAuthorized = canUserReportTeamScores(team, user);
+  const isAuthorized = canUserReportTeamScores(authorizedTeam, user);
 
   const handleSubmit = async () => {
     if (!event || !gameId) return;

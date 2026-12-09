@@ -5,7 +5,10 @@ import {
   normalizeTeamRole,
   normalizeUserRole,
   resolveTeamRole,
+  withTeamRole,
+  withTeamRoles,
 } from "./roles";
+import type { Team } from "@/types";
 
 describe("TopScore role normalization", () => {
   it("normalizes the API's spaced spellings", () => {
@@ -48,5 +51,29 @@ describe("TopScore role normalization", () => {
     expect(isPlayingRole("captain")).toBe(true);
     expect(isPlayingRole("coach")).toBe(false);
     expect(isCoachRole("assistant coach")).toBe(true);
+  });
+});
+
+describe("withTeamRole", () => {
+  const team = { id: "100012", name: "B Lo", sport: "Ultimate" } as Team;
+
+  it("attaches a role from the Supabase mirror", () => {
+    expect(withTeamRole(team, "captain").myMembership?.role).toBe("captain");
+  });
+
+  it("does not overwrite a role supplied by TopScore", () => {
+    const withMembership: Team = { ...team, myMembership: { role: "coach" } };
+    expect(withTeamRole(withMembership, "captain").myMembership?.role).toBe("coach");
+  });
+
+  it("returns the team unchanged when there is no role", () => {
+    expect(withTeamRole(team, undefined)).toBe(team);
+  });
+
+  it("merges a role map across a team list", () => {
+    const other = { id: "100013", name: "C Lo" } as Team;
+    const [first, second] = withTeamRoles([team, other], { "100012": "assistant_coach" });
+    expect(first.myMembership?.role).toBe("assistant_coach");
+    expect(second.myMembership).toBeUndefined();
   });
 });

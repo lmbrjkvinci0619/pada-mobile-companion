@@ -1101,7 +1101,7 @@ TopScore spells roles with **spaces**. Normalize before comparing
 Consequences for PadaHub:
 
 - Team roles come from the Supabase `team_members` mirror
-  (`fetchMyTeamRoles` in `services/announcements.ts`), merged into teams with
+  (`fetchMyTeamRoles` in `services/api/teams.ts`), merged into teams with
   `withTeamRoles`.
 - Site-level capability comes from `is_desktop_edit_enabled` /
   `is_mobile_edit_enabled` on `/api/persons/me`.

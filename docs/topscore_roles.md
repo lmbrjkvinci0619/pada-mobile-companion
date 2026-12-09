@@ -109,10 +109,12 @@ Client-side gate (`lib/permissions.ts`):
 Because TopScore supplies no role and no `myMembership`, step 3 is fed by
 Supabase:
 
-- `fetchMyTeamRoles(userId)` → `/{topscore_team_id: role}/` from
-  `team_members` joined to `teams.topscore_id`.
-- `withTeamRoles(teams, roles)` merges those roles into team objects.
-- `useMyTeamRoles(userId)` caches the lookup with React Query.
+- `fetchMyTeamRoles(userId)` (`services/api/teams.ts`) →
+  `/{topscore_team_id: role}/` from `team_members` joined to `teams.topscore_id`.
+- `withTeamRole(team, role)` / `withTeamRoles(teams, roles)` (`lib/roles.ts`)
+  merge those roles into team objects. A role from TopScore always wins.
+- `useMyTeamRoles(userId)` / `useMyTeamRole(teamId)` (`hooks/api/useTeamsApi.ts`)
+  cache the lookup with React Query.
 
 Server-side truth (`supabase/functions/create-announcement`):
 
@@ -121,6 +123,27 @@ Server-side truth (`supabase/functions/create-announcement`):
   TopScore team membership where available.
 - Writes the announcement only after that check; the client gate is UX, not
   security.
+
+## How PadaHub decides who can report scores
+
+`canUserReportTeamScores(team, user)` (`services/api/dashboard.ts`) allows:
+
+1. `isScoreReporter`, `isCoordinator`, or `isTrustedAdmin` on the user, or
+2. a team role of `captain` from `team.myMembership`.
+
+Because TopScore never supplies `myMembership`, both screens that use it merge
+the Supabase role first:
+
+- `app/events/[id].tsx` (report-score button)
+- `app/events/[id]/report-score.tsx` (`isAuthorized` guard)
+
+```ts
+const myTeamRole = useMyTeamRole(eventTeamId);
+const authorizedTeam = team ? withTeamRole(team, myTeamRole) : team;
+const canReport = canUserReportTeamScores(authorizedTeam, user);
+```
+
+TopScore still validates the POST when the score is submitted.
 
 ## Supabase role mirror
 
@@ -161,8 +184,10 @@ logged-in user, so do not use it to infer end-user roles.
 
 ## Known gaps
 
-- `Team.myMembership` is never populated by TopScore. Anything that reads it
-  (dashboard team cards, score reporting authorization) needs the same
-  `withTeamRoles` treatment used by announcements.
-- `canUserReportTeamScores` therefore only works for org-level roles today.
-- There is no API endpoint that lists a user's team roles for a regular user.
+- `Team.myMembership` is never populated by TopScore. Any new screen that reads
+  it must merge the Supabase role with `withTeamRole` / `useMyTeamRole`.
+- There is no TopScore endpoint that lists a user's team roles for a regular
+  user, so `team_members` has to be kept in sync by the sync jobs/edge
+  functions. A user with no mirror row gets no team-level permission.
+- Dashboard team cards still render without a role unless the caller applies
+  the same merge.

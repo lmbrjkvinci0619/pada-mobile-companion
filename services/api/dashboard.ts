@@ -161,21 +161,21 @@ export async function fetchEventDetailData(
 const SCORE_REPORTING_ROLES: import("@/types").TeamRole[] = ["captain"];
 
 export function canUserCreateTeamAnnouncement(team: Team | undefined, user?: User | null): boolean {
-  if (!team?.myMembership) {
-    return false;
-  }
   if (user?.isTrustedAdmin || user?.isLiteAdmin || user?.isCoordinator) {
     return true;
+  }
+  if (!team?.myMembership) {
+    return false;
   }
   return isTeamAdminRole(team.myMembership.role);
 }
 
 export function canUserReportTeamScores(team: Team | undefined, user?: User | null): boolean {
-  if (!team?.myMembership) {
-    return false;
-  }
   if (user?.isScoreReporter || user?.isCoordinator || user?.isTrustedAdmin) {
     return true;
+  }
+  if (!team?.myMembership) {
+    return false;
   }
   return SCORE_REPORTING_ROLES.includes(team.myMembership.role);
 }
