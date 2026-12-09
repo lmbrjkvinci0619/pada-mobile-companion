@@ -17,7 +17,8 @@ import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useAnnouncementsInfinite, useMyTeamRoles } from "@/hooks/useApi";
 import { filterAnnouncementsByPreferences } from "@/lib/alerts";
 import { canCreateAnnouncement } from "@/lib/permissions";
-import { hideAnnouncement, withTeamRoles } from "@/services/announcements";
+import { hideAnnouncement } from "@/services/announcements";
+import { withTeamRoles } from "@/lib/roles";
 import { PageHeader } from "@/components/ui/Page";
 import { Announcement, AnnouncementType } from "@/types";
 

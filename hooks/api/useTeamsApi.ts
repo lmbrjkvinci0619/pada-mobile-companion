@@ -3,7 +3,7 @@ import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { queryKeys } from "@/lib/queryKeys";
 import * as teamsApi from "@/services/api/teams";
-import type { Team, TeamMember } from "@/types";
+import type { Team, TeamMember, TeamRole } from "@/types";
 import { STALE_TIME } from "@/constants/cache";
 
 const DEFAULT_RETRY = 2;
@@ -114,4 +114,27 @@ export function useUserTeamIds(): ReadonlySet<string> {
   const { user } = useAuthStore();
   const { data: teams = [] } = useTeams({ personId: user?.id, perPage: 100 });
   return useMemo(() => new Set(teams.map((t) => t.id)), [teams]);
+}
+
+/**
+ * Team roles from the Supabase `team_members` mirror, keyed by TopScore team id.
+ *
+ * TopScore exposes no user role, so this is what lets captains/coaches manage
+ * their team — announcements, score reporting, roster edits.
+ */
+export function useMyTeamRoles(userId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.teams.myRoles(userId ?? "none"),
+    queryFn: () => teamsApi.fetchMyTeamRoles(userId!),
+    enabled: !!userId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.teams,
+  });
+}
+
+/** The signed-in user's role on one team, or `undefined`. */
+export function useMyTeamRole(teamId: string | undefined): TeamRole | undefined {
+  const { user } = useAuthStore();
+  const { data: roles } = useMyTeamRoles(user?.id);
+  return teamId ? roles?.[teamId] : undefined;
 }

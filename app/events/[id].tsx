@@ -8,12 +8,13 @@ import {
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useEvent, useTeam, useTeams, useGames, useUserTeamIds } from "@/hooks/useApi";
+import { useEvent, useTeam, useTeams, useGames, useUserTeamIds, useMyTeamRole } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import EventMap from "@/components/ui/EventMap";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useScheduleExport } from "@/hooks/useApi";
 import { canUserReportTeamScores } from "@/services/topscore";
+import { withTeamRole } from "@/lib/roles";
 import { useAuthStore } from "@/store/authStore";
 import { formatApiDate } from "@/lib/dateUtils";
 import { useColors } from "@/lib/tokens";
@@ -37,6 +38,8 @@ export default function EventDetailScreen() {
   const { user } = useAuthStore();
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");
+  const myTeamRole = useMyTeamRole(eventTeamId);
+  const authorizedTeam = team ? withTeamRole(team, myTeamRole) : team;
   const isLeagueEvent = !!event && event.type !== "game";
   const { data: eventTeams = [] } = useTeams(
     { eventId: id, perPage: 100 },
@@ -58,7 +61,7 @@ export default function EventDetailScreen() {
     (event.status === "scheduled" ||
       event.status === "in_progress" ||
       event.status === "completed") &&
-    canUserReportTeamScores(team, user);
+    canUserReportTeamScores(authorizedTeam, user);
 
   const teamId = event?.teamId;
 
