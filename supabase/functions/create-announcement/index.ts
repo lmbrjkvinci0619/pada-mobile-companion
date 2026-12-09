@@ -9,21 +9,46 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 const ANNOUNCEMENT_TARGET_TYPES: readonly string[] = ["league", "division", "team"];
 const ANNOUNCEMENT_TYPES: readonly string[] = ["pada_org", "league_longterm", "game"];
-const VALID_AUTH_ROLES: readonly string[] = ["league_admin", "team_captain", "captain", "coach", "team_admin"];
+// TopScore "Team Admin" roles. The API spells them with spaces
+// ("assistant coach"), so compare normalized values only.
+const TEAM_ADMIN_ROLES: readonly string[] = ["captain", "coach", "assistant_coach", "admin"];
+const COORDINATOR_ROLES: readonly string[] = ["coordinator", "league_admin"];
+
+/**
+ * TopScore role strings arrive as "assistant coach" / "spirit captain" and
+ * sometimes as legacy aliases ("team_captain"). Normalize before comparing.
+ */
+function normalizeTeamRole(raw: unknown): string {
+  const token = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  switch (token) {
+    case "":
+      return "";
+    case "team_admin":
+    case "administrator":
+      return "admin";
+    case "team_captain":
+      return "captain";
+    case "asst_coach":
+      return "assistant_coach";
+    default:
+      return token;
+  }
+}
 
 function normalizeRole(role: string): "league_admin" | "team_captain" {
-  switch (role) {
+  switch (normalizeTeamRole(role)) {
     case "league_admin":
     case "admin":
     case "lite_admin":
     case "trusted_admin":
+    case "coordinator":
       return "league_admin";
     case "team_captain":
     case "captain":
     case "coach":
+    case "assistant_coach":
     case "team_admin":
       return "team_captain";
-    case "assistant_coach":
     case "chaperone":
     case "volunteer":
     case "staff":
@@ -135,11 +160,14 @@ serve(async (req) => {
 
     const tsData = await tsRes.json() as {
       result?: {
-        person_id?: number;
+        id?: number | string;
+        person_id?: number | string;
         first_name?: string;
         last_name?: string;
         role?: string;
         is_admin?: boolean;
+        is_desktop_edit_enabled?: boolean;
+        is_mobile_edit_enabled?: boolean;
         site_permission?: string;
         site_permissions?: string[];
         org_permissions?: string[];
@@ -148,15 +176,17 @@ serve(async (req) => {
     };
     const rawPerson = tsData.result as unknown;
     const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) as
-      | { person_id?: number | string; first_name?: string; last_name?: string; role?: string; is_admin?: boolean; site_permission?: string; site_permissions?: string[]; org_permissions?: string[] }
+      | { id?: number | string; person_id?: number | string; first_name?: string; last_name?: string; role?: string; is_admin?: boolean; is_desktop_edit_enabled?: boolean; is_mobile_edit_enabled?: boolean; site_permission?: string; site_permissions?: string[]; org_permissions?: string[] }
       | undefined;
-    if (!person || !person.person_id) {
+    // `/api/persons/me` returns the id in `id`; other payloads use `person_id`.
+    const rawPersonId = person?.person_id ?? person?.id;
+    if (!person || rawPersonId === undefined || rawPersonId === null || rawPersonId === "") {
       return new Response(JSON.stringify({ error: "Invalid TopScore response" }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const personId = String(person.person_id);
+    const personId = String(rawPersonId);
     const personName = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim();
     const sitePermissions = [
       ...(Array.isArray(person.site_permissions) ? person.site_permissions : []),
@@ -170,9 +200,14 @@ serve(async (req) => {
       sitePermissions.includes("lite_admin") ||
       orgPermissions.includes("admin") ||
       orgPermissions.includes("trusted_admin");
+    // TopScore does not expose a coordinator permission through the API, but
+    // it does expose whether the person may use the site's editing features.
+    const canEditSite =
+      person.is_desktop_edit_enabled === true || person.is_mobile_edit_enabled === true;
     const isCoordinator =
       sitePermissions.includes("coordinator") ||
-      person.role === "league_admin";
+      canEditSite ||
+      COORDINATOR_ROLES.includes(normalizeTeamRole(person.role));
 
     // PADA org announcements require org admin role and are always global
     let finalTargetType = targetType;
@@ -211,7 +246,7 @@ serve(async (req) => {
         .eq("teams.topscore_id", finalTargetId)
         .single();
 
-      if (memberData && VALID_AUTH_ROLES.includes(memberData.role)) {
+      if (memberData && TEAM_ADMIN_ROLES.includes(normalizeTeamRole(memberData.role))) {
         canCreate = true;
         authorRole = normalizeRole(memberData.role);
       } else {
@@ -230,7 +265,7 @@ serve(async (req) => {
           if (
             matchedTeam &&
             (String(matchedTeam.captain_id ?? "") === personId ||
-              VALID_AUTH_ROLES.includes(matchedTeam.my_membership?.role ?? ""))
+              TEAM_ADMIN_ROLES.includes(normalizeTeamRole(matchedTeam.my_membership?.role)))
           ) {
             canCreate = true;
             authorRole = "team_captain";

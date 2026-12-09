@@ -101,17 +101,30 @@ function sanitizePreferences(raw: Record<string, unknown> | undefined): { ok: tr
   return { ok: true, prefs };
 }
 
+/**
+ * Resolves the signed-in person's TopScore id.
+ *
+ * `/api/persons/me` returns the id in `id`; other person payloads use
+ * `person_id`. Accept either so a valid token is never rejected.
+ */
+function resolvePersonId(person: { id?: number | string; person_id?: number | string } | undefined): string | null {
+  const value = person?.person_id ?? person?.id;
+  if (value === undefined || value === null || value === "") return null;
+  return String(value);
+}
+
 async function validateTopScoreToken(token: string): Promise<{ personId: string; role: string } | null> {
   try {
     const tsRes = await fetch(`${TOPSCORE_BASE_URL}/api/persons/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!tsRes.ok) return null;
-    const tsData = await tsRes.json() as { result?: { person_id?: number | string; role?: string } | Array<{ person_id?: number | string; role?: string }>; status?: string | number };
+    const tsData = await tsRes.json() as { result?: { id?: number | string; person_id?: number | string; role?: string } | Array<{ id?: number | string; person_id?: number | string; role?: string }>; status?: string | number };
     const raw = tsData.result;
     const person = Array.isArray(raw) ? raw[0] : raw;
-    if (!person || person.person_id === undefined || person.person_id === null) return null;
-    return { personId: String(person.person_id), role: person.role ?? "" };
+    const personId = resolvePersonId(person);
+    if (!personId) return null;
+    return { personId, role: person?.role ?? "" };
   } catch {
     return null;
   }

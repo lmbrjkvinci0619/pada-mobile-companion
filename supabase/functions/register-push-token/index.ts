@@ -70,13 +70,15 @@ serve(async (req) => {
     if (!tsRes.ok) {
       return jsonResponse({ error: "Invalid TopScore token" }, 401);
     }
-    const tsData = await tsRes.json() as { result?: { person_id?: number | string } | Array<{ person_id?: number | string }> };
+    const tsData = await tsRes.json() as { result?: { id?: number | string; person_id?: number | string } | Array<{ id?: number | string; person_id?: number | string }> };
     const rawPerson = tsData.result;
     const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) ?? undefined;
-    if (!person?.person_id) {
+    // `/api/persons/me` returns the id in `id`; other payloads use `person_id`.
+    const rawPersonId = person?.person_id ?? person?.id;
+    if (rawPersonId === undefined || rawPersonId === null || rawPersonId === "") {
       return jsonResponse({ error: "Invalid TopScore response" }, 502);
     }
-    if (String(person.person_id) !== String(topscore_person_id)) {
+    if (String(rawPersonId) !== String(topscore_person_id)) {
       return jsonResponse({ error: "Token does not match topscore_person_id" }, 403);
     }
 

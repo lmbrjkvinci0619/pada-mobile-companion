@@ -89,4 +89,18 @@ describe("permissions hierarchy", () => {
     expect(canCreateAnnouncement(baseUser, [team2])).toBe(false);
     expect(canManageAnnouncement(team1Ann, baseUser, [team2])).toBe(false);
   });
+
+  it("treats assistant coaches as team admins", () => {
+    const assistant: Team = { ...team2, myMembership: { role: "assistant_coach" } };
+    expect(canCreateAnnouncement(baseUser, [assistant])).toBe(true);
+    const team2Ann: Announcement = { ...team1Ann, targetId: "t2" };
+    expect(canManageAnnouncement(team2Ann, baseUser, [assistant])).toBe(true);
+  });
+
+  it("uses the person role returned by /api/persons/me", () => {
+    const coachUser: User = { ...baseUser, role: "assistant_coach" };
+    expect(canCreateAnnouncement(coachUser, [])).toBe(true);
+    const spiritCaptain: User = { ...baseUser, role: "spirit_captain" };
+    expect(canCreateAnnouncement(spiritCaptain, [])).toBe(false);
+  });
 });

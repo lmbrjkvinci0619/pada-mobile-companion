@@ -5,7 +5,26 @@ const TOPSCORE_BASE_URL = Deno.env.get("EXPO_PUBLIC_TOPSCORE_BASE_URL") ?? "http
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-const VALID_TEAM_ROLES = new Set(["captain", "coach", "assistant_coach", "team_admin", "admin"]);
+// TopScore "Team Admin" roles. The API spells them with spaces
+// ("assistant coach"), so normalize before comparing.
+const TEAM_ADMIN_ROLES = new Set(["captain", "coach", "assistant_coach", "admin"]);
+
+function normalizeTeamRole(raw: unknown): string {
+  const token = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  switch (token) {
+    case "":
+      return "";
+    case "team_admin":
+    case "administrator":
+      return "admin";
+    case "team_captain":
+      return "captain";
+    case "asst_coach":
+      return "assistant_coach";
+    default:
+      return token;
+  }
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -53,16 +72,22 @@ serve(async (req) => {
 
     const tsData = await tsRes.json() as {
       result?: {
+        id?: number | string;
         person_id?: number | string;
         role?: string;
         is_admin?: boolean;
+        is_desktop_edit_enabled?: boolean;
+        is_mobile_edit_enabled?: boolean;
         site_permission?: string;
         site_permissions?: string[];
         org_permissions?: string[];
       } | Array<{
+        id?: number | string;
         person_id?: number | string;
         role?: string;
         is_admin?: boolean;
+        is_desktop_edit_enabled?: boolean;
+        is_mobile_edit_enabled?: boolean;
         site_permission?: string;
         site_permissions?: string[];
         org_permissions?: string[];
@@ -70,30 +95,37 @@ serve(async (req) => {
     };
     const rawPerson = tsData.result;
     const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) ?? undefined;
-    if (!person?.person_id) {
+    // `/api/persons/me` returns the id in `id`; other payloads use `person_id`.
+    const rawPersonId = person?.person_id ?? person?.id;
+    if (rawPersonId === undefined || rawPersonId === null || rawPersonId === "") {
       return new Response(JSON.stringify({ error: "Invalid TopScore response" }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const personId = String(person.person_id);
+    const personId = String(rawPersonId);
     const sitePermissions = [
-      ...(Array.isArray(person.site_permissions) ? person.site_permissions : []),
-      ...(person.site_permission ? [person.site_permission] : []),
+      ...(Array.isArray(person?.site_permissions) ? person.site_permissions : []),
+      ...(person?.site_permission ? [person.site_permission] : []),
     ];
-    const orgPermissions = Array.isArray(person.org_permissions) ? person.org_permissions : [];
+    const orgPermissions = Array.isArray(person?.org_permissions) ? person.org_permissions : [];
     const isOrgAdmin =
-      person.is_admin === true ||
+      person?.is_admin === true ||
       sitePermissions.includes("admin") ||
       sitePermissions.includes("trusted_admin") ||
       sitePermissions.includes("lite_admin") ||
       orgPermissions.includes("admin") ||
       orgPermissions.includes("trusted_admin");
+    // TopScore does not expose a coordinator permission through the API, but
+    // it does expose whether the person may use the site's editing features.
+    const canEditSite =
+      person?.is_desktop_edit_enabled === true || person?.is_mobile_edit_enabled === true;
     const isCoordinator =
       sitePermissions.includes("coordinator") ||
       sitePermissions.includes("editor") ||
-      person.role === "league_admin";
+      canEditSite ||
+      person?.role === "league_admin";
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       return new Response(JSON.stringify({ error: "Function is not configured" }), {
@@ -133,7 +165,7 @@ serve(async (req) => {
         if (
           matched &&
           (String(matched.captain_id ?? "") === personId ||
-            VALID_TEAM_ROLES.has(matched.my_membership?.role ?? ""))
+            TEAM_ADMIN_ROLES.has(normalizeTeamRole(matched.my_membership?.role)))
         ) {
           canManage = true;
         }

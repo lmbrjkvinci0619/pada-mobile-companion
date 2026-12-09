@@ -23,6 +23,7 @@ export const queryKeys = {
     all: ["teams", "all"] as const,
     byPerson: (personId: string, active: boolean) => ["teams", "person", personId, active ? "active" : "all"] as const,
     byId: (id: string) => ["teams", "id", id] as const,
+    myRoles: (personId: string) => ["teams", "roles", personId] as const,
     roster: (teamId: string, eventId?: string) => ["teams", teamId, "roster", eventId ?? "none"] as const,
     captains: (teamId: string, eventId?: string) => ["teams", teamId, "captains", eventId ?? "none"] as const,
     standingRoster: (teamId: string) => ["teams", teamId, "standing_roster"] as const,

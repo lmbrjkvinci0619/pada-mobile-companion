@@ -13,6 +13,8 @@ export interface ApiPerson {
   last_name: string;
   full_name?: string;
   email?: string;
+  /** `/api/persons/me` returns the address in `email_address`. */
+  email_address?: string;
   avatar_url?: string;
   profile_picture?: string;
   /** Size-keyed image map returned by roster endpoints (`20`, `40`, `200`, `280`, `370`). */
@@ -39,6 +41,13 @@ export interface ApiPerson {
   site_permission?: SitePermission;
   site_permissions?: SitePermission[];
   org_permissions?: OrgPermission[];
+  /**
+   * TopScore does not expose named permissions through the API. It does expose
+   * whether the person may use the site's editing features, which is the
+   * signal the app maps onto its editor/coordinator capabilities.
+   */
+  is_desktop_edit_enabled?: boolean;
+  is_mobile_edit_enabled?: boolean;
   organization_id?: number;
   organization_name?: string;
   status?: "active" | "pending" | "suspended";
@@ -76,7 +85,8 @@ export interface ApiTeam {
   event_count?: number;
   captain_id?: number;
   my_membership?: {
-    role: TeamRole;
+    /** TopScore spelling, e.g. "assistant coach". Normalize before comparing. */
+    role: string;
     joined_at?: string;
     status?: "active" | "inactive" | "pending";
   };
@@ -88,12 +98,25 @@ export interface ApiRosterMember {
   person_id?: number;
   jersey_number?: string;
   position?: string;
-  role?: TeamRole | TeamRole[];
-  roles?: TeamRole[];
+  /** TopScore spelling, e.g. "assistant coach". Normalize before comparing. */
+  role?: string | string[];
+  roles?: string[];
   status?: "active" | "inactive" | "pending";
   joined_at?: string;
   email?: string;
   phone?: string;
+}
+
+export interface ApiDivision {
+  model?: string;
+  id: number;
+  event_id?: number;
+  name?: string;
+  full_name?: string;
+  gender?: string;
+  min_age?: number;
+  max_age?: number;
+  uses_teams?: boolean;
 }
 
 export interface ApiEvent {
@@ -126,6 +149,13 @@ export interface ApiEvent {
   game_number?: number;
   division?: string;
   division_name?: string;
+  /**
+   * Embedded divisions, requested with `fields[]=Divisions`.
+   *
+   * The singular `fields[]=Division` is rejected with 403 ("Division may not
+   * be requested"), so this plural field is the only one that can be read.
+   */
+  Divisions?: ApiDivision[] | ApiDivision | null;
   images?: Record<string, string>;
 }
 

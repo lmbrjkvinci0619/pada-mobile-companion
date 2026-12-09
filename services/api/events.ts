@@ -14,6 +14,10 @@ import type { PaginatedResponse } from "@/types/api-response";
 // CONFIRMED BROKEN:
 // - GET  /api/events/{id}                - Use /api/events?id={id}
 // - GET  /api/schedule                   - Use /api/games?event_id=X
+// FIELD NOTES:
+// - `fields[]=Division` is rejected with 403 ("Division may not be requested").
+//   The readable spelling is the plural `fields[]=Divisions`, which returns an
+//   array of division objects.
 
 export interface FetchEventsOptions {
   teamId?: string;
@@ -24,7 +28,7 @@ export interface FetchEventsOptions {
   perPage?: number;
 }
 
-const EVENT_FIELDS = ["Location", "Division"];
+const EVENT_FIELDS = ["Location", "Divisions"];
 
 export async function fetchEvents(
   options: FetchEventsOptions = {},

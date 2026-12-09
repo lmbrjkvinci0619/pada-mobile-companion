@@ -26,8 +26,7 @@ import type {
 } from "@/types";
 import type {
   ApiPerson,
-  ApiTeam,
-  ApiEvent,
+  ApiTeam,  ApiEvent,
   ApiGame,
   ApiGameAppearance,
   ApiRosterMember,
@@ -50,7 +49,9 @@ import type {
   ApiBracketGame,
   ApiLocation,
   ApiField,
+  ApiDivision,
 } from "@/types/api";
+import { normalizeUserRole, resolveTeamRole } from "@/lib/roles";
 
 /**
  * TopScore returns size-keyed image maps (`20`, `40`, `200`, `280`, `370`).
@@ -73,9 +74,16 @@ export function mapPerson(data: ApiPerson): User {
   const orgPermissions = data.org_permissions ?? [];
   const sitePermissions = data.site_permissions ?? (data.site_permission ? [data.site_permission] : []);
 
-  const isSiteEditor = sitePermissions.includes("editor");
+  // TopScore does not expose named permissions through the API. It does expose
+  // whether the person may use the site's editing features, which is the only
+  // server-side signal available for site-edit capability.
+  const canEditSite =
+    data.is_desktop_edit_enabled === true || data.is_mobile_edit_enabled === true;
+
+  const isSiteEditor = canEditSite || sitePermissions.includes("editor");
   const isScoreReporter = sitePermissions.includes("score_reporter");
-  const isCoordinator = sitePermissions.includes("coordinator");
+  const isCoordinator =
+    canEditSite || sitePermissions.includes("coordinator");
   const isLiteAdmin = sitePermissions.includes("lite_admin");
   const isAdmin =
     sitePermissions.includes("admin") ||
@@ -88,9 +96,9 @@ export function mapPerson(data: ApiPerson): User {
     id: String(data.person_id ?? data.id ?? ""),
     firstName: data.first_name,
     lastName: data.last_name,
-    email: data.email ?? "",
+    email: data.email ?? data.email_address ?? "",
     avatarUrl: data.avatar_url ?? data.profile_picture ?? pickImageUrl(data.images),
-    role: (data.role ?? "player") as User["role"],
+    role: normalizeUserRole(data.role) ?? "player",
     phone: data.phone ?? data.phone_number,
     isYouth: data.is_youth,
     dateOfBirth: data.date_of_birth,
@@ -284,6 +292,33 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+/**
+ * The division labels attached to an event.
+ *
+ * TopScore exposes divisions only through the embedded `fields[]=Divisions`
+ * field, which is always an array. Older payloads expose a flat
+ * `division`/`division_name` string instead, so both are supported.
+ */
+export function mapDivisionNames(
+  data: Pick<ApiEvent, "division" | "division_name" | "Divisions">
+): string[] {
+  const embedded = data.Divisions;
+  const divisions: ApiDivision[] = embedded
+    ? Array.isArray(embedded)
+      ? embedded
+      : [embedded]
+    : [];
+
+  const names = divisions
+    .map((division) => division?.name)
+    .filter((name): name is string => typeof name === "string" && name.length > 0);
+
+  if (names.length > 0) return names;
+  if (data.division) return [data.division];
+  if (data.division_name) return [data.division_name];
+  return [];
+}
+
 export function mapEvent(data: ApiEvent): Event {
   const title = data.name ?? data.title;
   const fallbackTitle = data.team_name && data.opponent_name
@@ -293,6 +328,7 @@ export function mapEvent(data: ApiEvent): Event {
       : data.opponent_name
         ? data.opponent_name
         : "Untitled Event";
+  const divisions = mapDivisionNames(data);
 
   return {
     id: String(data.id),
@@ -323,7 +359,8 @@ export function mapEvent(data: ApiEvent): Event {
     poolName: data.pool_name,
     roundNumber: data.round_number,
     gameNumber: data.game_number,
-    division: data.division ?? data.division_name,
+    division: divisions[0],
+    divisions,
     imageUrl: pickImageUrl(data.images),
   };
 }
@@ -408,39 +445,19 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
   const person: ApiPerson = "person" in m && m.person ? m.person : (m as ApiPerson);
   const rosterMember = "jersey_number" in m ? m : null;
 
-  const ROLE_PRIORITY: TeamMember["role"][] = ["captain", "coach", "assistant_coach", "player", "admin", "chaperone", "volunteer", "staff"];
-  const VALID_ROLES = new Set(ROLE_PRIORITY);
-  const ROLE_ALIASES: Record<string, TeamMember["role"]> = {
-    team_admin: "admin",
-    team_captain: "captain",
-  };
-
   // Roles may arrive as a single string, an array under `role`, or a separate
   // `roles` array depending on the endpoint — consider them all.
   const rawRoles: unknown[] = [];
-  if (rosterMember?.role !== undefined) {
-    if (Array.isArray(rosterMember.role)) rawRoles.push(...rosterMember.role);
-    else rawRoles.push(rosterMember.role);
-  }
-  if (Array.isArray(rosterMember?.roles)) {
-    rawRoles.push(...rosterMember.roles);
-  }
+  if (rosterMember?.role !== undefined) rawRoles.push(rosterMember.role);
+  if (Array.isArray(rosterMember?.roles)) rawRoles.push(...rosterMember.roles);
 
-  let role: TeamMember["role"] = "player";
-  if (rawRoles.length > 0) {
-    const normalized = rawRoles.map((r) => (typeof r === "string" ? (ROLE_ALIASES[r] ?? r) : String(r)));
-    const validRoles = normalized.filter((r): r is TeamMember["role"] => VALID_ROLES.has(r as TeamMember["role"]));
-    if (validRoles.length > 0) {
-      validRoles.sort((a, b) => ROLE_PRIORITY.indexOf(a) - ROLE_PRIORITY.indexOf(b));
-      role = validRoles[0];
-    } else {
-      const invalidRoles = normalized.filter((r) => !VALID_ROLES.has(r as TeamMember["role"]));
-      if (invalidRoles.length > 0 && __DEV__) {
-        console.warn(`Unknown team roles received from API: ${invalidRoles.join(", ")}. Defaulting to "player".`);
-      }
-    }
+  // TopScore spells roles with spaces ("assistant coach"), so normalize and
+  // rank them instead of comparing raw strings.
+  const resolvedRole = resolveTeamRole(rawRoles);
+  if (!resolvedRole && rawRoles.length > 0 && __DEV__) {
+    console.warn(`Unknown team roles received from API: ${rawRoles.join(", ")}. Defaulting to "player".`);
   }
-
+  const role: TeamMember["role"] = resolvedRole ?? "player";
   const personId = rosterMember?.person_id ?? person.person_id ?? person.id;
   if (personId == null) {
     if (__DEV__) console.warn("mapRosterMember: Missing person_id", { rosterMemberId: rosterMember?.id ?? null });
@@ -508,7 +525,7 @@ export function mapTeam(data: ApiTeam): Team {
     isRegistered: data.is_registered,
     eventCount: data.event_count,
     myMembership: data.my_membership ? {
-      role: data.my_membership.role,
+      role: resolveTeamRole(data.my_membership.role) ?? "player",
       joinedAt: data.my_membership.joined_at,
       status: data.my_membership.status,
     } : undefined,

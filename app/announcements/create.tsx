@@ -12,7 +12,7 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Body, Eyebrow, EyebrowTight, Title, TileTitle } from "@/components/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { createAnnouncement } from "@/services/announcements";
+import { createAnnouncement, fetchMyTeamRoles, withTeamRoles } from "@/services/announcements";
 import { fetchTeams, fetchEvents, fetchPersonEvents } from "@/services/topscore";
 import {
   canCreateAnnouncement,
@@ -120,16 +120,17 @@ export default function CreateAnnouncementScreen() {
 
   const loadTargets = async (personId: string) => {
     try {
-      const [activeTeamsRes, currentEventsRes, myEvents] = await Promise.all([
+      const [activeTeamsRes, currentEventsRes, myEvents, teamRoles] = await Promise.all([
         fetchTeams({ personId, active: true, perPage: 100 }),
         isLeagueAdmin ? fetchEvents({ start: "current", orderBy: "date_desc", perPage: 100 }) : Promise.resolve({ data: [] }),
         isLeagueAdmin ? fetchPersonEvents(personId, { start: "all", orderBy: "date_desc", perPage: 100 }) : Promise.resolve([]),
+        fetchMyTeamRoles(personId).catch(() => ({})),
       ]);
 
-      let teamList = activeTeamsRes.data;
+      let teamList = withTeamRoles(activeTeamsRes.data, teamRoles);
       if (teamList.length === 0) {
         const allTeamsRes = await fetchTeams({ personId, perPage: 100 });
-        teamList = allTeamsRes.data;
+        teamList = withTeamRoles(allTeamsRes.data, teamRoles);
       }
       setTeams(teamList);
 
@@ -144,8 +145,10 @@ export default function CreateAnnouncementScreen() {
       }
       for (const ev of [...currentEventsRes.data, ...myEvents]) {
         if (ev.type === "game") continue;
-        if (ev.division && !divs.has(ev.division)) {
-          divs.set(ev.division, { id: ev.division, name: ev.division });
+        for (const division of ev.divisions ?? (ev.division ? [ev.division] : [])) {
+          if (!divs.has(division)) {
+            divs.set(division, { id: division, name: division });
+          }
         }
         if (!leagues.has(ev.id)) {
           leagues.set(ev.id, { id: ev.id, name: ev.title });

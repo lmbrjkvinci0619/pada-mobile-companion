@@ -1,7 +1,12 @@
 # TopScore API Documentation & Developer Guide
 
 **For use with pada.org**  
-Version 1.0 | July 2026
+Version 1.1 | December 2026
+
+> Verified against the live API on 2026-12-09 with `scripts/probe-api.js`
+> (140 documented endpoints). Raw probe output lives in [`docs/api/`](./api/):
+> endpoint list, request parameters, observed response shapes, and a summary.
+> Role-specific guidance lives in [`docs/topscore_roles.md`](./topscore_roles.md).
 
 ---
 
@@ -22,6 +27,7 @@ Version 1.0 | July 2026
 13. [Permission Levels](#13-permission-levels)
 14. [Best Practices & Security](#14-best-practices--security)
 15. [Testing & Debugging](#15-testing--debugging)
+16. [Verified API Map (live probe)](#16-verified-api-map-live-probe)
 
 ---
 
@@ -47,7 +53,7 @@ The PadaHub mobile companion application uses the TopScore API primarily in **re
 - `GET` requests retrieve information (public data by default)
 - `POST` requests make changes — e.g., create new events, edit schedules, send messages (always require authentication)
 - All requests must be made over SSL
-- Two authentication schemes: Basic Auth (api_csrf signing) and OAuth2 (Bearer tokens)
+- Two authentication schemes exist: Basic Auth (api_csrf signing, legacy) and OAuth2 (Bearer tokens, used by PadaHub)
 
 ### Base Domain for Pada.org
 
@@ -91,9 +97,14 @@ User-Agent: Pada.org Mobile App/1.0
 
 ## 3. Authentication
 
-TopScore offers two authentication schemes with different security levels and data access.
+> **PadaHub uses OAuth2 only.** The Bearer token is obtained by the
+> `topscore-token` Supabase edge function and sent as
+> `Authorization: Bearer <access_token>`. The Basic Authentication scheme below
+> still exists on TopScore for legacy integrations, but it is **not** used by
+> this app: `auth_token`, `api_csrf`, and any HMAC signing must not be
+> reintroduced. The `client_id`/`client_secret` live only in Supabase secrets.
 
-### 3.1 Basic Authentication
+### 3.1 Basic Authentication (legacy — not used by PadaHub)
 
 Basic Authentication uses a `client_id` (auth token) and a signed `api_csrf` signature. It is limited in what data it can access.
 
@@ -169,6 +180,12 @@ GET /api/me?auth_token=CLIENT_ID&api_csrf=SIGNATURE
 - **401 Unauthorized** — `auth_token` is missing or invalid
 - **419 Unprocessable Entity** — `auth_token` valid but `api_csrf` is invalid or expired
 
+> **Verified 2026-12-09:** calling `/api/me` with no credentials still returns
+> HTTP 200 and the normal envelope, with `person_id: null` and
+> `api_csrf_valid: "no"`. Treat `person_id == null` as “not authenticated”
+> rather than relying on a 401. The endpoint is a cheap auth probe; it returns
+> no roles or permissions.
+
 > **Note:** `GET` requests only validate `auth_token`; `api_csrf` is ignored. Only `POST` requests require both.
 
 ### 3.2 OAuth2 Authentication
@@ -191,24 +208,37 @@ curl "https://pada.usetopscore.com/api/oauth/server" \
   -d "client_secret=YOUR_CLIENT_SECRET"
 ```
 
-**Response:**
+**Response (verified 2026-12-09 — the token response is NOT wrapped):**
 
 ```json
 {
-  "status": 200,
-  "count": 1,
-  "result": [
-    {
-      "access_token": "...",
-      "token_type": "Bearer",
-      "expires_in": 3600
-    }
-  ],
-  "errors": []
+  "access_token": "...",
+  "expires_in": 3600,
+  "token_type": "Bearer",
+  "scope": null
 }
 ```
 
-`token_type` is always `"Bearer"` and `expires_in` indicates seconds until token expiry.
+`token_type` is always `"Bearer"` and `expires_in` is seconds until expiry.
+The client-credentials token is **connected to the person who owns the OAuth
+key**, so `/api/persons/me` with that token returns that person's record.
+
+Errors *are* wrapped:
+
+```json
+{
+  "status": 401,
+  "count": 0,
+  "result": [],
+  "errors": [{ "message": "invalid_client: ...", "field": "auth_token" }],
+  "is_auth": false,
+  "action": "api_oauth_server"
+}
+```
+
+`is_auth` and `action` also appear on other non-2xx responses (for example
+`/api/persons/me` → 403 `You are not a person.`), so error handling should
+tolerate extra top-level keys.
 
 #### Step 2: Login as a User (Password Grant)
 
@@ -252,6 +282,25 @@ curl "https://pada.usetopscore.com/api/persons/me" \
 ```
 
 The access token expires after the `expires_in` value returned in the token response (re-request a new token before it expires).
+
+#### Verified identity payload
+
+| Endpoint | Anonymous | With Bearer |
+|----------|-----------|-------------|
+| `GET /api/me` | `200`, `person_id: null` | `200`, `person_id: <id>`, `api_csrf_valid: "no"` |
+| `GET /api/persons/me` | `403 You are not a person.` | `200`, full person record |
+
+`/api/persons/me` returns the person **object** (not an array) and it is
+self-documenting only as `not available` in `/api/help`. Its observed fields are
+listed in [`docs/api/PROBE_SUMMARY.md`](./api/PROBE_SUMMARY.md) and summarised in
+[`docs/topscore_roles.md`](./topscore_roles.md). Two facts matter for
+authorization:
+
+- The payload contains **no `role`, `site_permissions`, `org_permissions`, or
+  `is_admin` field**. The only capability signals are
+  `is_desktop_edit_enabled` and `is_mobile_edit_enabled`.
+- `/api/persons/me` already embeds the person's `teams`, but the embedded team
+  objects carry **no membership role**.
 
 ---
 
@@ -382,7 +431,19 @@ fields[]=Person&fields[]=Team&fields[Event]=Location&fields[Purchase][]=Transact
 
 ### What Fields Are Available
 
-Use the `/api/help` endpoint to see what fields and relations are available for each endpoint.
+Use the `/api/help` endpoint to see the request parameters each endpoint accepts.
+
+Verified on 2026-12-09:
+
+| Embed | Works on | Notes |
+|-------|----------|-------|
+| `fields[]=Divisions` | `/api/events` | plural; adds a `Divisions` array |
+| `fields[]=Location` | `/api/events` | adds a `Location` object |
+| `fields[]=Division` | `/api/events` | `403 Division may not be requested.` |
+| `fields[]=Roster` | `/api/teams/show` | `403 Roster may not be requested.` |
+
+Embed names are case-sensitive and singular/plural matters. `/api/help` does not
+document them, so verify against a live response before relying on one.
 
 ---
 
@@ -396,7 +457,8 @@ Every endpoint is self-documenting. Use the help endpoint to explore.
 GET /api/help
 ```
 
-Returns documentation for all available endpoints. Authentication may be required to access full endpoint listings.
+Returns documentation for all available endpoints. No authentication is
+required: the live listing returned **140 method/path pairs** on 2026-12-09.
 
 ### Single Endpoint Documentation
 
@@ -404,34 +466,39 @@ Returns documentation for all available endpoints. Authentication may be require
 GET /api/help?endpoint=/api/events
 ```
 
-Returns documentation for a specific endpoint, including accepted parameters and field requirements.
+Returns the request parameters the endpoint accepts.
 
-### Documentation Response Example
+### Documentation Response Example (verified shape)
 
 ```json
 {
+  "action": "api_help",
   "status": 200,
   "count": 1,
   "result": [
     {
       "endpoint": "/api/events",
-      "method": "GET",
-      "description": "List events",
-      "parameters": {
-        "page": { "type": "integer", "default": 1 },
-        "per_page": { "type": "integer", "default": 10, "max": 100 },
-        "fields": { "type": "array", "description": "Related models to include" }
-      },
+      "method": "GET, OPTIONS",
+      "help_url": "https://pada.usetopscore.com/api/help?endpoint=%2Fapi%2Fevents",
       "fields": {
-        "id": { "type": "integer", "description": "Event ID" },
-        "name": { "type": "string", "description": "Event name" },
-        "start_date": { "type": "datetime", "description": "Event start date" }
+        "id": ["id", "optional", "may be a single integer, an array of integers, or a string of integers separated by commas"],
+        "event_status": ["optional", "one of: (registering|happening)", "multiple choices allowed"],
+        "per_page": ["integer", "optional", "between 1 and 100"]
       }
     }
   ],
   "errors": []
 }
 ```
+
+Important limits of `/api/help`:
+
+- The `fields` key describes **request parameters**, not response fields.
+- It does **not** list embeddable relations; the working embeds were found by
+  probing (`fields[]=Divisions`, `fields[]=Location`).
+- `/api/help?endpoint=/api/persons/me` returns `"fields": "not available"`,
+  so the self-doc cannot describe the current-user payload.
+- `?model=person` is ignored and returns the full 140-endpoint list.
 
 **Always use `/api/help` as your primary reference when building against the API.** Endpoint capabilities change over time; the self-doc endpoint always reflects the current state.
 
@@ -489,61 +556,75 @@ TopScore may impose rate limits on API requests. If you receive a `429` response
 
 ## 10. Common API Workflows
 
+All examples use OAuth2 (`Authorization: Bearer …`). Basic Auth examples were
+removed because PadaHub does not use that scheme.
+
 ### Workflow 1: List Events
 
 ```bash
-# Basic (unauthenticated — limited public data)
-curl "https://pada.usetopscore.com/api/events"
+# Public (returns events; person rows inside remain redacted)
+curl "https://pada.usetopscore.com/api/events?per_page=20"
 
-# With auth (more data)
-curl "https://pada.usetopscore.com/api/events?auth_token=CLIENT_ID"
-
-# OAuth2
-curl "https://pada.usetopscore.com/api/events" \
+# Authenticated
+curl "https://pada.usetopscore.com/api/events?per_page=20" \
   -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
 ### Workflow 2: Get Event Details with Related Data
 
 ```bash
-curl "https://pada.usetopscore.com/api/events/EVENT_ID?auth_token=CLIENT_ID&fields[]=Location&fields[]=Division"
+curl "https://pada.usetopscore.com/api/events?id=EVENT_ID&fields[]=Divisions&fields[]=Location" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
 ### Workflow 3: List Registrations for an Event
 
 ```bash
-curl "https://pada.usetopscore.com/api/registrations?event_id=EVENT_ID&auth_token=CLIENT_ID&fields[]=Person&fields[]=Team"
+curl "https://pada.usetopscore.com/api/registrations?event_id=EVENT_ID" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
+
+Coordinator/admin only (`403 Coordinators and admins only.` otherwise). This is
+the only endpoint that exposes per-person `role`/`roles`.
 
 ### Workflow 4: Create a Registration (POST)
 
 > **Note:** PadaHub does not use this workflow. The mobile app is read-only; registration is done through the website. This workflow is documented for completeness.
 
 ```bash
-# First, ensure signature is valid for 1 hour
-curl -X POST "https://pada.usetopscore.com/api/registrations" \
+curl -X POST "https://pada.usetopscore.com/api/registrations/new" \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
   -d "event_id=EVENT_ID" \
-  -d "person_id=PERSON_ID" \
-  -d "auth_token=CLIENT_ID" \
-  -d "api_csrf=SIGNATURE"
+  -d "person_id=PERSON_ID"
 ```
 
-### Workflow 5: Get Person Profile
+### Workflow 5: Get the Current Person
 
 ```bash
-curl "https://pada.usetopscore.com/api/persons/PERSON_ID?auth_token=CLIENT_ID&fields[]=Teams&fields[]=Registrations"
+curl "https://pada.usetopscore.com/api/persons/me" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
+
+Returns a single person object (not an array), including embedded `teams` but no
+role. Path-style `/api/persons/{id}` returns `404`.
 
 ### Workflow 6: List Teams
 
 ```bash
-curl "https://pada.usetopscore.com/api/teams?auth_token=CLIENT_ID&fields[]=Roster&fields[]=Event"
+# event_id, person_id, slug, or id is required
+curl "https://pada.usetopscore.com/api/teams?event_id=EVENT_ID" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
+
+Team payloads carry no `my_membership` or `captain_id`; `fields[]=Roster` is
+rejected with `403 Roster may not be requested.`
 
 ### Workflow 7: Get Schedule/Game Results
 
 ```bash
-curl "https://pada.usetopscore.com/api/schedule?event_id=EVENT_ID&auth_token=CLIENT_ID"
+# There is no /api/schedule endpoint (404).
+curl "https://pada.usetopscore.com/api/games?event_id=EVENT_ID" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
 ### Workflow 8: User Login Flow (OAuth2)
@@ -563,14 +644,18 @@ def oauth_login(email, password, client_id, client_secret):
         }
     )
     data = response.json()
-    return data["result"][0]["access_token"]
+    return data["access_token"]
 ```
 
 ---
 
 ## 11. Code Examples
 
-### 11.1 Python — Basic Auth GET
+> The Basic Auth examples in 11.1 are legacy reference only — PadaHub uses the
+> OAuth2 examples (11.2–11.4). Bearer requests do not need `auth_token` or
+> `api_csrf`.
+
+### 11.1 Python — Basic Auth GET (legacy)
 
 ```python
 import requests
@@ -699,32 +784,33 @@ console.log(events.result);
 
 ### 11.4 cURL Examples
 
-**List events (Basic Auth):**
+**List events:**
 
 ```bash
-curl "https://pada.usetopscore.com/api/events?auth_token=CLIENT_ID&per_page=10"
+curl "https://pada.usetopscore.com/api/events?per_page=10" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
-**Get event details (Basic Auth + fields):**
+**Get event details with an embed:**
 
 ```bash
-curl "https://pada.usetopscore.com/api/events/EVENT_ID?auth_token=CLIENT_ID&fields[]=Location"
+curl "https://pada.usetopscore.com/api/events?id=EVENT_ID&fields[]=Location" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
-**Create a registration (Basic Auth + POST):**
+**Create a registration (POST):**
 
 ```bash
-curl -X POST "https://pada.usetopscore.com/api/registrations" \
+curl -X POST "https://pada.usetopscore.com/api/registrations/new" \
+  -H "Authorization: Bearer ACCESS_TOKEN" \
   -d "event_id=123" \
-  -d "person_id=456" \
-  -d "auth_token=CLIENT_ID" \
-  -d "api_csrf=SIGNATURE"
+  -d "person_id=456"
 ```
 
-**List events (OAuth2):**
+**Auth probe:**
 
 ```bash
-curl "https://pada.usetopscore.com/api/events" -H "Authorization: Bearer ACCESS_TOKEN"
+curl "https://pada.usetopscore.com/api/me" -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
 ---
@@ -819,6 +905,12 @@ This is important for pada.org's youth ultimate programs.
 
 TopScore has a layered permissions model. When accessing the API:
 
+> **Verified 2026-12-09:** these level names are **UI concepts**. The API does not
+> return a permission name, role, or `is_admin` flag on `/api/persons/me`. The only
+> capability signals are `is_desktop_edit_enabled` and `is_mobile_edit_enabled`;
+> team membership roles are coordinator-only via `/api/registrations`. See
+> [`docs/topscore_roles.md`](./topscore_roles.md).
+
 | Permission Level | API Access |
 |-----------------|------------|
 | **Account Holder** | Basic read of public data; cannot modify |
@@ -830,9 +922,9 @@ TopScore has a layered permissions model. When accessing the API:
 | **Trusted Admin** | Complete access including financials, refunds, settings |
 
 For API access:
-- **Basic Auth** works for any logged-in user, but data visibility is limited
-- **OAuth2 with Trusted Admin credentials** provides the most complete API access
-- Only Trusted Admins can access financial endpoints and issue refunds via API
+- **Basic Auth** is legacy and not used by PadaHub
+- **OAuth2 with an admin user's token** provides the most complete API access
+- Only admins can access financial endpoints and issue refunds via API
 
 Organization-level permissions (Admin/Trusted Admin) can be assigned across all sites in an organization via **Admin > Settings > Organization**.
 
@@ -877,31 +969,32 @@ Organization-level permissions (Admin/Trusted Admin) can be assigned across all 
 The API is self-documenting. Always start by exploring:
 
 ```bash
-# Get all endpoints and documentation
-curl "https://pada.usetopscore.com/api/help?auth_token=CLIENT_ID"
+# /api/help is public — no auth needed
+curl "https://pada.usetopscore.com/api/help"
 
-# Get documentation for a specific endpoint
-curl "https://pada.usetopscore.com/api/help?endpoint=/api/events&auth_token=CLIENT_ID"
+# Request parameters for a specific endpoint
+curl "https://pada.usetopscore.com/api/help?endpoint=/api/events"
 ```
 
 ### Testing Authentication
 
-**Basic Auth:**
+**OAuth2 (what PadaHub uses):**
+
+```bash
+curl "https://pada.usetopscore.com/api/persons/me" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+```
+
+- `200` → token is valid; the body is the person object
+- `403 You are not a person.` → token missing or not user-scoped
+
+**Basic Auth (legacy):**
 
 ```bash
 curl "https://pada.usetopscore.com/api/me?auth_token=CLIENT_ID&api_csrf=SIGNATURE"
 ```
 
-- 200 + `api_csrf_valid: true` → authentication is working
-
-**OAuth2:**
-
-```bash
-curl "https://pada.usetopscore.com/api/persons/me \
-  -H "Authorization: Bearer ACCESS_TOKEN"
-```
-
-- 200 → token is valid
+- `200` + `api_csrf_valid: true` → credentials are valid
 
 ### Test Your Signature Generation
 
@@ -934,6 +1027,132 @@ Import the OpenAPI spec (if available) or manually configure:
 
 ---
 
+## 16. Verified API Map (live probe)
+
+Probed on **2026-12-09** with [`scripts/probe-api.js`](../scripts/probe-api.js).
+Raw output is committed under [`docs/api/`](./api/):
+
+| File | Contents |
+|------|----------|
+| `ENDPOINTS.md` | Every documented endpoint, parameters, anonymous status |
+| `PROBE_SUMMARY.md` | Each probe with HTTP status, count, and observations |
+| `response.shapes.json` | Observed response shapes (types only, no values) |
+| `response.keys.json` | Flattened key list per probe |
+| `endpoint.schemas.json` | Request parameters from `/api/help?endpoint=…` |
+| `endpoints.help.json` | Raw `/api/help` listing |
+| `get.sweep.json` | Anonymous `GET` sweep across all 49 read endpoints |
+
+Re-run with a user token to capture user-scoped shapes:
+
+```bash
+TOPSCORE_ACCESS_TOKEN=... node scripts/probe-api.js
+```
+
+### 16.1 Envelope and routing
+
+- Success responses are `{ action, status, count, result, errors }`.
+- `result` is an **object** for `/api/persons/me` and `games/filter_variables`,
+  an array for list endpoints, and `[]` on errors.
+- Non-2xx responses add `is_auth` and `action`, and `count` is `0`.
+- Single resources are query-parameter lookups. `GET /api/events/100000` and
+  `GET /api/teams/1` return `404 API endpoint not found.`; use
+  `/api/events?id=100000`.
+- `GET /api/teams` with no filter is `400 Must provide at least one of: id,
+  event_id, person_id, slug`.
+
+### 16.2 Embedding related data
+
+`fields[]` is case-sensitive and plural:
+
+| Embed | Endpoint | Result |
+|-------|----------|--------|
+| `fields[]=Divisions` | `/api/events` | `200`, adds a `Divisions` array |
+| `fields[]=Location` | `/api/events` | `200`, adds a `Location` object |
+| `fields[]=Division` | `/api/events` | `403 Division may not be requested.` |
+| `fields[]=Roster` | `/api/teams/show` | `403 Roster may not be requested.` |
+
+### 16.3 Persons, rosters, and roles
+
+The probe answers the role question directly:
+
+- `GET /api/persons/me` returns a person object with 23 top-level fields
+  plus embedded `teams`. It contains **no `role`**, no `site_permission(s)`,
+  no `org_permissions`, and no `is_admin`. Only
+  `is_desktop_edit_enabled` / `is_mobile_edit_enabled` indicate capability.
+- Teams returned by `/api/teams`, `/api/teams/show`, and the `teams` embedded in
+  `/api/persons/me` have **no `my_membership` and no `captain_id`**. The
+  membership role is not exposed by any team endpoint.
+- The roster endpoint is `/api/persons?team_id=…&event_id=…`. It returns
+  **person objects** (`first_name`, `last_name`, `gender`, `images`, …) — not
+  registration rows — so it carries **no role and no jersey number**.
+- Registration roles exist only on `/api/registrations`, which is
+  `403 Coordinators and admins only.` for other users.
+
+Role vocabulary used by the `role` / `registration_role` / `roles` filters:
+
+```
+admin | assistant coach | captain | chaperone | coach | coordinator |
+player | spirit captain | staff | sub | volunteer
+```
+
+TopScore spells roles with **spaces**. Normalize before comparing
+(`lib/roles.ts` maps `assistant coach` → `assistant_coach`).
+
+Consequences for PadaHub:
+
+- Team roles come from the Supabase `team_members` mirror
+  (`fetchMyTeamRoles` in `services/announcements.ts`), merged into teams with
+  `withTeamRoles`.
+- Site-level capability comes from `is_desktop_edit_enabled` /
+  `is_mobile_edit_enabled` on `/api/persons/me`.
+- The authoritative role check stays server-side in
+  `supabase/functions/create-announcement`.
+- Anonymous `/api/persons` returns real `count` values but **redacts every row**
+  (`result: []`), so presence/absence cannot be inferred from rows alone.
+
+### 16.4 Verified response fields (highlights)
+
+| Endpoint | Notable fields |
+|----------|----------------|
+| `/api/events` | `id`, `name`, `start`, `end`, `status`, `slug`, `sport_id`, `site_id`, `organization_id`, `roster_view_mode`, `reg_open`, `reg_close`, `images` |
+| `/api/divisions` | `id`, `event_id`, `name`, `full_name`, `gender`, `min_age`, `max_age`, `team_cap`, `uses_teams` |
+| `/api/teams` | `id`, `name`, `slug`, `division_name`, `status`, `is_event_team`, `images` |
+| `/api/games` | `id`, `event_id`, `HomeTeam`, `AwayTeam`, `home_score`, `away_score`, `field_name`, `start_date`, `start_time`, `status`, `is_played`, `stage_name` |
+| `/api/events/final_standings` | keyed by division id → `{ id, title, subtitle, teams[] }`; teams carry `place`, `games_pending`, `thumb_url` |
+| `/api/fields` | `id`, `name`, `surface`, `location_id`, `page_id`, `slug` |
+| `/api/games/filter_variables` | `teams`, `fields`, `stages`, `fieldReservations` keyed by id |
+| `/api/tags` | `id`, `name` (sometimes numeric), `organization_id`, `images` |
+| `/api/me` | `person_id`, `api_csrf_valid` |
+
+### 16.5 Anonymous status of read endpoints
+
+Anonymous `GET` sweep result: 20 × `200`, 5 × `404`, 4 × `403`, 4 × `400`,
+2 × `401`.
+
+- `200`: `/api/help`, `/api/me`, `/api/events`, `/api/tags`, `/api/games`,
+  `/api/products`, `/api/schools`, `/api/field_reservations`,
+  `/api/baggage_groups` (plus the parameterised probes in
+  `PROBE_SUMMARY.md`).
+- `401`: `/api/persons` (no params), `/api/surveys`, `/api/subscriptions`,
+  `/api/transactions`, `/api/coupons`.
+- `403`: `/api/persons/me`, `/api/registrations`, `/api/teams/show?fields[]=Roster`,
+  `/api/events?fields[]=Division`.
+- `404`: path-style lookups (`/api/events/{id}`, `/api/persons/{id}`,
+  `/api/teams/{id}`), `/api/schedule`, and `*/show` without a matching id.
+
+### 16.6 Error phrases worth matching
+
+| Message | Meaning |
+|---------|---------|
+| `You are not a person.` | `/api/persons/me` without a user token |
+| `Authentication required.` | Endpoint needs any authenticated caller |
+| `Coordinators and admins only.` | Caller authenticated but lacks the permission |
+| `Must provide at least one of: …` | Missing a required filter |
+| `X may not be requested.` | Invalid `fields[]` embed name |
+| `API endpoint not found.` | Wrong route style (usually `/{id}`) |
+
+---
+
 ## Appendix A: Quick Reference
 
 ### Base URL
@@ -946,18 +1165,26 @@ https://pada.usetopscore.com/api/
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/me` | GET | Test auth, get current user ID |
+| `/api/me` | GET | Auth probe, returns `person_id` (null when anonymous) |
 | `/api/oauth/server` | POST | Generate OAuth2 access token |
-| `/api/help` | GET | Full API documentation |
-| `/api/help?endpoint=X` | GET | Docs for specific endpoint |
+| `/api/help` | GET | Full API documentation (140 method/path pairs) |
+| `/api/help?endpoint=X` | GET | Request parameters for one endpoint |
 | `/api/events` | GET | List events |
-| `/api/events/{id}` | GET | Event details |
-| `/api/persons` | GET | List persons |
-| `/api/persons/{id}` | GET | Person profile |
-| `/api/persons/me` | GET | Current authenticated user |
-| `/api/registrations` | GET/POST | List or create registrations |
-| `/api/teams` | GET | List teams |
-| `/api/schedule` | GET | Event schedule |
+| `/api/events?id=X` | GET | Event details (path form `/{id}` is 404) |
+| `/api/events/final_standings` | GET | Event standings |
+| `/api/divisions` | GET | Divisions for an event |
+| `/api/teams` | GET | List teams (`id`, `event_id`, `person_id`, or `slug` required) |
+| `/api/teams/show` | GET | Single team |
+| `/api/games` | GET | List games |
+| `/api/games/show` | GET | Single game |
+| `/api/game_appearances` | GET | Game appearances |
+| `/api/persons` | GET | List persons/rosters (rows require auth) |
+| `/api/persons/me` | GET | Current authenticated person |
+| `/api/fields` | GET | Fields for an event |
+| `/api/registrations` | GET/POST | Registrations (coordinators/admins only) |
+
+The full live map — every documented endpoint, its parameters, and its
+anonymous status — is in [`docs/api/ENDPOINTS.md`](./api/ENDPOINTS.md).
 
 ### Response Wrapper
 
@@ -1014,3 +1241,4 @@ https://pada.usetopscore.com/api/
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0 | July 2026 | Initial documentation for pada.org integration |
+| 1.1 | December 2026 | Live probe of all 140 endpoints; OAuth-only auth section; verified identity/permission payloads; corrected endpoint paths and response envelopes; added §16 and `docs/api/` map |

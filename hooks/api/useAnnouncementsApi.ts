@@ -7,6 +7,20 @@ import { STALE_TIME } from "@/constants/cache";
 
 const DEFAULT_RETRY = 2;
 
+/**
+ * Team roles from the Supabase `team_members` mirror. TopScore exposes no
+ * user role, so this is what lets captains/coaches manage team announcements.
+ */
+export function useMyTeamRoles(userId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.teams.myRoles(userId ?? "none"),
+    queryFn: () => announcementsApi.fetchMyTeamRoles(userId!),
+    enabled: !!userId,
+    retry: DEFAULT_RETRY,
+    staleTime: STALE_TIME.teams,
+  });
+}
+
 /** Subscribe to realtime announcement changes. Mount ONCE (tabs layout). */
 export function useAnnouncementSubscription(userId: string | undefined) {
   const queryClient = useQueryClient();
