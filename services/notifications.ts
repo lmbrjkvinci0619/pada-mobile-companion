@@ -51,14 +51,6 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   return "can_ask";
 }
 
-export async function openDeviceNotificationSettings(): Promise<void> {
-  if (Platform.OS === "ios") {
-    await Notifications.setBadgeCountAsync(0);
-  } else if (Platform.OS === "android") {
-    await Notifications.setBadgeCountAsync(0);
-  }
-}
-
 export async function registerForPushNotificationsAsync(userId?: string): Promise<PushNotificationState> {
   let token: string | null = null;
   let permissionStatus: NotificationPermissionStatus = "not_determined";
@@ -87,7 +79,7 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
         vibrationPattern: [0, 250, 250, 250],
       });
     } catch (error) {
-      console.warn("Unable to create Android notification channels:", error);
+      if (__DEV__) console.warn("Unable to create Android notification channels:", error);
     }
   }
 
@@ -99,7 +91,7 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
     }
 
     if (permissionStatus !== "granted") {
-      console.log("Push notifications not permitted:", permissionStatus);
+      if (__DEV__) console.log("Push notifications not permitted:", permissionStatus);
       return {
         permissionStatus,
         pushToken: null,
@@ -114,7 +106,7 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
       const tokenData = await Notifications.getExpoPushTokenAsync(tokenOptions);
       token = tokenData.data;
     } catch (error) {
-      console.error("Error getting push token:", error);
+      if (__DEV__) console.error("Error getting push token:", error);
       return {
         permissionStatus,
         pushToken: null,
@@ -122,7 +114,7 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
       };
     }
   } else {
-    console.log("Web platform - push notifications not supported");
+    if (__DEV__) console.log("Web platform - push notifications not supported");
     permissionStatus = "denied";
   }
 
@@ -130,7 +122,7 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
     try {
       await registerPushToken(userId, token);
     } catch (error) {
-      console.error("Error registering push token:", error);
+      if (__DEV__) console.error("Error registering push token:", error);
     }
   }
 
@@ -147,14 +139,13 @@ export function setupNotificationListeners(
 ): () => void {
   const notificationSubscription = Notifications.addNotificationReceivedListener(
     (notification) => {
-      console.log("Notification received:", notification);
+      if (__DEV__) console.log("Notification received:", notification.request.identifier);
       onNotificationReceived?.(notification);
     }
   );
 
   const notificationResponseSubscription = Notifications.addNotificationResponseReceivedListener(
     (response) => {
-      console.log("Notification tapped:", response);
       const data = response.notification.request.content.data as Record<string, unknown> | undefined;
       onNotificationTapped?.(response.notification, data);
     }
@@ -171,7 +162,7 @@ export async function syncNotificationPreferences(userId: string): Promise<void>
   try {
     await saveAndSyncPreferences(userId, notifications);
   } catch (error) {
-    console.error("Error syncing notification preferences:", error);
+    if (__DEV__) console.error("Error syncing notification preferences:", error);
   }
 }
 
@@ -216,7 +207,7 @@ export function useNotificationObserver() {
   const lastNotificationResponse = Notifications.useLastNotificationResponse();
 
   React.useEffect(() => {
-    if (lastNotificationResponse) {
+    if (lastNotificationResponse && __DEV__) {
       const data = lastNotificationResponse.notification.request.content.data;
       console.log("Notification tapped:", data);
     }

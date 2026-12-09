@@ -20,7 +20,6 @@ import {
   getManagedTeamIds,
   isOrgAdmin,
 } from "@/lib/permissions";
-import { queryKeys } from "@/lib/queryKeys";
 import { AnnouncementTargetType, AnnouncementType, Team } from "@/types";
 
 const TITLE_MAX_LENGTH = 100;
@@ -88,8 +87,9 @@ export default function CreateAnnouncementScreen() {
   const managedTeamIds = useMemo(() => getManagedTeamIds(teams, user?.id), [teams, user?.id]);
   const selectableTeams = useMemo(() => {
     if (isLeagueAdmin) return teams;
-    const managed = teams.filter((t) => managedTeamIds.has(t.id));
-    return managed.length > 0 ? managed : teams;
+    // Users who manage no team may not post to arbitrary teams — empty list,
+    // and the UI shows an explanation instead of silently widening access.
+    return teams.filter((t) => managedTeamIds.has(t.id));
   }, [isLeagueAdmin, teams, managedTeamIds]);
   const canPost = canCreateAnnouncement(user, teams);
 
@@ -165,7 +165,7 @@ export default function CreateAnnouncementScreen() {
         setTargetId(leagueList[0].id);
       }
     } catch (err) {
-      console.error("Error loading announcement targets:", err);
+      if (__DEV__) console.error("Error loading announcement targets:", err);
     } finally {
       setIsLoadingTeams(false);
     }
@@ -232,7 +232,7 @@ export default function CreateAnnouncementScreen() {
     });
     setIsSubmitting(false);
     if (success) {
-      queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+      queryClient.invalidateQueries({ queryKey: ["announcements"] });
       Alert.alert("Success", "Announcement posted!", [{ text: "OK", onPress: () => router.back() }]);
     } else {
       Alert.alert("Error", "Failed to post announcement. Please try again.");
@@ -449,8 +449,8 @@ export default function CreateAnnouncementScreen() {
                 <Card variant="default">
                   <View className="p-6 items-center">
                     <Ionicons name="people-outline" size={32} color={colors.txtMuted} />
-                    <Body tone="muted" className="text-sm mt-2">
-                      No teams available
+                    <Body tone="muted" className="text-sm mt-2 text-center">
+                      You don't manage any teams yet. Only captains and coaches can post team announcements.
                     </Body>
                   </View>
                 </Card>

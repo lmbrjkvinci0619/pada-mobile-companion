@@ -8,9 +8,6 @@ jest.mock('../auth', () => ({
 // Mock USE_MOCK_DATA to false for these tests
 jest.mock('../../constants/mockData', () => ({
   USE_MOCK_DATA: false,
-  MOCK_USER: {},
-  MOCK_TEAMS: [],
-  MOCK_EVENTS: [],
 }));
 
 describe('TopScore Service', () => {

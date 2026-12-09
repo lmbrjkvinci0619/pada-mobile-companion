@@ -46,8 +46,6 @@ const sizeClass: Record<NonNullable<TileProps["size"]>, string> = {
   wide:   "min-h-[160px] px-4 py-4",
 };
 
-const lc = (s?: string) => (s ? s.toLowerCase().replace(/pada/gi, "PADA") : s);
-
 export const Tile = React.memo(function Tile({
   title,
   subtitle,
@@ -102,7 +100,7 @@ export const Tile = React.memo(function Tile({
       <View>
         {title && (
           <TileTitle tone="inverse" numberOfLines={2} style={{ textTransform: "none" }}>
-            {lc(title)}
+            {title}
           </TileTitle>
         )}
         {subtitle && (
@@ -126,12 +124,13 @@ export function TileGrid({ children, className }: { children: React.ReactNode; c
   return <View className={cn("flex-row flex-wrap gap-2", className)}>{children}</View>;
 }
 
+const TILE_CELL_WIDTH: Record<string, `${number}%`> = {
+  "1/2": "48.5%",
+  "1/3": "31%",
+  "2/3": "65%",
+  full: "100%",
+};
+
 export function TileCell({ children, basis = "1/2" }: { children: React.ReactNode; basis?: "1/2" | "1/3" | "2/3" | "full" }) {
-  const basisMap: Record<string, string> = {
-    "1/2":  "w-[calc(50%-4px)]",
-    "1/3":  "w-[calc(33.333%-5.33px)]",
-    "2/3":  "w-[calc(66.666%-2.66px)]",
-    full:   "w-full",
-  };
-  return <View className={basisMap[basis]}>{children}</View>;
+  return <View style={{ width: TILE_CELL_WIDTH[basis] }}>{children}</View>;
 }

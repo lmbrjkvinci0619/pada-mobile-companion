@@ -1,4 +1,4 @@
-import { mapEvent, mapGame, mapGameAppearance, mapPerson } from "./topscore";
+import { mapEvent, mapGame, mapGameAppearance, mapPerson, mapRosterMember } from "./topscore";
 
 describe("TopScore mappers", () => {
   describe("mapPerson", () => {
@@ -136,5 +136,71 @@ describe("TopScore mappers", () => {
     } as never);
     expect(event.type).toBe("other");
     expect(event.rawType).toBe("league");
+  });
+
+  describe("mapRosterMember", () => {
+    const person = { id: 42, first_name: "Jane", last_name: "Doe" };
+
+    it("picks the highest-priority role from a roles array", () => {
+      const member = mapRosterMember({
+        id: 5,
+        person_id: 42,
+        jersey_number: 7,
+        roles: ["player", "captain"],
+        person,
+      } as never);
+
+      expect(member.role).toBe("captain");
+      expect(member.personId).toBe("42");
+    });
+
+    it("accepts a single role string", () => {
+      const member = mapRosterMember({
+        id: 6,
+        person_id: 43,
+        jersey_number: 8,
+        role: "coach",
+        person,
+      } as never);
+
+      expect(member.role).toBe("coach");
+    });
+
+    it("maps legacy role aliases", () => {
+      const member = mapRosterMember({
+        id: 7,
+        person_id: 44,
+        jersey_number: 9,
+        role: "team_captain",
+        person,
+      } as never);
+
+      expect(member.role).toBe("captain");
+    });
+
+    it("falls back to player for unknown roles", () => {
+      const member = mapRosterMember({
+        id: 8,
+        person_id: 45,
+        jersey_number: 10,
+        role: "mystery",
+        person,
+      } as never);
+
+      expect(member.role).toBe("player");
+    });
+
+    it("combines role and roles arrays", () => {
+      const member = mapRosterMember({
+        id: 9,
+        person_id: 46,
+        jersey_number: 11,
+        role: "player",
+        roles: ["assistant_coach"],
+        person,
+      } as never);
+
+      expect(member.role).toBe("assistant_coach");
+    });
   });
 });

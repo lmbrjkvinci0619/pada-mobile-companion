@@ -46,7 +46,7 @@ export const STALE_TIME = {
 export const REQUEST_CONFIG = {
   pendingRequestTTL: 30_000,
   requestCleanupInterval: 10_000,
-  maxRetries: 3,
+  maxRetries: 2,
   retryDelayBase: 1000,
   maxRetryDelay: 30_000,
 } as const;

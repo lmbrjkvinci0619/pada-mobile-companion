@@ -48,12 +48,7 @@ export function PageHeader({
           )}
           {left && <View className="mr-3">{left}</View>}
           <View className="flex-1">
-            <Section
-              numberOfLines={1}
-              style={/pada/i.test(title) ? { textTransform: "none" } : undefined}
-            >
-              {/pada/i.test(title) ? title.toLowerCase().replace(/pada/gi, "PADA") : title}
-            </Section>
+            <Section numberOfLines={1}>{title}</Section>
             {subtitle && (
               <Eyebrow tone="secondary" className="mt-1">
                 {subtitle}

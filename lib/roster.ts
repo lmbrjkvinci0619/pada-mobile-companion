@@ -10,8 +10,9 @@ export type RosterGender = "women" | "men" | "other";
 export function rosterGender(member: Pick<TeamMember, "gender">): RosterGender {
   const raw = (member.gender ?? "").toLowerCase().trim();
   if (!raw) return "other";
-  if (raw.includes("female") || raw.includes("woman") || raw.includes("girl")) return "women";
-  if (raw.includes("male") || raw.includes("man") || raw.includes("boy")) return "men";
+  // Word-boundary matches so "human", "Roman", "mankind" etc. don't count as men.
+  if (/\b(female|woman|women|girl)/.test(raw)) return "women";
+  if (/\b(male|man|men|boy)\b/.test(raw) && !/\bfemale/.test(raw)) return "men";
   return "other";
 }
 

@@ -12,7 +12,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { format, isToday, isTomorrow, parseISO, addMonths } from "date-fns";
+import { format, isToday, isTomorrow, addMonths } from "date-fns";
+import { parseApiDate, formatApiDate } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements, usePersonEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
@@ -41,16 +42,17 @@ import type { Event } from "@/types";
 import { EXTERNAL_URLS, openInApp } from "@/lib/urlUtils";
 
 function eventDateLabel(dateStr: string): string {
-  const d = parseISO(dateStr);
+  const d = parseApiDate(dateStr);
+  if (!d) return "date tbd";
   if (isToday(d)) return "Today";
   if (isTomorrow(d)) return "Tomorrow";
   return format(d, "EEE, MMM d");
 }
 
 function gameEyebrow(game: Event): string {
-  if (!game.startDate) return "date tbd";
-  const start = parseISO(game.startDate);
-  return `${eventDateLabel(game.startDate)} · ${format(start, "h:mm a")}`;
+  const start = parseApiDate(game.startDate);
+  if (!start) return "date tbd";
+  return `${eventDateLabel(game.startDate!)} · ${format(start, "h:mm a")}`;
 }
 
 const AnnouncementRow = React.memo(function AnnouncementRow({
@@ -66,6 +68,9 @@ const AnnouncementRow = React.memo(function AnnouncementRow({
     <TouchableOpacity
       onPress={() => router.push(`/announcements/${ann.id}`)}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={`${ann.isUrgent ? "Urgent announcement" : "Announcement"}: ${ann.title}`}
+      accessibilityState={{ selected: ann.isRead === false }}
       className="flex-row items-start gap-3 py-4 border-b border-surface-border"
     >
       <View className="w-9 h-9 items-center justify-center bg-surface-overlay border border-surface-border">
@@ -143,7 +148,7 @@ const RegisteredEventCard = React.memo(function RegisteredEventCard({
           </View>
           {event.startDate && (
             <Eyebrow tone="muted" className="mt-2 tracking-[0.1em]">
-              {format(parseISO(event.startDate), "MMM d")}
+              {formatApiDate(event.startDate, "MMM d")}
             </Eyebrow>
           )}
         </View>
@@ -158,8 +163,8 @@ export default function HomeScreen() {
   const gamesRange = useMemo(() => {
     const now = new Date();
     return {
-      from: format(addMonths(now, -18), "yyyy-MM-dd"),
-      to: format(addMonths(now, 18), "yyyy-MM-dd"),
+      from: format(addMonths(now, -2), "yyyy-MM-dd"),
+      to: format(addMonths(now, 6), "yyyy-MM-dd"),
     };
   }, []);
   const {
@@ -623,7 +628,7 @@ export default function HomeScreen() {
                             {alert.isUrgent && <Badge label="Alert" variant="danger" />}
                             {alert.timestamp && (
                               <Eyebrow tone="secondary" className="tracking-[0.12em]">
-                                {format(parseISO(alert.timestamp), "MMM d")}
+                                {formatApiDate(alert.timestamp, "MMM d")}
                               </Eyebrow>
                             )}
                           </View>

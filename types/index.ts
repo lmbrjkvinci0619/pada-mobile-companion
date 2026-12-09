@@ -366,6 +366,8 @@ export interface FetchAnnouncementsResult<T> {
     limit?: number;
     offset?: number;
     hasMore?: boolean;
+    /** Offset to request for the next page (counts rows fetched, not rows displayed). */
+    nextOffset?: number;
     page?: number;
     per_page?: number;
     total_pages?: number;

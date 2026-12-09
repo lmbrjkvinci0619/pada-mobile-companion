@@ -62,15 +62,14 @@ async function getEndpointHelp(token, endpoint) {
 }
 
 async function testEndpoint(token, method, path) {
-  const hasQuery = path.includes("?");
   const testPath = path.replace(/\/1\//g, "/999999/"); // Use unlikely ID
-  const url = `${BASE_URL}${testPath}${hasQuery ? "&" : "?"}auth_token=${CLIENT_ID}`;
-  
+  const url = `${BASE_URL}${testPath}`;
+
   const res = await fetch(url, {
     method: method,
     headers: { "Authorization": `Bearer ${token}`, "User-Agent": "TopScore API v1.0.0" },
   });
-  
+
   return { status: res.status, ok: res.ok };
 }
 

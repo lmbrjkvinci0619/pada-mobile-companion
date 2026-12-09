@@ -4,32 +4,44 @@ export interface CacheEntry<T> {
   ttl: number;
 }
 
+const MAX_CACHE_ENTRIES = 200;
+
 let cacheUserContext: string | null = null;
 
-function getCacheKey(path: string, method: string): string {
-  const context = cacheUserContext ? `:${cacheUserContext}` : "";
-  const [pathWithoutQuery, queryString] = path.split("?");
-  const normalizedPath = pathWithoutQuery.endsWith("/") ? pathWithoutQuery.slice(0, -1) : pathWithoutQuery;
+function normalizePath(path: string): string {
+  const qIdx = path.indexOf("?");
+  const rawPath = qIdx === -1 ? path : path.slice(0, qIdx);
+  const queryString = qIdx === -1 ? "" : path.slice(qIdx + 1);
+  const normalizedPath = rawPath.endsWith("/") && rawPath.length > 1
+    ? rawPath.slice(0, -1)
+    : rawPath;
   const queryPart = queryString ? `?${queryString.split("&").sort().join("&")}` : "";
-  return `${method}:${normalizedPath}${queryPart}${context}`;
+  return `${normalizedPath}${queryPart}`;
 }
 
-function getCached<T>(key: string, ttl: number): T | null {
-  const entry = cache.get(key) as CacheEntry<T> | undefined;
-  if (!entry) return null;
-  if (Date.now() - entry.timestamp > ttl) {
-    cache.delete(key);
+function keyParts(key: string): [string, string, string, string] | null {
+  try {
+    const parts = JSON.parse(key) as unknown;
+    if (Array.isArray(parts) && parts.length === 4) {
+      return parts as [string, string, string, string];
+    }
+    return null;
+  } catch {
     return null;
   }
-  return entry.data;
-}
-
-function setCache<T>(key: string, data: T, ttl: number): void {
-  cache.set(key, { data, timestamp: Date.now(), ttl });
 }
 
 const cache = new Map<string, CacheEntry<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+
+function evictIfNeeded(): void {
+  while (cache.size >= MAX_CACHE_ENTRIES) {
+    // Map iteration order is insertion order — evict the oldest entry.
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 export class CacheManager {
   static setUserContext(userHash: string | null): void {
@@ -43,45 +55,54 @@ export class CacheManager {
     return cacheUserContext;
   }
 
-  static getCacheKey(path: string, method: string): string {
-    const context = cacheUserContext ? `:${cacheUserContext}` : "";
-    const [pathWithoutQuery, queryString] = path.split("?");
-    const normalizedPath = pathWithoutQuery.endsWith("/") ? pathWithoutQuery.slice(0, -1) : pathWithoutQuery;
-    const queryPart = queryString ? `?${queryString.split("&").sort().join("&")}` : "";
-    return `${method}:${normalizedPath}${queryPart}${context}`;
+  /**
+   * @param variant distinguishes raw vs unwrapped responses for the same path,
+   *                so a getRaw() call can never consume a get() cache entry.
+   */
+  static getCacheKey(path: string, method: string, variant: "raw" | "data" = "data"): string {
+    return JSON.stringify([method, variant, cacheUserContext ?? "", normalizePath(path)]);
   }
 
   static get<T>(key: string, ttl: number): T | null {
-    return getCached(key, ttl);
+    const entry = cache.get(key) as CacheEntry<T> | undefined;
+    if (!entry) return null;
+    if (Date.now() - entry.timestamp > ttl) {
+      cache.delete(key);
+      return null;
+    }
+    return entry.data;
   }
 
   static set<T>(key: string, data: T, ttl: number): void {
-    setCache(key, data, ttl);
+    if (cache.has(key)) cache.delete(key);
+    evictIfNeeded();
+    cache.set(key, { data, timestamp: Date.now(), ttl });
   }
 
+  /**
+   * Invalidate entries whose path matches `pattern`.
+   *   - exact path match:  "/api/events"      -> "/api/events", "/api/events?..."
+   *   - subtree match:     "/api/events"      -> also "/api/events/123", "/api/events/show?id=1"
+   * Query strings on the pattern are ignored; all query variants of a matched
+   * path are invalidated.
+   */
   static clear(pattern?: string): void {
     if (!pattern) {
       cache.clear();
       return;
     }
-    const normalizedPattern = pattern.toLowerCase();
+    const qIdx = pattern.indexOf("?");
+    const normalized = (qIdx === -1 ? pattern : pattern.slice(0, qIdx))
+      .replace(/\/+$/, "")
+      .toLowerCase();
     for (const key of cache.keys()) {
-      const separatorIdx = key.indexOf(":");
-      if (separatorIdx < 0) continue;
-      const pathPart = key.slice(separatorIdx + 1);
-      const questionIdx = pathPart.indexOf("?");
-      const path = questionIdx >= 0 ? pathPart.slice(0, questionIdx) : pathPart;
-      const pathLower = path.toLowerCase();
-      const patternSegments = normalizedPattern.split("/").filter(Boolean);
-      const pathSegments = pathLower.split("/").filter(Boolean);
-      let match = true;
-      for (let i = 0; i < patternSegments.length; i++) {
-        if (patternSegments[i] !== pathSegments[i]) {
-          match = false;
-          break;
-        }
-      }
-      if (match) {
+      const parts = keyParts(key);
+      if (!parts) continue;
+      const pathPart = parts[3].split("?")[0].toLowerCase();
+      if (
+        pathPart === normalized ||
+        pathPart.startsWith(normalized + "/")
+      ) {
         cache.delete(key);
       }
     }

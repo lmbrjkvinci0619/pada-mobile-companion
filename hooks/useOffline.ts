@@ -17,11 +17,9 @@ function logTransition(
   prev: boolean | null,
   next: boolean | null
 ): void {
-  if (prev === null) return;
-  if (prev === false && next === true) {
-    console.log("Network restored");
-  } else if (prev === true && next === false) {
-    console.log("Network lost");
+  if (__DEV__) {
+    if (prev === false && next === true) console.log("[net] restored");
+    else if (prev === true && next === false) console.log("[net] lost");
   }
 }
 
@@ -44,7 +42,7 @@ export function useOffline(): UseOfflineResult {
       const next = await NetInfo.fetch();
       applyState(next);
     } catch (err) {
-      console.warn("Failed to query connectivity:", err);
+      if (__DEV__) console.warn("Failed to query connectivity:", err);
     }
   }, [applyState]);
 

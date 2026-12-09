@@ -11,10 +11,12 @@ It communicates with the TopScore REST API at `https://pada.usetopscore.com`.
 |------|---------|
 | `docs/topscore_api.md` | **Source of truth** for TopScore API behavior |
 | `lib/apiClient.ts` | HTTP client (GET/POST, auth, response unwrapping) |
-| `lib/apiCsrf.ts` | HMAC-SHA256 CSRF signature for Basic Auth POST |
+| `lib/api/cache.ts` | Variant-aware in-memory GET cache (LRU, per-user) |
+| `lib/api/retry.ts` | Retry policy, `Retry-After` handling, abortable sleep |
 | `lib/endpointCatalog.ts` | Single source of truth for endpoint verification status |
-| `lib/urlUtils.ts` | URL construction helpers |
-| `services/auth.ts` | OAuth2 login, token storage, refresh |
+| `lib/urlUtils.ts` | URL construction helpers + in-app browser host allowlist |
+| `services/auth.ts` | Token-broker auth client (login, refresh, logout) |
+| `supabase/functions/topscore-token/index.ts` | Server-side OAuth broker (holds client_id/secret) |
 | `services/topscore.ts` | All TopScore API calls (events, teams, games, etc.) |
 | `lib/mappers/topscore.ts` | Raw API response → typed domain models |
 
@@ -23,9 +25,10 @@ It communicates with the TopScore REST API at `https://pada.usetopscore.com`.
 - **Only GET and POST** are supported — no PUT/PATCH/DELETE.
 - Single-resource lookups use query params: `/api/events?id=X` NOT `/api/events/{id}`.
 - Response wrapper: `{ status: number, count: number, result: T|T[], errors: [] }`.
-- `auth_token` = Basic Auth client ID (GET requests). `api_csrf` = HMAC-SHA256 signature (POST requests).
-- OAuth2 preferred in production (Bearer token in `Authorization` header).
-- Signature validity: 1 hour. Nonce: min 10 chars (code uses 16).
+- **OAuth2 only.** The app sends `Authorization: Bearer <access_token>`. Basic Auth
+  (`auth_token` query param) and the `api_csrf` HMAC signer have been removed.
+- The OAuth `client_id`/`client_secret` live only in Supabase secrets and are used
+  by the `topscore-token` edge function. Never reintroduce them into the app.
 
 ## Code Style
 
@@ -49,24 +52,38 @@ It communicates with the TopScore REST API at `https://pada.usetopscore.com`.
 
 - Unit tests: Jest. Mock `global.fetch` directly — do not use MSW.
 - Test file location: same directory as the module, `*.test.ts` or `*.test.tsx`.
-- Cover: response unwrapping, error paths, CSRF signature generation, URL normalization.
+- Cover: response unwrapping, error paths, cache isolation, retry/Retry-After handling,
+  URL normalization, token-broker requests, date parsing.
+- End-to-end: Maestro flows in `e2e/`. Credentials come from `MAESTRO_TEST_EMAIL` /
+  `MAESTRO_TEST_PASSWORD` — never hardcode them.
 
 ## Environment Variables
 
-Prefix: `EXPO_PUBLIC_TOPSCORE_*` for client-visible vars. Never log or expose `TOPSCORE_CLIENT_SECRET` in client code.
+Client-visible vars use the `EXPO_PUBLIC_` prefix (`EXPO_PUBLIC_TOPSCORE_BASE_URL`,
+`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_PROJECT_ID`,
+`EXPO_PUBLIC_USE_MOCK_DATA`). Server-side secrets (`TOPSCORE_CLIENT_ID`,
+`TOPSCORE_CLIENT_SECRET`, `NOTIFY_FUNCTION_SECRET`, `EXPO_ACCESS_TOKEN`) belong in
+Supabase secrets or CI — never in `.env` files that reach the bundle.
 
 ## Architecture Notes
 
-- **Auth**: Token stored in `expo-secure-store`. `memoryTokens` for session-only (non-persistent) mode.
-- **Cache**: In-memory Map in `apiClient.ts`. Cleared on auth change.
+- **Auth**: Tokens are obtained from the `topscore-token` edge function and stored in
+  `expo-secure-store`. `memoryTokens` for session-only (non-persistent) mode. A session
+  generation counter invalidates in-flight refreshes after logout.
+- **Cache**: In-memory Map in `lib/api/cache.ts`, keyed by method + raw/data variant +
+  user context. Cleared on auth change.
 - **Deduplication**: In-flight GET requests share a Promise for the same cache key.
-- **Retry**: 5xx → exponential backoff (2 attempts). 429 → honors `Retry-After` header. 401 → token refresh + retry (OAuth2 only). 419 → CSRF regeneration + retry.
+- **Retry**: 5xx → exponential backoff (2 attempts). 429 → honors `Retry-After` (clamped
+  to 60s). 401 → forced token refresh + one retry. 4xx (except 408/429) → no retry.
 - **Abortion**: All API calls accept `AbortSignal`. Cleanup in `finally` block.
+- **Supabase writes**: edge functions only. `user_preferences` and `user_push_tokens`
+  have no anon write path.
 
 ## DO NOT
 
 - Do not add `// HACK`, `// FIXME`, or `// BUG` comments — either fix or open an issue.
 - Do not commit credentials, tokens, or real API keys.
+- Do not put the TopScore `client_id`/`client_secret` in the app bundle.
 - Do not use `_method` override for write operations unless absolutely necessary and documented.
 - Do not call speculative endpoints from production UI paths without guards.
 - Do not change `lib/endpointCatalog.ts` verification statuses without running the verification script (`node scripts/verify-endpoints.js`) against a live TopScore server.

@@ -21,8 +21,11 @@ export function Pivot<T extends string>({
   onChange,
   className,
 }: PivotProps<T>) {
-  const [internal, setInternal] = useState<T>(items[0]?.key as T);
-  const active = value ?? internal;
+  const [internal, setInternal] = useState<T | undefined>(items[0]?.key);
+  const requested = value ?? internal;
+  // Fall back to the first item when the controlled/uncontrolled key no longer
+  // exists (e.g. the items list shrank) instead of rendering nothing selected.
+  const active = items.some((i) => i.key === requested) ? requested : items[0]?.key;
 
   return (
     <View className={cn("border-b border-surface-border bg-bg", className)}>
@@ -92,12 +95,7 @@ export function PivotPanorama({
                 accessibilityLabel={`${unread} unread`}
               />
             ) : null}
-            <Title
-              numberOfLines={1}
-              style={/pada/i.test(title) ? { textTransform: "none" } : undefined}
-            >
-              {/pada/i.test(title) ? title.toLowerCase().replace(/pada/gi, "PADA") : title}
-            </Title>
+            <Title numberOfLines={1}>{title}</Title>
           </View>
           {subtitle && (
             <Eyebrow tone="secondary" className="mt-2">

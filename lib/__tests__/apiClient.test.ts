@@ -1,51 +1,141 @@
 /**
- * Test suite for apiClient GET requests with Basic Auth token appended.
+ * Tests for apiClient request behavior: auth header injection, envelope
+ * unwrapping, and OAuth2 bearer flow (Basic Auth was removed — the client
+ * secret no longer ships in the app).
  */
 
-let apiClient: any;
-let TOPSCORE_USE_OAUTH2: boolean;
-let TOPSCORE_CLIENT_ID: string;
+jest.mock("@/services/auth", () => ({
+  getValidAccessToken: jest.fn(async () => "test-access-token"),
+}));
 
-// Mock fetch globally
+import { apiClient, clearCache } from "../apiClient";
+import { getValidAccessToken } from "@/services/auth";
+
 global.fetch = jest.fn();
+const fetchMock = global.fetch as jest.Mock;
 
-function mockFetchResponse(data: any, status = 200) {
-  (global.fetch as jest.Mock).mockResolvedValueOnce({
+function mockFetchResponse(
+  data: unknown,
+  status = 200,
+  headers: Record<string, string> = {}
+) {
+  fetchMock.mockResolvedValueOnce({
     ok: status >= 200 && status < 300,
     status,
     json: async () => data,
     text: async () => JSON.stringify(data),
-    headers: { get: () => null },
+    headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
   });
 }
 
-describe('apiClient GET with Basic Auth', () => {
-  let originalUseOAuth: boolean;
-  let originalClientId: string;
+beforeEach(() => {
+  clearCache();
+  fetchMock.mockReset();
+  jest.clearAllMocks();
+});
 
-  beforeAll(() => {
-    originalUseOAuth = TOPSCORE_USE_OAUTH2;
-    originalClientId = TOPSCORE_CLIENT_ID;
-    (process.env as any).EXPO_PUBLIC_TOPSCORE_USE_OAUTH2 = 'false';
-    (process.env as any).EXPO_PUBLIC_TOPSCORE_CLIENT_ID = 'test-client-id';
-    jest.resetModules();
-    const mod = require('@/lib/apiClient');
-    apiClient = mod.apiClient;
-    TOPSCORE_USE_OAUTH2 = mod.TOPSCORE_USE_OAUTH2;
-    TOPSCORE_CLIENT_ID = mod.TOPSCORE_CLIENT_ID;
+describe("apiClient", () => {
+  it("attaches the OAuth2 bearer token to requests", async () => {
+    mockFetchResponse({ status: 200, count: 0, result: [] });
+
+    await apiClient.get("/api/teams");
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers.Authorization).toBe("Bearer test-access-token");
+    expect(getValidAccessToken).toHaveBeenCalled();
   });
 
-  afterAll(() => {
-    (process.env as any).EXPO_PUBLIC_TOPSCORE_USE_OAUTH2 = originalUseOAuth ? 'true' : 'false';
-    (process.env as any).EXPO_PUBLIC_TOPSCORE_CLIENT_ID = originalClientId;
+  it("unwraps the TopScore envelope for GET requests", async () => {
+    mockFetchResponse({ status: 200, count: 1, result: [{ id: 42 }] });
+
+    const result = await apiClient.get<Array<{ id: number }>>("/api/events");
+
+    expect(result).toEqual([{ id: 42 }]);
   });
 
-  it('appends auth_token to GET URL', async () => {
-    const dummyData = { status: 200, count: 0, result: [] };
-    mockFetchResponse(dummyData);
-    const result = await apiClient.get('/api/test', {});
-    expect(result).toEqual(dummyData.result);
-    const calledUrl = (global.fetch as jest.Mock).mock.calls[0][0] as string;
-    expect(calledUrl).toContain('auth_token=test-client-id');
+  it("never puts credentials in the query string", async () => {
+    mockFetchResponse({ status: 200, count: 0, result: [] });
+
+    await apiClient.get("/api/teams");
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(String(url)).not.toContain("auth_token");
+    expect(String(url)).not.toContain("api_csrf");
+  });
+
+  it("sends JSON bodies and parses the envelope on POST", async () => {
+    mockFetchResponse({ status: 200, result: { ok: true } });
+
+    await apiClient.post("/api/feedback", { subject: "hi" });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body as string)).toEqual({ subject: "hi" });
+  });
+
+  it("refreshes the token and retries once after a 401", async () => {
+    mockFetchResponse({ errors: [{ message: "expired" }] }, 401);
+    mockFetchResponse({ status: 200, count: 0, result: [] });
+
+    const result = await apiClient.get("/api/teams");
+
+    expect(result).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getValidAccessToken).toHaveBeenCalledWith({ forceRefresh: true });
+  });
+
+  it("keeps raw and unwrapped responses in separate cache entries", async () => {
+    mockFetchResponse({ status: 200, count: 1, result: [{ id: 42 }] });
+
+    const unwrapped = await apiClient.get<Array<{ id: number }>>("/api/persons/me");
+    expect(unwrapped).toEqual([{ id: 42 }]);
+
+    mockFetchResponse({ status: 200, count: 1, result: [{ id: 42 }] });
+
+    const raw = await apiClient.getRaw<{ result: unknown }>("/api/persons/me");
+    expect(raw).toEqual({ status: 200, count: 1, result: [{ id: 42 }] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects with a NetworkError when the caller aborts", async () => {
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const fail = () => {
+            const error = new Error("Aborted");
+            error.name = "AbortError";
+            reject(error);
+          };
+          if (init.signal?.aborted) {
+            fail();
+            return;
+          }
+          init.signal?.addEventListener("abort", fail);
+        })
+    );
+
+    const controller = new AbortController();
+    const pending = apiClient.get("/api/teams", { signal: controller.signal });
+    controller.abort();
+
+    await expect(pending).rejects.toThrow("Request aborted");
+  });
+
+  it("emulates DELETE with the documented _method override", async () => {
+    mockFetchResponse({ status: 200, result: { success: true } });
+
+    await apiClient.delete("/api/teams/1/roster/2");
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ _method: "DELETE" });
+  });
+
+  it("does not expose PUT/PATCH helpers", () => {
+    const client = apiClient as unknown as Record<string, unknown>;
+    expect(client.put).toBeUndefined();
+    expect(client.patch).toBeUndefined();
   });
 });

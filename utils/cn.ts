@@ -1,4 +1,6 @@
-// Simple cn() utility — merges Tailwind class strings
+import { twMerge } from "tailwind-merge";
+
+/** Merge conditional class names, resolving Tailwind conflicts in favor of the last argument. */
 export function cn(...classes: (string | undefined | null | false)[]): string {
-  return classes.filter(Boolean).join(" ");
+  return twMerge(classes.filter(Boolean).join(" "));
 }

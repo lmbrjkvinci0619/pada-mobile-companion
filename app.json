@@ -40,12 +40,6 @@
           "sounds": []
         }
       ],
-      [
-        "expo-calendar",
-        {
-          "calendarPermission": "Allow PADA Buddy to access your calendar to export game schedules."
-        }
-      ],
       "expo-image",
       "expo-asset"
     ],

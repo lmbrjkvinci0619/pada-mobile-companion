@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback } from "react";
 import { View, ScrollView, Alert, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, type Href } from "expo-router";
@@ -16,11 +16,14 @@ import { LoaderBar } from "@/components/ui/LoaderBar";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Title, Body, EyebrowTight } from "@/components/ui";
 import { EXTERNAL_URLS, openUrl } from "@/lib/urlUtils";
+import Constants from "expo-constants";
+
+const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
 export default function UserSettingsScreen() {
   useAuthRedirect();
   const colors = useColors();
-  const { user, isAuthenticated, refreshUser } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const { data: liveUser, isLoading, refetch } = useUser({
     queryKey: ["auth", "user"],
     enabled: isAuthenticated,
@@ -33,17 +36,11 @@ export default function UserSettingsScreen() {
   });
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    if (liveUser) {
-      void refreshUser();
-    }
-  }, [liveUser?.id]);
-
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refreshUser()]);
+    await refetch();
     setRefreshing(false);
-  }, [refetch, refreshUser]);
+  }, [refetch]);
 
   const handleLogout = () => {
     Alert.alert(
@@ -188,7 +185,7 @@ export default function UserSettingsScreen() {
 
         <View className="items-center pb-8">
           <EyebrowTight tone="muted" className="tracking-[0.2em]">
-            PADA mobile companion v1.0.0
+            PADA mobile companion v{appVersion}
           </EyebrowTight>
         </View>
       </ScrollView>

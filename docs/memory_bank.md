@@ -12,15 +12,15 @@
 ## 2. Tech Stack
 | Layer | Technology | Version |
 |------|------------|---------|
-| Runtime | **React Native** (0.81.5) + **Expo** (~54.0.33) |
-| UI | **NativeWind** (Tailwind preset), **Expo‑Google‑Fonts** (Inter) |
-| State | **Zustand** (5.0.12) |
-| Data fetching | **@tanstack/react-query** (5.100.9) |
-| Language | **TypeScript** (~5.9.2) |
-| Backend services | **TopScore API** (OAuth2) – read‑only; **Supabase** (PostgreSQL + Edge Functions) |
+| Runtime | **React Native** (0.88.1) + **Expo** (~58.1.1) |
+| UI | **NativeWind** (5.0.0-rc.2), **react-native-css** (4.0.0-rc.1), **Expo‑Google‑Fonts** (Inter) |
+| State | **Zustand** (5.1.x) |
+| Data fetching | **@tanstack/react-query** (5.107.x) |
+| Language | **TypeScript** (strict) |
+| Backend services | **TopScore API** (OAuth2 via server-side broker) – read‑only; **Supabase** (PostgreSQL + Edge Functions) |
 | Storage | **expo‑secure‑store**, **@react-native‑async‑storage** |
 | Notifications | **expo‑notifications** (push via Expo push service) |
-| Testing | **jest**, **detox**, **maestro** |
+| Testing | **jest**, **maestro** |
 | Build & Deploy | **eas-cli**, **expo‑prebuild** |
 
 ---
@@ -28,45 +28,53 @@
 ## 3. Environment Variables & Configuration
 ### .env.example
 ```
-EXPO_PUBLIC_TOPSCORE_CLIENT_ID=your_topscore_client_id
-EXPO_PUBLIC_TOPSCORE_CLIENT_SECRET=your_topscore_client_secret
 EXPO_PUBLIC_TOPSCORE_BASE_URL=https://pada.usetopscore.com
 EXPO_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-publishable-anon-key
+# EXPO_PUBLIC_PROJECT_ID=
+# EXPO_PUBLIC_USE_MOCK_DATA=false
 ```
+The TopScore OAuth `client_id`/`client_secret` are **server-side only** and live in
+Supabase secrets (`TOPSCORE_CLIENT_ID`, `TOPSCORE_CLIENT_SECRET`). They are never
+shipped in the app bundle.
+
 ### constants/config.ts (runtime defaults & constants)
 - `TOPSCORE_BASE_URL` – fallback to `https://pada.usetopscore.com`
-- `TOPSCORE_OAUTH_URL` – `${TOPSCORE_BASE_URL}/api/oauth/server`
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY` – pulled from env.
 - Cache TTLs (userProfile 24h, schedule 1h, roster 6h, registrations 2h, teams 6h).
 - `SESSION_DURATION_DAYS = 30`
 - Pagination `PAGE_SIZE = 20`
-- Brand strings (`APP_NAME = "PadaHub"`, `APP_VERSION = "1.0.0"`)
+- Brand strings (`APP_NAME = "PADA Buddy"`, `APP_VERSION = "1.0.0"`)
 - Sport constants (`SPORT_NAME = "Ultimate Frisbee"`, `SPORT_EMOJI = "🥏"`).
 
 ---
 
-## 4. Mock Data Mode
-- Flag: `USE_MOCK_DATA = process.env.EXPO_PUBLIC_USE_MOCK_DATA === "true"` (defined in `constants/mockData.ts`).
-- When enabled, **all TopScore service calls** return static fixtures defined in the same file:
-  - `MOCK_USER`, `MOCK_TEAMS`, `MOCK_TEAM_MEMBERS`, `MOCK_EVENTS`, `MOCK_REGISTRATIONS`, `MOCK_ANNOUNCEMENTS`, `MOCK_ARTICLES`.
-- UI warns with a yellow banner (`MockDataWarning` component) when active.
+## 4. Mock Data Mode (removed)
+- Mock data mode was removed: the fixtures were never wired into the service layer, so
+  `EXPO_PUBLIC_USE_MOCK_DATA` did nothing.
+- `constants/mockData.ts` now only exposes `USE_MOCK_DATA`, and the root layout shows a
+  warning banner when the obsolete flag is set. The app always calls the live API.
 
 ---
 
 ## 5. Authentication & Authorization
-### OAuth2 Flow (`services/auth.ts`)
-1. `loginWithCredentials(email, password, rememberMe)` posts form‑urlencoded body to `TOPSCORE_OAUTH_URL` with client_id/secret.
-2. On success stores `accessToken`, optional `refreshToken`, and calculated `expiresAt`.
+### Token‑broker OAuth2 flow (`services/auth.ts` + `supabase/functions/topscore-token`)
+1. `loginWithCredentials(email, password, rememberMe)` POSTs `{ grant_type: "password", username, password }`
+   to the `topscore-token` Supabase edge function. The edge function owns the TopScore
+   `client_id`/`client_secret` and forwards the grant upstream.
+2. On success the app stores `accessToken`, optional `refreshToken`, and calculated `expiresAt`.
    - If `rememberMe` → `SecureStore` (`padahub_tokens`); else kept in-memory (`memoryTokens`).
-3. Rate‑limit per email using helpers in `lib/validation` (not shown here). Excess attempts return a friendly message.
-4. Token refresh (`getValidAccessToken`) uses stored refresh token; on failure clears credentials.
-5. `saveTokens`, `loadTokens`, `clearTokens`, `saveUser`, `loadUser` all use `expo-secure-store` with keys `padahub_tokens` & `padahub_user`.
+3. Rate‑limit per email using helpers in `lib/validation`. Excess attempts return a friendly message.
+4. Token refresh (`getValidAccessToken`) uses the stored refresh token via the broker; on a 401/403 it
+   clears credentials, on a network/5xx it leaves the session intact and retries later.
+5. An `authGeneration` counter is bumped by `clearTokens()`, so a refresh that was already in flight when the
+   user signed out can never write tokens back.
+6. `saveTokens`, `loadTokens`, `clearTokens`, `saveUser`, `loadUser` all use `expo-secure-store` with keys `padahub_tokens` & `padahub_user`.
 
 ### Auth Store (`store/authStore.ts`)
 - Zustand store exposing `user`, `isAuthenticated`, `isLoading`, `error` plus actions `initialize`, `login`, `logout`, `refreshUser`.
 - On app start (`initialize`) it loads cached tokens/user, validates, optionally fetches fresh user via `fetchCurrentUser`.
-- `logout` clears tokens, query cache, API cache, push token registrations, and rate‑limit data.
+- `logout` clears tokens, query cache, API cache, push token registrations, settings, and rate‑limit data.
 
 ---
 
@@ -78,12 +86,14 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
 ---
 
 ## 7. API Integration – TopScore (`services/topscore.ts`)
-- Central façade exposing async functions for every TopScore endpoint:
-  - `fetchCurrentUser`, `fetchUserById`, `updateProfile`
-  - Team operations: `fetchTeams`, `fetchTeam`, `fetchTeamRoster`, `updateTeamMemberRole`, `removeTeamMember`
-  - Event operations: `fetchEvents`, `fetchEvent`, `fetchUpcomingEvents`, `fetchPastEvents`, `fetchEventAttendance`, `reportScore`, `updateScore`
-  - Registrations, Articles, Waivers, Polls, Mail, Notifications, Brackets, Attendance Surveys, Roster Management, etc.
-- Each call routes through **apiClient** and uses `isMockEnabled()` to return fixtures when mock mode is active.
+- Central façade exposing async functions for the TopScore endpoints the app actually uses:
+  - `fetchCurrentUser` (`GET /api/persons/me` — the only person endpoint that exists)
+  - Team operations: `fetchTeams`, `fetchTeam`, `fetchTeamRoster`, `fetchStandingRoster`, `fetchActiveRoster`, `fetchTeamStats`
+  - Event operations: `fetchEvents`, `fetchEvent`, `fetchUpcomingEvents`, `fetchPastEvents`, `fetchEventAttendance`, `fetchGameById`, `reportScore`, `updateScore`
+  - Registrations, notifications, brackets, attendance surveys, and roster settings.
+- Speculative endpoints (family, memberships, waivers, polls, mail, practices) were removed: they had no callers
+  and had never been verified against a live server. See `lib/endpointCatalog.ts` for status.
+- Each call routes through **apiClient**. There is no mock path — the app always calls the live API.
 - Helper “parallel” fetch functions (`fetchDashboardData`, `fetchTeamDetailData`, `fetchEventDetailData`) combine multiple calls with `Promise.all` for UI dashboards.
 
 ---
@@ -91,10 +101,14 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
 ## 8. API Client (`lib/apiClient.ts`)
 - Base URL from `TOPSCORE_BASE_URL`.
 - Automatic **Auth header** injection via `getValidAccessToken`.
-- **GET** requests are cached for 60 s (`responseCache`). In‑flight deduplication via `inFlightRequests` map.
-- Retries: up to 2 retries with exponential back‑off (`RETRY_DELAY_BASE = 1000ms`).
+- **GET** requests are cached for 60 s in `lib/api/cache.ts`, keyed by method + raw/data variant + user context.
+  In‑flight deduplication shares a Promise per cache key.
+- Retries: up to 2 retries with exponential back‑off (`baseDelay = 1000ms`); 429 honors `Retry-After` (clamped to 60 s).
+  A 401 forces one token refresh and one retry. Other 4xx responses are not retried.
 - Errors wrapped in custom classes (`ApiError`, `AuthError`, `NetworkError`).
-- Exported helpers: `apiClient.{get,post,put,delete}`, `isMockEnabled()`, `batchRequests()`, `clearCache()`, `invalidateCache(pattern?)`.
+- Exported helpers: `apiClient.{get,getRaw,getWithMeta,post}`, `clearCache()`,
+  `invalidateCache(pattern?)`, `setCacheUserContext()`. There are no `put`/`patch`/`delete` helpers — the
+  TopScore API is GET/POST only and `_method` overrides are not used.
 
 ---
 
@@ -107,10 +121,11 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
 
 ## 10. Announcement Service (`services/announcements.ts`)
 - **Local hide state** stored in `AsyncStorage` (`hidden_announcements`). Functions: `hideAnnouncement`, `unhideAnnouncement`, `isAnnouncementHidden`, `clearHiddenAnnouncements`.
-- **Fetching** (`fetchAnnouncements(userId)`) joins Supabase `team_members` to resolve the user's team IDs, then queries the `announcements` table with:
+- **Fetching** (`fetchAnnouncements(userId)`) queries the `announcements` table with:
   - Visibility filter (`expires_at` null or future)
   - Target filter (league/division/team based on the user’s teams)
   - Excludes hidden IDs.
+  The read-receipt join was removed — `announcement_reads` has no world-readable RLS policy.
 - Returns pagination‑compatible object with `data` array and `pagination` meta.
 - **Mark read** – upserts a row in `announcement_reads`.
 - **Create** – invokes Supabase Edge Function `create-announcement` with a TopScore token for auth.
@@ -190,7 +205,6 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
   - `web` – `expo start --web`
   - `test` – `jest`
   - `test:e2e` – Maestro test runner, `test:e2e:all` for all.
-  - `detox:*` – build/run Detox iOS tests.
 - **EAS** (`eas.json` present) – used for production builds and OTA updates.
 - **Pre‑build** steps: `npx expo prebuild` then native builds.
 
@@ -198,8 +212,10 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=your-jwt-anon-key
 
 ## 17. Testing
 - **Jest** – unit tests under `__tests__` (e.g., `components/ui/__tests__/Button.test.tsx`, `services/__tests__/topscore.test.ts`).
-- **Detox** – native end‑to‑end tests (`e2e/login-flow.yaml`).
-- **Maestro** – lightweight e2e harness for CI.
+- **Maestro** – the e2e harness (`e2e/login-flow.yaml`). Credentials come from
+  `MAESTRO_TEST_EMAIL` / `MAESTRO_TEST_PASSWORD`.
+- **CI** – `.github/workflows/ci.yml` runs typecheck, unit tests, and a secret scan.
+- Detox was removed; `.detoxrc.js` is no longer used.
 
 ---
 

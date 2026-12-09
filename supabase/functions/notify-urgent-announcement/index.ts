@@ -6,18 +6,9 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const EXPO_ACCESS_TOKEN = Deno.env.get("EXPO_ACCESS_TOKEN");
 const NOTIFY_FUNCTION_SECRET = Deno.env.get("NOTIFY_FUNCTION_SECRET");
 const TOPSCORE_BASE_URL = Deno.env.get("EXPO_PUBLIC_TOPSCORE_BASE_URL") ?? "https://pada.usetopscore.com";
-const TS_CLIENT_ID = Deno.env.get("TOPSCORE_CLIENT_ID") ?? Deno.env.get("EXPO_PUBLIC_TOPSCORE_CLIENT_ID");
-const TS_CLIENT_SECRET = Deno.env.get("TOPSCORE_CLIENT_SECRET") ?? Deno.env.get("EXPO_PUBLIC_TOPSCORE_CLIENT_SECRET");
-
-interface AnnouncementRecord {
-  id: string;
-  title: string;
-  content: string;
-  announcement_type: string;
-  target_type: string;
-  target_id: string;
-  is_urgent: boolean;
-}
+// Server-side secrets only — never fall back to EXPO_PUBLIC_* values.
+const TS_CLIENT_ID = Deno.env.get("TOPSCORE_CLIENT_ID");
+const TS_CLIENT_SECRET = Deno.env.get("TOPSCORE_CLIENT_SECRET");
 
 interface PushTokenRecord {
   topscore_person_id: string;
@@ -28,14 +19,29 @@ interface PushTokenRecord {
 // callable by the public, so every caller must prove it is either the
 // service-role backend (create-announcement / a database webhook configured
 // with the shared secret) — never the anon key.
-function isAuthorized(req: Request): boolean {
-  if (SUPABASE_SERVICE_ROLE_KEY && req.headers.get("authorization") === `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`) {
+async function isAuthorized(req: Request): Promise<boolean> {
+  if (SUPABASE_SERVICE_ROLE_KEY && (await timingSafeEqual(req.headers.get("authorization") ?? "", `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`))) {
     return true;
   }
-  if (NOTIFY_FUNCTION_SECRET && req.headers.get("x-notify-secret") === NOTIFY_FUNCTION_SECRET) {
+  if (NOTIFY_FUNCTION_SECRET && (await timingSafeEqual(req.headers.get("x-notify-secret") ?? "", NOTIFY_FUNCTION_SECRET))) {
     return true;
   }
   return false;
+}
+
+/** Constant-time string comparison to avoid leaking secrets via timing. */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const viewA = new Uint8Array(hashA);
+  const viewB = new Uint8Array(hashB);
+  if (viewA.length !== viewB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < viewA.length; i++) diff |= viewA[i] ^ viewB[i];
+  return diff === 0;
 }
 
 const TS_HEADERS = { "User-Agent": "Pada.org Mobile App/1.0" };
@@ -291,7 +297,7 @@ async function resolveRecipientIds(
 }
 
 serve(async (req) => {
-  if (!isAuthorized(req)) {
+  if (!(await isAuthorized(req))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
@@ -300,21 +306,26 @@ serve(async (req) => {
 
   try {
     const payload = await req.json();
-    const announcement: AnnouncementRecord | undefined = payload.record ?? payload.announcement;
     // Author's TopScore token, supplied by create-announcement. Lets the
     // resolver read registrations/rosters with the author's own permissions
     // (e.g. coordinators can list event registrations).
     const authorToken: string | undefined =
       typeof payload.topscoreToken === "string" && payload.topscoreToken.length > 0 ? payload.topscoreToken : undefined;
 
-    if (!announcement || !announcement.id) {
-      return new Response(JSON.stringify({ error: "No announcement record found" }), {
+    // Never trust a caller-supplied announcement record: re-read it from the
+    // database so a leaked webhook secret cannot fabricate titles/targets.
+    const announcementId: string | undefined =
+      payload?.record?.id ?? payload?.announcement_id ?? payload?.announcement?.id;
+
+    if (!announcementId || typeof announcementId !== "string") {
+      return new Response(JSON.stringify({ error: "No announcement id found in payload" }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
       });
     }
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      console.error("notify-urgent-announcement: missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
       return new Response(JSON.stringify({ error: "Function is not configured" }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
@@ -322,6 +333,20 @@ serve(async (req) => {
     }
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    const { data: announcement, error: loadError } = await supabase
+      .from("announcements")
+      .select("id, title, content, announcement_type, target_type, target_id, is_urgent")
+      .eq("id", announcementId)
+      .single();
+
+    if (loadError || !announcement) {
+      console.error("notify-urgent-announcement: announcement not found:", announcementId, loadError?.message);
+      return new Response(JSON.stringify({ error: "Announcement not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
     const targetType = announcement.target_type;
     const targetId = announcement.target_id;
@@ -361,7 +386,7 @@ serve(async (req) => {
     for (let i = 0; i < userIdsWithTokens.length; i += IN_CHUNK) {
       const { data, error: prefsError } = await supabase
         .from("user_preferences")
-        .select("topscore_person_id, push_enabled, quiet_hours_start, quiet_hours_end, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
+        .select("topscore_person_id, push_enabled, quiet_hours_start, quiet_hours_end, quiet_hours_timezone, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
         .in("topscore_person_id", userIdsWithTokens.slice(i, i + IN_CHUNK));
       if (prefsError) {
         throw new Error(`Failed to fetch user preferences: ${prefsError.message}`);
@@ -372,10 +397,22 @@ serve(async (req) => {
     const prefMap = new Map(preferences.map((p) => [p.topscore_person_id, p]));
 
     const enabledTokens: PushTokenRecord[] = [];
-    // NOTE: quiet hours are compared in UTC. We do not store each user's timezone,
-    // so quiet hours are interpreted as UTC until a timezone column is added.
     const now = new Date();
-    const currentTime = now.toISOString().slice(11, 16); // HH:MM UTC
+    // Quiet hours are wall-clock times in the user's own timezone (IANA name
+    // stored with their preferences). Falls back to UTC when unset/invalid.
+    const timeInZone = (tz: unknown): string => {
+      const zone = typeof tz === "string" && tz ? tz : "UTC";
+      try {
+        return new Intl.DateTimeFormat("en-GB", {
+          timeZone: zone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(now);
+      } catch {
+        return now.toISOString().slice(11, 16);
+      }
+    };
 
     for (const token of tokens) {
       const pref = prefMap.get(token.topscore_person_id);
@@ -387,6 +424,7 @@ serve(async (req) => {
       if (announcementType === "pada_org" && pref?.pada_org_announcements_enabled === false) continue;
 
       if (pref?.quiet_hours_start && pref?.quiet_hours_end) {
+        const currentTime = timeInZone((pref as { quiet_hours_timezone?: string | null }).quiet_hours_timezone);
         const start = String(pref.quiet_hours_start).slice(0, 5);
         const end = String(pref.quiet_hours_end).slice(0, 5);
         const inQuietHours = start <= end
@@ -468,8 +506,7 @@ serve(async (req) => {
     });
   } catch (error) {
     console.error("Push notification error:", error);
-    const message = error instanceof Error ? error.message : String(error);
-    return new Response(JSON.stringify({ error: message }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });

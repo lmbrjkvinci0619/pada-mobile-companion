@@ -176,8 +176,12 @@ ALTER TABLE feedback ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Anyone can read announcements" ON announcements;
 DROP POLICY IF EXISTS "No direct inserts for announcements" ON announcements;
+DROP POLICY IF EXISTS "Read non-expired announcements" ON announcements;
 
-CREATE POLICY "Anyone can read announcements" ON announcements FOR SELECT USING (true);
+-- Expired announcements are not visible to anonymous readers; the edge
+-- functions (service role) still see everything.
+CREATE POLICY "Read non-expired announcements" ON announcements
+  FOR SELECT USING (expires_at IS NULL OR expires_at > now());
 CREATE POLICY "No direct inserts for announcements" ON announcements FOR INSERT WITH CHECK (false);
 
 -- Indexes for announcements
@@ -191,16 +195,16 @@ CREATE INDEX IF NOT EXISTS idx_announcements_author_id ON announcements(author_i
 -- 5. Announcement Reads
 -- The app talks to Supabase with the anon key and carries NO Supabase JWT
 -- (identity comes from the TopScore OAuth token, which Supabase cannot see),
--- so JWT-claim-based policies would block every client read/write.
--- Read receipts are non-sensitive (which person read which announcement id),
--- so we allow anonymous SELECT and INSERT. No UPDATE/DELETE is granted.
+-- so per-user row-level policies are not possible. To avoid exposing who
+-- read which announcement, anonymous readers get INSERT only — no SELECT,
+-- UPDATE, or DELETE. Read receipts are write-only from the client; the app
+-- tracks read state locally, and aggregate reads (if ever needed) should go
+-- through an edge function with the service role.
 ALTER TABLE announcement_reads ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Anyone can manage their own reads" ON announcement_reads;
 DROP POLICY IF EXISTS "Users manage own announcement reads" ON announcement_reads;
 DROP POLICY IF EXISTS "Anyone can read announcement reads" ON announcement_reads;
 DROP POLICY IF EXISTS "Anyone can insert announcement reads" ON announcement_reads;
-CREATE POLICY "Anyone can read announcement reads" ON announcement_reads
-  FOR SELECT USING (true);
 CREATE POLICY "Anyone can insert announcement reads" ON announcement_reads
   FOR INSERT WITH CHECK (true);
 
@@ -224,19 +228,49 @@ ALTER TABLE user_push_tokens ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can manage their own push tokens" ON user_push_tokens;
 DROP POLICY IF EXISTS "Users manage own push tokens" ON user_push_tokens;
 
--- 8. Feedback - anonymous inserts only, rows are never readable from the client
+-- 8. Feedback - anonymous inserts only, rows are never readable from the client.
+-- Length limits are enforced here (not just client-side) so the table cannot be
+-- used as an anonymous dumping ground.
 ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Anyone can submit feedback" ON feedback;
 DROP POLICY IF EXISTS "No direct reads of feedback" ON feedback;
 CREATE POLICY "Anyone can submit feedback" ON feedback
-  FOR INSERT WITH CHECK (true);
+  FOR INSERT WITH CHECK (
+    char_length(subject) BETWEEN 1 AND 200
+    AND char_length(description) BETWEEN 1 AND 5000
+  );
 CREATE POLICY "No direct reads of feedback" ON feedback
   FOR SELECT USING (false);
 
+-- 9. League structure tables (teams / team_members / divisions).
+-- These mirror public-ish TopScore data and are read by the app with the anon
+-- key to resolve announcement audiences. Read-only for anon; ALL writes go
+-- through the service role (sync jobs / edge functions). Without these
+-- policies the tables are wide open to the public anon key.
+ALTER TABLE teams ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read access to teams" ON teams;
+CREATE POLICY "Public read access to teams" ON teams
+  FOR SELECT USING (true);
+
+ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read access to team_members" ON team_members;
+CREATE POLICY "Public read access to team_members" ON team_members
+  FOR SELECT USING (true);
+
+ALTER TABLE divisions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read access to divisions" ON divisions;
+CREATE POLICY "Public read access to divisions" ON divisions
+  FOR SELECT USING (true);
+
+-- Quiet hours need an IANA timezone to be meaningful; stored alongside the
+-- wall-clock times. NULL means "UTC" (legacy behavior).
+ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_timezone TEXT;
+
 -- Note: the app never holds a Supabase JWT (identity is the TopScore OAuth
 -- token), so RLS policies must not depend on request.jwt.claims. Privileged
--- access goes through edge functions (service role); the anon key can only
--- read announcements + announcement_reads and insert announcement_reads.
+-- access goes through edge functions (service role); the anon key can read
+-- non-expired announcements and the league-structure tables, insert
+-- announcement_reads, and submit feedback. Everything else is denied.
 
 -- Enable realtime for announcements so supabase.channel('postgres_changes')
 -- subscriptions in the app actually fire. Idempotent.
@@ -254,6 +288,28 @@ END $$;
 -- Add indexes for announcement reads (user + announcement lookups)
 CREATE INDEX IF NOT EXISTS idx_announcement_reads_user_id ON announcement_reads(user_id);
 CREATE INDEX IF NOT EXISTS idx_announcement_reads_announcement_id ON announcement_reads(announcement_id);
+
+-- Data-integrity constraints (NOT VALID so existing rows are not scanned;
+-- enforced for all new/updated rows).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_announcement_type_check') THEN
+    ALTER TABLE announcements ADD CONSTRAINT announcements_announcement_type_check
+      CHECK (announcement_type IN ('pada_org', 'league_longterm', 'game')) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_target_type_check') THEN
+    ALTER TABLE announcements ADD CONSTRAINT announcements_target_type_check
+      CHECK (target_type IN ('league', 'division', 'team')) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_title_length') THEN
+    ALTER TABLE announcements ADD CONSTRAINT announcements_title_length
+      CHECK (char_length(title) BETWEEN 1 AND 200) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_content_length') THEN
+    ALTER TABLE announcements ADD CONSTRAINT announcements_content_length
+      CHECK (char_length(content) BETWEEN 1 AND 5000) NOT VALID;
+  END IF;
+END $$;
 
 -- Index for user push tokens
 CREATE INDEX IF NOT EXISTS idx_user_push_tokens_person_id ON user_push_tokens(topscore_person_id);

@@ -15,7 +15,7 @@ export async function searchPeople(
     { signal }
   );
   if (!Array.isArray(data)) {
-    console.warn("searchPeople: Expected array response, got:", typeof data);
+    if (__DEV__) console.warn("searchPeople: Expected array response, got:", typeof data);
     return [];
   }
   return data.map(mapPerson);
@@ -31,7 +31,7 @@ export async function searchTeams(
     { signal }
   );
   if (!Array.isArray(data)) {
-    console.warn("searchTeams: Expected array response, got:", typeof data);
+    if (__DEV__) console.warn("searchTeams: Expected array response, got:", typeof data);
     return [];
   }
   return data.map(mapTeam);

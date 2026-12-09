@@ -3,8 +3,6 @@ export * from "./user";
 export * from "./teams";
 export * from "./events";
 export * from "./score";
-export * from "./family";
-export * from "./waivers";
 export * from "./search";
 export * from "./dashboard";
 

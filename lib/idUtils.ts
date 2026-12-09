@@ -1,6 +1,15 @@
 export function toNumberId(id: string | number, fieldName: string): number {
-  if (typeof id === "number") return id;
-  const num = Number(id);
+  if (typeof id === "number") {
+    if (!Number.isFinite(id)) {
+      throw new Error(`Invalid ${fieldName}: not a finite number`);
+    }
+    return id;
+  }
+  const trimmed = id.trim();
+  if (!trimmed) {
+    throw new Error(`Invalid ${fieldName}: empty value`);
+  }
+  const num = Number(trimmed);
   if (!Number.isFinite(num)) {
     throw new Error(`Invalid ${fieldName}: "${id}" is not a valid number`);
   }

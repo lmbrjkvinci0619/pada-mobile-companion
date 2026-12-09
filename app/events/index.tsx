@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { format, parseISO } from "date-fns";
+import { formatApiDate, toLocalDateKey } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
 import { useEvents, usePersonEvents } from "@/hooks/useApi";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
@@ -61,8 +61,8 @@ const EventRow = React.memo(function EventRow({
   const typeLabel = eventTypeLabel(event);
   const dateText = event.startDate
     ? event.endDate && event.endDate.slice(0, 10) !== event.startDate.slice(0, 10)
-      ? `${format(parseISO(event.startDate), "MMM d")} – ${format(parseISO(event.endDate), "MMM d, yyyy")}`
-      : format(parseISO(event.startDate), "MMM d, yyyy")
+      ? `${formatApiDate(event.startDate, "MMM d", "")} - ${formatApiDate(event.endDate, "MMM d, yyyy", "")}`
+      : formatApiDate(event.startDate, "MMM d, yyyy", "date tbd")
     : "date tbd";
 
   return (
@@ -115,7 +115,9 @@ export default function EventsScreen() {
   const { user } = useAuthStore();
 
   const [filterUpcoming, setFilterUpcoming] = useState(true);
-  const [filterRegistered, setFilterRegistered] = useState(true);
+  // "Registered only" defaults off — a brand-new account has no registrations,
+  // and defaulting it on showed an empty list with no obvious explanation.
+  const [filterRegistered, setFilterRegistered] = useState(false);
   const [selectedType, setSelectedType] = useState<string>("all");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -154,7 +156,7 @@ export default function EventsScreen() {
     return Array.from(set).sort();
   }, [combinedEvents]);
 
-  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const todayKey = toLocalDateKey();
 
   const filteredEvents = useMemo(() => {
     return combinedEvents.filter((ev) => {

@@ -1,4 +1,4 @@
-export { apiClient, isMockEnabled } from "./apiClient";
+export { apiClient } from "./apiClient";
 export {
   ApiError,
   AuthError,

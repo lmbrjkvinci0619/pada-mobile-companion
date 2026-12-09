@@ -163,6 +163,14 @@ export function getErrorDetails(error: unknown): ErrorDetails {
   return { code: ErrorCode.UNKNOWN, strategy: RecoveryStrategy.NONE };
 }
 
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { name?: string; message?: string };
+  if (e.name === "AbortError") return true;
+  if (typeof e.message === "string" && /aborted|aborterror/i.test(e.message)) return true;
+  return false;
+}
+
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }

@@ -12,22 +12,39 @@ export const DEFAULT_RETRY_CONFIG: RetryConfig = {
   maxRateLimitRetries: 3,
 };
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Abort rejection used across the HTTP layer. `DOMException` is not guaranteed
+ * to exist in every React Native runtime, so use a plain Error with the
+ * standard `AbortError` name instead.
+ */
+export function createAbortError(): Error {
+  const error = new Error("Aborted");
+  error.name = "AbortError";
+  return error;
 }
 
-export interface ApiErrorLike {
-  status?: number;
-  code?: string;
-}
-
-function isApiError(error: unknown): error is ApiErrorLike {
-  return error !== null && typeof error === "object" && ("status" in error || "code" in error);
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createAbortError());
+      return;
+    }
+    const timeoutId = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timeoutId);
+      reject(createAbortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function getErrorStatus(error: unknown): number | undefined {
-  if (isApiError(error)) {
-    return error.status;
+  if (error !== null && typeof error === "object" && "status" in error) {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" ? status : undefined;
   }
   return undefined;
 }
@@ -56,7 +73,6 @@ export class RetryPolicy {
       return attemptIndex < this.config.maxRetries;
     }
 
-    // Check if error has a status code that indicates non-retryable
     const status = getErrorStatus(error);
     if (status !== undefined && !isRetryableStatus(status)) {
       return false;
@@ -69,31 +85,10 @@ export class RetryPolicy {
     if (retryAfterHeader) {
       const retryAfter = parseInt(retryAfterHeader, 10);
       if (!isNaN(retryAfter)) {
-        return retryAfter * 1000;
+        // Never park a request longer than maxDelay, regardless of server header.
+        return Math.min(retryAfter * 1000, this.config.maxDelay);
       }
     }
     return Math.min(this.config.baseDelay * Math.pow(2, attemptIndex), this.config.maxDelay);
-  }
-
-  async executeWithRetry<T>(
-    fn: (attemptIndex: number) => Promise<T>,
-    options?: { isRateLimit?: boolean; isNetworkError?: boolean }
-  ): Promise<T> {
-    let attemptIndex = 0;
-    const isRateLimit = options?.isRateLimit ?? false;
-    const isNetworkError = options?.isNetworkError ?? false;
-
-    while (true) {
-      try {
-        return await fn(attemptIndex);
-      } catch (error) {
-        if (!this.shouldRetry(attemptIndex, error, isRateLimit, isNetworkError)) {
-          throw error;
-        }
-        const delay = this.getDelay(attemptIndex);
-        await sleep(delay);
-        attemptIndex++;
-      }
-    }
   }
 }

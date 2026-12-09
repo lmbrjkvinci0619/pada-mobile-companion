@@ -1,8 +1,7 @@
 import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
-import { TOPSCORE_OAUTH_URL, SESSION_DURATION_DAYS, TOPSCORE_CLIENT_ID, TOPSCORE_CLIENT_SECRET, APP_USER_AGENT, TOPSCORE_USE_OAUTH2 } from "@/constants/config";
+import { SESSION_DURATION_DAYS, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import type { AuthTokens, User } from "@/types";
 import { checkLoginRateLimit, recordFailedLogin, clearLoginRateLimit } from "@/lib/validation";
-import { normalizeTopScoreBaseUrl } from "@/lib/urlUtils";
 import { randomSessionId, SecureBuffer } from "@/lib/security";
 import {
   logSecurityEvent,
@@ -14,58 +13,85 @@ import {
 /**
  * TopScore OAuth2 Authentication
  *
- * IMPORTANT NOTES ON TOKEN REFRESH (per TopScore API spec v1.0):
+ * The TopScore client_id/client_secret are NEVER embedded in the app bundle.
+ * All token grants go through the `topscore-token` Supabase edge function,
+ * which holds the credentials server-side and returns short-lived tokens.
  *
- * 1. The TopScore API spec only documents two OAuth2 grant types:
- *    - client_credentials (server-to-server)
- *    - password (user authentication)
- *
- * 2. The spec does NOT document refresh_token grant. If TopScore returns a
- *    refresh_token, it may or may not be usable. If refresh fails with
- *    "unsupported_grant_type", the server doesn't support refresh tokens.
- *
- * 3. When refresh fails:
- *    - 401/403: Refresh token is invalid/expired → tokens cleared, user logged out
- *    - unsupported_grant_type: Server doesn't support refresh → tokens cleared
- *    - Network/5xx errors: Temporary failure → no automatic logout, retry on next call
- *
- * 4. For better UX, the app should store user credentials securely to attempt
- *    silent re-authentication when refresh fails. However, storing credentials
- *    in a mobile app has security implications.
- *
- * 5. Production recommendation: Use a trusted backend proxy that handles OAuth2
- *    token refresh securely, or implement OAuth2 PKCE flow if supported.
+ * NOTES ON TOKEN REFRESH (per TopScore API spec v1.0):
+ *   - 401/403 from the refresh endpoint: refresh token invalid → tokens cleared
+ *   - unsupported_grant_type: server does not support refresh tokens
+ *   - network/5xx: temporary failure → no logout, retried on next call
  */
 
 const TOKEN_KEY = "padahub_tokens";
 const USER_KEY = "padahub_user";
 const SESSION_KEY = "padahub_session_id";
-const BIOMETRIC_KEY = "padahub_biometric_enabled";
 const DEVICE_FP_KEY = "padahub_device_fp";
 
 let memoryTokens: AuthTokens | null = null;
 let memoryOnlySession = false;
 let refreshLock: Promise<string | null> | null = null;
-let hasWarnedPasswordGrant = false;
 let currentSessionId: string | null = null;
 let refreshFailureCount = 0;
 const MAX_REFRESH_FAILURES = 3;
 const REFRESH_COOLDOWN_MS = 5000;
 let lastRefreshFailure: number | null = null;
+// Bumped on every clearTokens() so in-flight refreshes/initializations that
+// started before logout can detect the session was torn down and must not
+// persist new tokens.
+let authGeneration = 0;
 
-function warnPasswordGrant(): void {
-  if (hasWarnedPasswordGrant) return;
-  hasWarnedPasswordGrant = true;
-  console.warn(
-    "[SECURITY WARNING] OAuth 'password' grant is being used from the mobile client. " +
-    "Per docs/topscore_api.md §3.2, this grant is intended for server-side use only. " +
-    "Client credentials (client_id/client_secret) are embedded in the app bundle and " +
-    "can be extracted. This is a KNOWN LIMITATION of the mobile app architecture. " +
-    "For production use, implement one of: " +
-    "(1) Trusted backend proxy that handles token exchange, " +
-    "(2) OAuth2 PKCE flow (if supported by TopScore), " +
-    "(3) Basic Auth with api_csrf signatures (TOPSCORE_USE_OAUTH2=false)"
-  );
+interface BrokerRequestBody {
+  grant_type: "client_credentials" | "password" | "refresh_token";
+  username?: string;
+  password?: string;
+  refresh_token?: string;
+}
+
+const BROKER_TIMEOUT_MS = 15000;
+
+async function requestBrokerToken(
+  body: BrokerRequestBody
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    return {
+      ok: false,
+      status: 0,
+      data: { error: "supabase_not_configured", error_description: "Supabase is not configured on this build." },
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), BROKER_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/topscore-token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      data = {};
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (error) {
+    const isAbort = error instanceof Error && error.name === "AbortError";
+    return {
+      ok: false,
+      status: 0,
+      data: { error: isAbort ? "timeout" : "network_error" },
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export async function saveTokens(tokens: AuthTokens): Promise<void> {
@@ -88,6 +114,7 @@ export async function loadTokens(): Promise<AuthTokens | null> {
 }
 
 export async function clearTokens(): Promise<void> {
+  authGeneration++;
   memoryTokens = null;
   memoryOnlySession = false;
   refreshFailureCount = 0;
@@ -96,6 +123,7 @@ export async function clearTokens(): Promise<void> {
     refreshLock = null;
   }
   await deleteStoredItem(TOKEN_KEY);
+  await deleteStoredItem(`${TOKEN_KEY}_session`);
   await deleteStoredItem(USER_KEY);
   await deleteStoredItem(SESSION_KEY);
   await deleteStoredItem(DEVICE_FP_KEY);
@@ -137,18 +165,6 @@ async function getOrCreateSessionId(): Promise<string> {
   return currentSessionId;
 }
 
-export async function getSessionId(): Promise<string | null> {
-  if (currentSessionId) return currentSessionId;
-  try {
-    const stored = await getStoredItem(SESSION_KEY);
-    if (stored) {
-      currentSessionId = stored;
-      return stored;
-    }
-  } catch {
-  }
-  return null;
-}
 
 export async function saveUser(user: User): Promise<void> {
   await setStoredItem(USER_KEY, JSON.stringify(user));
@@ -210,7 +226,6 @@ export async function loginWithCredentials(
   password: string,
   rememberMe: boolean = true
 ): Promise<LoginResult> {
-  warnPasswordGrant();
   const identifier = email.trim().toLowerCase();
   const rateLimit = checkLoginRateLimit(identifier);
 
@@ -223,36 +238,32 @@ export async function loginWithCredentials(
   }
 
   const passwordBuffer = new SecureBuffer();
-  let tokenData: OAuthTokenResponse | null = null;
 
   try {
     passwordBuffer.set(password);
+    const passwordPlain = passwordBuffer.getAndClear();
 
-    const body = new URLSearchParams({
+    const res = await requestBrokerToken({
       grant_type: "password",
       username: identifier,
-      password: passwordBuffer.getAndClear(),
-      client_id: TOPSCORE_CLIENT_ID,
-      client_secret: TOPSCORE_CLIENT_SECRET,
-    });
-    const res = await fetch(TOPSCORE_OAUTH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": APP_USER_AGENT,
-      },
-      body: body.toString(),
+      password: passwordPlain,
     });
 
     if (!res.ok) {
       const status = res.status;
-      const detail = await res.text().catch(() => "");
-      console.warn("[auth] password grant rejected:", status, detail.slice(0, 200));
+      if (__DEV__) console.warn("[auth] password grant rejected:", status, String(res.data?.error ?? "").slice(0, 100));
 
       if (status === 429) {
         return {
           success: false,
           error: "Too many sign-in attempts. Please wait a moment and try again.",
+        };
+      }
+
+      if (status === 0) {
+        return {
+          success: false,
+          error: "Unable to sign in. Please check your connection and try again.",
         };
       }
 
@@ -290,8 +301,7 @@ export async function loginWithCredentials(
       });
     }
 
-    const rawData = await res.json() as OAuthResponse;
-    tokenData = unwrapOAuthResponse(rawData);
+    const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
     const expiry =
       Date.now() + (tokenData.expires_in ?? SESSION_DURATION_DAYS * 86400) * 1000;
 
@@ -312,11 +322,8 @@ export async function loginWithCredentials(
 
     return { success: true };
   } catch (error) {
-    console.error("[auth] loginWithCredentials error:", error instanceof Error ? error.message : String(error));
-    if (error instanceof Error && error.stack) {
-      console.error("[auth] Stack:", error.stack.split('\n').slice(0, 5).join('\n'));
-    }
-    return { success: false, error: `Unable to connect: ${error instanceof Error ? error.message : "Unknown error"}` };
+    if (__DEV__) console.error("[auth] loginWithCredentials error:", error instanceof Error ? error.message : String(error));
+    return { success: false, error: "Unable to sign in. Please check your connection and try again." };
   } finally {
     passwordBuffer.clear();
   }
@@ -330,35 +337,19 @@ export function isTokenExpired(tokens: AuthTokens): boolean {
 export async function loginWithClientCredentials(
   rememberMe: boolean = true
 ): Promise<LoginResult> {
-  if (!TOPSCORE_CLIENT_ID || !TOPSCORE_CLIENT_SECRET) {
-    return { success: false, error: "OAuth credentials not configured. Set EXPO_PUBLIC_TOPSCORE_CLIENT_ID and EXPO_PUBLIC_TOPSCORE_CLIENT_SECRET." };
-  }
-
   try {
-    const body = new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: TOPSCORE_CLIENT_ID,
-      client_secret: TOPSCORE_CLIENT_SECRET,
-    });
-
-    const res = await fetch(TOPSCORE_OAUTH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": APP_USER_AGENT,
-      },
-      body: body.toString(),
-    });
+    const res = await requestBrokerToken({ grant_type: "client_credentials" });
 
     if (!res.ok) {
-      const errorData = await res.json().catch(() => ({})) as Record<string, unknown>;
-      const errorMsg = (errorData.error_description as string) || (errorData.error as string) || `HTTP ${res.status}`;
-      console.error("Client credentials grant failed:", errorMsg);
-      return { success: false, error: `Authentication failed: ${errorMsg}` };
+      const errorMsg =
+        (res.data?.error_description as string) ||
+        (res.data?.error as string) ||
+        (res.status === 0 ? "Network error" : `HTTP ${res.status}`);
+      if (__DEV__) console.error("Client credentials grant failed:", errorMsg);
+      return { success: false, error: "Authentication failed. Please try again shortly." };
     }
 
-    const rawData = await res.json() as OAuthResponse;
-    const tokenData = unwrapOAuthResponse(rawData);
+    const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
     const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
     const tokens: AuthTokens = {
       accessToken: tokenData.access_token,
@@ -379,16 +370,10 @@ export async function loginWithClientCredentials(
   }
 }
 
-export async function getValidAccessToken(): Promise<string | null> {
-  // In Basic Auth mode, the "token" is the client_id itself.
-  // Requests are authenticated by HMAC-signing with client_secret, not by bearer tokens.
-  if (!TOPSCORE_USE_OAUTH2) {
-    return TOPSCORE_CLIENT_ID || null;
-  }
-
+export async function getValidAccessToken(options?: { forceRefresh?: boolean }): Promise<string | null> {
   const tokens = await loadTokens();
   if (!tokens) return null;
-  if (!isTokenExpired(tokens)) return tokens.accessToken;
+  if (!options?.forceRefresh && !isTokenExpired(tokens)) return tokens.accessToken;
 
   if (lastRefreshFailure !== null && Date.now() - lastRefreshFailure < REFRESH_COOLDOWN_MS) {
     return null;
@@ -396,19 +381,18 @@ export async function getValidAccessToken(): Promise<string | null> {
 
   if (!tokens.refreshToken) {
     if (refreshFailureCount >= MAX_REFRESH_FAILURES) {
-      console.warn("No refresh token and max re-auth failures reached - clearing credentials");
+      if (__DEV__) console.warn("No refresh token and max re-auth failures reached - clearing credentials");
       await clearTokens();
       return null;
     }
     refreshFailureCount++;
     lastRefreshFailure = Date.now();
-    console.log("Token expired, attempting client_credentials grant re-authentication");
-    const result = await loginWithClientCredentials(true);
+    const result = await loginWithClientCredentials(!memoryOnlySession);
     if (result.success) {
       refreshFailureCount = 0;
       lastRefreshFailure = null;
       const newTokens = await loadTokens();
-      return newTokens?.accessToken ?? null;
+      return memoryOnlySession ? memoryTokens?.accessToken ?? null : newTokens?.accessToken ?? null;
     }
     return null;
   }
@@ -417,6 +401,8 @@ export async function getValidAccessToken(): Promise<string | null> {
     return refreshLock;
   }
 
+  const generationAtStart = authGeneration;
+
   refreshLock = (async () => {
     try {
       const currentTokens = await loadTokens();
@@ -424,32 +410,21 @@ export async function getValidAccessToken(): Promise<string | null> {
         return null;
       }
 
-      const body = new URLSearchParams({
+      const res = await requestBrokerToken({
         grant_type: "refresh_token",
         refresh_token: currentTokens.refreshToken,
-        client_id: TOPSCORE_CLIENT_ID,
-        client_secret: TOPSCORE_CLIENT_SECRET,
       });
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-    const res = await fetch(TOPSCORE_OAUTH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": APP_USER_AGENT,
-      },
-      body: body.toString(),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
+      // Bail out if the session was torn down while the request was in flight.
+      if (generationAtStart !== authGeneration) {
+        return null;
+      }
 
       if (res.ok) {
         refreshFailureCount = 0;
         lastRefreshFailure = null;
         logSecurityEvent(SecurityEventType.TOKEN_REFRESH_SUCCESS);
-        const rawData = await res.json() as OAuthResponse;
-        const tokenData = unwrapOAuthResponse(rawData);
+        const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
         const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
         const newTokens: AuthTokens = {
           accessToken: tokenData.access_token,
@@ -468,20 +443,19 @@ export async function getValidAccessToken(): Promise<string | null> {
         logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
           metadata: { reason: "refresh_token_invalid" },
         });
-        console.warn("Refresh token rejected (401/403) - clearing credentials. User must re-authenticate.");
+        if (__DEV__) console.warn("Refresh token rejected (401/403) - clearing credentials. User must re-authenticate.");
         await clearTokens();
         return null;
       }
 
-      const errorData = await res.json().catch(() => ({})) as Record<string, unknown>;
-      const error = errorData.error as string | undefined;
-      const errorMsg = errorData.error_description || error || `HTTP ${res.status}`;
+      const error = res.data.error as string | undefined;
+      const errorMsg = (res.data.error_description as string) || error || `HTTP ${res.status}`;
 
       if (error === "unsupported_grant_type") {
         logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
           metadata: { reason: "unsupported_grant_type" },
         });
-        console.warn(`Refresh token grant not supported by server (${errorMsg}). Password grant re-auth required.`);
+        if (__DEV__) console.warn(`Refresh token grant not supported by server (${errorMsg}). Please sign in again.`);
         await clearTokens();
         return null;
       }
@@ -489,14 +463,14 @@ export async function getValidAccessToken(): Promise<string | null> {
       logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
         metadata: { status: res.status, reason: errorMsg },
       });
-      console.warn(`Token refresh failed (${res.status}): ${errorMsg}. Will retry on next call.`);
+      if (__DEV__) console.warn(`Token refresh failed (${res.status}): ${errorMsg}. Will retry on next call.`);
       lastRefreshFailure = Date.now();
       return null;
     } catch (error) {
       logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
         metadata: { reason: error instanceof Error ? error.message : "unknown" },
       });
-      console.warn("Token refresh error (network/server issue). Will retry on next call:", error instanceof Error ? error.message : "Unknown error");
+      if (__DEV__) console.warn("Token refresh error (network/server issue). Will retry on next call:", error instanceof Error ? error.message : "Unknown error");
       lastRefreshFailure = Date.now();
       return null;
     }
@@ -505,46 +479,4 @@ export async function getValidAccessToken(): Promise<string | null> {
   const result = await refreshLock;
   refreshLock = null;
   return result;
-}
-
-/**
- * Test authentication using the /api/me endpoint (per TopScore API spec v1.0 Section 3.1)
- * Returns true if auth is valid, false otherwise.
- *
- * IMPORTANT: TopScore API returns result as an array for /api/me endpoint:
- * { status: 200, count: 1, result: [{ person_id: 12345, api_csrf_valid: true }], errors: [] }
- *
- * Single-object endpoints like /api/me return result as [object], not just object.
- */
-export async function testAuthentication(token: string): Promise<{ valid: boolean; personId?: number; csrfValid?: boolean }> {
-  try {
-    const res = await fetch(`${normalizeTopScoreBaseUrl()}/api/me`, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "User-Agent": APP_USER_AGENT,
-      },
-    });
-    const data = await res.json() as {
-      status?: number;
-      result?: Array<{ person_id?: number; api_csrf_valid?: boolean }>;
-      errors?: Array<{ message?: string }>;
-    };
-
-    if (data.status === 200 && Array.isArray(data.result) && data.result.length > 0) {
-      const firstResult = data.result[0];
-      return {
-        valid: true,
-        personId: firstResult.person_id,
-        csrfValid: firstResult.api_csrf_valid,
-      };
-    }
-    if (data.errors && data.errors.length > 0) {
-      console.warn("Authentication test error:", data.errors[0].message);
-    }
-    return { valid: false };
-  } catch (error) {
-    console.error("Authentication test failed:", error instanceof Error ? error.message : "Unknown error");
-    return { valid: false };
-  }
 }

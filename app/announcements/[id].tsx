@@ -8,17 +8,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { useTeams } from "@/hooks/useApi";
+import { useTeams, useAnnouncement, useMarkAnnouncementRead } from "@/hooks/useApi";
 import { canManageAnnouncement } from "@/lib/permissions";
-import { fetchAnnouncementById, markAnnouncementAsRead, manageAnnouncement } from "@/services/announcements";
+import { manageAnnouncement } from "@/services/announcements";
 import { queryKeys } from "@/lib/queryKeys";
-import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
+import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, EyebrowTight, Body, MetaSentence, TileTitle } from "@/components/ui";
-import type { Announcement, AnnouncementType } from "@/types";
+import type { AnnouncementType } from "@/types";
 
 const TYPE_LABEL: Record<AnnouncementType, string> = {
   pada_org: "PADA Organization",
@@ -41,41 +41,17 @@ export default function AnnouncementDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const { data: myTeams = [] } = useTeams({ personId: user?.id, perPage: 100 });
-  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: myTeams = [] } = useTeams({ personId: user?.id, perPage: 100, active: true });
+  const { data: announcement, isLoading, isError } = useAnnouncement(id ?? "");
+  const markRead = useMarkAnnouncementRead(user?.id ?? "");
   const [isManaging, setIsManaging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
+  // Mark as read once on mount/id change; the mutation updates the caches.
   useEffect(() => {
-    if (!id || !user?.id) {
-      setError("Invalid announcement ID");
-      setIsLoading(false);
-      return;
-    }
-    let cancelled = false;
-    fetchAnnouncementById(id, user.id)
-      .then((data) => {
-        if (cancelled) return;
-        if (!data) { setError("Announcement not found"); setIsLoading(false); return; }
-        setAnnouncement(data);
-        if (data.isRead) { setIsLoading(false); return; }
-        markAnnouncementAsRead(id, user.id)
-          .catch((err) => console.error("Failed to mark announcement as read:", err))
-          .finally(() => {
-            if (cancelled) return;
-            queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
-            setIsLoading(false);
-          });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError("Failed to load announcement");
-        console.error(err);
-        setIsLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, [id, user?.id, queryClient]);
+    if (!id || !user?.id || !announcement || announcement.isRead) return;
+    markRead.mutate({ announcementId: id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user?.id, announcement?.id]);
 
   if (isLoading) {
     return (
@@ -86,14 +62,14 @@ export default function AnnouncementDetail() {
     );
   }
 
-  if (error || !announcement) {
+  if (isError || !announcement) {
     return (
       <SafeAreaView className="flex-1 bg-bg">
         <PageHeader title="announcement" back />
-        <View className="flex-1 items-center justify-center">
+        <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="alert-circle" size={48} color={colors.danger} />
-          <Body tone="danger" className="mt-2">
-            {error || "Unknown error"}
+          <Body tone="danger" className="mt-2 text-center">
+            This announcement could not be loaded. It may have been removed or you may not have access.
           </Body>
         </View>
       </SafeAreaView>
@@ -112,8 +88,8 @@ export default function AnnouncementDetail() {
     const ok = await manageAnnouncement(announcement.id, "toggle_urgent", nextUrgent);
     setIsManaging(false);
     if (ok) {
-      setAnnouncement({ ...announcement, isUrgent: nextUrgent });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+      queryClient.setQueryData(queryKeys.announcements.byId(announcement.id), { ...announcement, isUrgent: nextUrgent });
+      void queryClient.invalidateQueries({ queryKey: ["announcements"] });
     } else {
       Alert.alert("Error", "Unable to update announcement urgency.");
     }
@@ -130,7 +106,7 @@ export default function AnnouncementDetail() {
           const ok = await manageAnnouncement(announcement.id, "expire");
           setIsManaging(false);
           if (ok) {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+            void queryClient.invalidateQueries({ queryKey: ["announcements"] });
             router.back();
           } else {
             Alert.alert("Error", "Unable to expire announcement.");
@@ -152,7 +128,7 @@ export default function AnnouncementDetail() {
           const ok = await manageAnnouncement(announcement.id, "delete");
           setIsManaging(false);
           if (ok) {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+            void queryClient.invalidateQueries({ queryKey: ["announcements"] });
             router.back();
           } else {
             Alert.alert("Error", "Unable to delete announcement.");

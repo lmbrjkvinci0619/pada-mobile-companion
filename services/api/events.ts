@@ -1,5 +1,6 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
+import { isAbortError } from "@/lib/errors";
 import type { Event, EventStatus } from "@/types";
 import type { ApiEvent, ApiGame, ApiGameAppearance, ApiSchedule, ApiStandings, ApiPoolStandings, ApiEventBracket, ApiLocation, ApiField, ApiEventRosterSettings, ApiAttendanceSurvey } from "@/types/api";
 import { mapEvent, mapGame, mapGameAppearance, mapScheduleExport, mapStandings, mapStandingEntry, mapEventAttendance, mapLocation, mapFieldLocation, mapBracket, mapRosterMember } from "@/lib/mappers/topscore";
@@ -68,7 +69,9 @@ export async function fetchEvent(eventId: string, signal?: AbortSignal): Promise
     );
     const event = unwrapSingle(data);
     return event ? mapEvent(event) : undefined;
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchEvent failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
 }
@@ -115,7 +118,8 @@ export async function fetchScheduleExport(
     );
     return mapScheduleExport(data);
   } catch (error) {
-    console.warn("fetchScheduleExport: Team schedule export endpoint unavailable or returned error.", error instanceof Error ? error.message : "Unknown error");
+    if (isAbortError(error)) throw error;
+    if (__DEV__) console.warn("fetchScheduleExport: Team schedule export endpoint unavailable or returned error.", error instanceof Error ? error.message : "Unknown error");
     return {
       teamId: teamId,
       icsUrl: "",
@@ -190,7 +194,9 @@ export async function fetchGameById(
     );
     const game = unwrapSingle(data);
     return game ? mapGame(game) : null;
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchGameById failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -339,6 +345,7 @@ export async function fetchPoolStandings(
   poolName: string,
   signal?: AbortSignal
 ): Promise<import("@/types").TeamStanding[]> {
+  await ensureEndpoint(`/api/events/${eventId}/pools/${poolName}/standings`, "GET");
   const data = await apiClient.get<ApiPoolStandings>(
     `/api/events/${eventId}/pools/${poolName}/standings`,
     { signal }
@@ -360,7 +367,8 @@ export async function fetchEventAttendance(
     );
     return mapEventAttendance(data);
   } catch (e) {
-    console.warn("fetchEventAttendance failed:", e);
+    if (isAbortError(e)) throw e;
+    if (__DEV__) console.warn("fetchEventAttendance failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }
@@ -385,11 +393,11 @@ export async function fetchTeamAttendance(
   endDate?: string,
   signal?: AbortSignal
 ): Promise<import("@/types").EventAttendance[]> {
-  let path = `/api/teams/${teamId}/attendance`;
-  const params: string[] = [];
-  if (startDate) params.push(`start_date=${startDate}`);
-  if (endDate) params.push(`end_date=${endDate}`);
-  if (params.length > 0) path += `?${params.join("&")}`;
+  const params = new URLSearchParams();
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  const query = params.toString();
+  const path = `/api/teams/${teamId}/attendance${query ? `?${query}` : ""}`;
 
   await ensureEndpoint(path, "GET");
   const data = await apiClient.get<import("@/types/api").ApiAttendance[]>(path, { signal });
@@ -422,7 +430,9 @@ export async function fetchEventAttendanceSurvey(
       hoursAvailable: data.hours_available,
       isDefault: data.is_default,
     };
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchEventAttendanceSurvey failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -460,7 +470,9 @@ export async function fetchEventRosterSettings(
       canRemovePlayers: data.can_remove_players,
       canChangeRoles: data.can_change_roles,
     };
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchEventRosterSettings failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -488,12 +500,15 @@ export async function fetchEventBracket(
   signal?: AbortSignal
 ): Promise<import("@/types").Bracket | null> {
   try {
+    await ensureEndpoint(`/api/events/${eventId}/bracket`, "GET");
     const data = await apiClient.get<ApiEventBracket>(
       `/api/events/${eventId}/bracket`,
       { signal }
     );
     return mapBracket(data);
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchEventBracket failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -519,7 +534,9 @@ export async function fetchEventFields(
     return fieldsData
       .map((field) => mapFieldLocation(field))
       .filter((loc): loc is import("@/types").Location => loc !== undefined);
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchEventFields failed:", err instanceof Error ? err.message : err);
     return [];
   }
 }

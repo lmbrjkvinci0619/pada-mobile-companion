@@ -1,8 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// TopScore API configuration - must match the mobile app's EXPO_PUBLIC_TOPSCORE_BASE_URL
-// Default: https://pada.usetopscore.com (without /api suffix - paths are appended)
 const TOPSCORE_BASE_URL = Deno.env.get("EXPO_PUBLIC_TOPSCORE_BASE_URL") ?? "https://pada.usetopscore.com";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -12,22 +10,95 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const VALID_TIMING = new Set(["immediate", "batched", "digest"]);
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_CATEGORIES = 20;
+const MAX_CATEGORY_LENGTH = 50;
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function isTimeOrNull(value: unknown): value is string | null {
+  if (value === null || value === undefined) return true;
+  return typeof value === "string" && TIME_RE.test(value);
+}
+
+function isValidTimezone(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface PreferencesPayload {
   topscore_person_id: string;
   topscore_token: string;
   action: "get" | "upsert" | "delete";
-  preferences?: {
-    push_enabled?: boolean;
-    notification_timing?: "immediate" | "batched" | "digest";
-    quiet_hours_start?: string | null;
-    quiet_hours_end?: string | null;
-    announcement_categories?: string[];
-    score_notifications_enabled?: boolean;
-    league_announcements_enabled?: boolean;
-    game_announcements_enabled?: boolean;
-    pada_org_announcements_enabled?: boolean;
-    schedule_reminders_enabled?: boolean;
-  };
+  preferences?: Record<string, unknown>;
+}
+
+function sanitizePreferences(raw: Record<string, unknown> | undefined): { ok: true; prefs: Record<string, unknown> } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") return { ok: false, error: "Missing preferences data" };
+  const prefs: Record<string, unknown> = {};
+
+  for (const key of [
+    "push_enabled",
+    "announcements_enabled",
+    "score_notifications_enabled",
+    "league_announcements_enabled",
+    "game_announcements_enabled",
+    "pada_org_announcements_enabled",
+    "schedule_reminders_enabled",
+  ] as const) {
+    if (raw[key] !== undefined) {
+      if (typeof raw[key] !== "boolean") return { ok: false, error: `${key} must be a boolean` };
+      prefs[key] = raw[key];
+    }
+  }
+
+  if (raw.notification_timing !== undefined) {
+    if (typeof raw.notification_timing !== "string" || !VALID_TIMING.has(raw.notification_timing)) {
+      return { ok: false, error: "notification_timing must be one of immediate|batched|digest" };
+    }
+    prefs.notification_timing = raw.notification_timing;
+  }
+
+  for (const key of ["quiet_hours_start", "quiet_hours_end"] as const) {
+    if (raw[key] !== undefined) {
+      if (!isTimeOrNull(raw[key])) return { ok: false, error: `${key} must be HH:MM or null` };
+      prefs[key] = raw[key] ?? null;
+    }
+  }
+
+  if (raw.quiet_hours_timezone !== undefined) {
+    if (raw.quiet_hours_timezone === null) {
+      prefs.quiet_hours_timezone = null;
+    } else if (!isValidTimezone(raw.quiet_hours_timezone)) {
+      return { ok: false, error: "quiet_hours_timezone must be a valid IANA timezone" };
+    } else {
+      prefs.quiet_hours_timezone = raw.quiet_hours_timezone;
+    }
+  }
+
+  if (raw.announcement_categories !== undefined) {
+    if (
+      !Array.isArray(raw.announcement_categories) ||
+      raw.announcement_categories.length > MAX_CATEGORIES ||
+      raw.announcement_categories.some((c) => typeof c !== "string" || c.length === 0 || c.length > MAX_CATEGORY_LENGTH)
+    ) {
+      return { ok: false, error: "announcement_categories must be an array of short strings" };
+    }
+    prefs.announcement_categories = raw.announcement_categories;
+  }
+
+  return { ok: true, prefs };
 }
 
 async function validateTopScoreToken(token: string): Promise<{ personId: string; role: string } | null> {
@@ -36,9 +107,10 @@ async function validateTopScoreToken(token: string): Promise<{ personId: string;
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!tsRes.ok) return null;
-    const tsData = await tsRes.json() as { result?: { person_id?: number; role?: string }; status?: string | number };
-    const person = tsData.result;
-    if (!person || !person.person_id) return null;
+    const tsData = await tsRes.json() as { result?: { person_id?: number | string; role?: string } | Array<{ person_id?: number | string; role?: string }>; status?: string | number };
+    const raw = tsData.result;
+    const person = Array.isArray(raw) ? raw[0] : raw;
+    if (!person || person.person_id === undefined || person.person_id === null) return null;
     return { personId: String(person.person_id), role: person.role ?? "" };
   } catch {
     return null;
@@ -49,46 +121,41 @@ serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
 
   try {
-    const authHeader = req.headers.get("authorization");
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Missing authorization header" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    let payload: PreferencesPayload;
+    try {
+      payload = await req.json();
+    } catch {
+      return jsonResponse({ error: "Invalid JSON body" }, 400);
     }
-
-    const payload: PreferencesPayload = await req.json();
     const { topscore_person_id, topscore_token, action, preferences } = payload;
 
-    if (!topscore_person_id || !topscore_token) {
-      return new Response(JSON.stringify({ error: "Missing user ID or token" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (!topscore_person_id || typeof topscore_person_id !== "string" || topscore_person_id.length > 64) {
+      return jsonResponse({ error: "Missing or invalid topscore_person_id" }, 400);
+    }
+    if (!topscore_token || typeof topscore_token !== "string") {
+      return jsonResponse({ error: "Missing topscore_token" }, 400);
+    }
+    if (action !== "get" && action !== "upsert" && action !== "delete") {
+      return jsonResponse({ error: "Invalid action" }, 400);
     }
 
     const validatedUser = await validateTopScoreToken(topscore_token);
     if (!validatedUser) {
-      return new Response(JSON.stringify({ error: "Invalid TopScore token" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Invalid TopScore token" }, 401);
     }
 
     if (validatedUser.personId !== topscore_person_id) {
-      return new Response(JSON.stringify({ error: "Unauthorized: token does not match user ID" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Token does not match topscore_person_id" }, 403);
     }
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-      return new Response(JSON.stringify({ error: "Function is not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      console.error("user-preferences: missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+      return jsonResponse({ error: "Function is not configured" }, 500);
     }
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
@@ -97,40 +164,25 @@ serve(async (req) => {
         .from("user_preferences")
         .select("*")
         .eq("topscore_person_id", topscore_person_id)
-        .single();
+        .maybeSingle();
 
-      if (error && error.code !== "PGRST116") {
-        return new Response(JSON.stringify({ error: error.message }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+      if (error) {
+        console.error("user-preferences get failed:", error.message);
+        return jsonResponse({ error: "Failed to load preferences" }, 500);
       }
 
-      return new Response(JSON.stringify({ data: data || null }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ data: data ?? null });
     }
 
     if (action === "upsert") {
-      if (!preferences) {
-        return new Response(JSON.stringify({ error: "Missing preferences data" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+      const parsed = sanitizePreferences(preferences);
+      if (!parsed.ok) {
+        return jsonResponse({ error: parsed.error }, 400);
       }
 
       const upsertData = {
         topscore_person_id,
-        push_enabled: preferences.push_enabled ?? true,
-        notification_timing: preferences.notification_timing ?? "immediate",
-        quiet_hours_start: preferences.quiet_hours_start,
-        quiet_hours_end: preferences.quiet_hours_end,
-        announcement_categories: preferences.announcement_categories ?? ["all"],
-        score_notifications_enabled: preferences.score_notifications_enabled ?? true,
-        league_announcements_enabled: preferences.league_announcements_enabled ?? true,
-        game_announcements_enabled: preferences.game_announcements_enabled ?? true,
-        pada_org_announcements_enabled: preferences.pada_org_announcements_enabled ?? true,
-        schedule_reminders_enabled: preferences.schedule_reminders_enabled ?? true,
+        ...parsed.prefs,
         updated_at: new Date().toISOString(),
       };
 
@@ -141,46 +193,27 @@ serve(async (req) => {
         .single();
 
       if (error) {
-        return new Response(JSON.stringify({ error: error.message }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        console.error("user-preferences upsert failed:", error.message);
+        return jsonResponse({ error: "Failed to save preferences" }, 500);
       }
 
-      return new Response(JSON.stringify({ data }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ data });
     }
 
-    if (action === "delete") {
-      const { error } = await supabase
-        .from("user_preferences")
-        .delete()
-        .eq("topscore_person_id", topscore_person_id);
+    // action === "delete"
+    const { error } = await supabase
+      .from("user_preferences")
+      .delete()
+      .eq("topscore_person_id", topscore_person_id);
 
-      if (error) {
-        return new Response(JSON.stringify({ error: error.message }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
-      return new Response(JSON.stringify({ message: "Preferences deleted" }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (error) {
+      console.error("user-preferences delete failed:", error.message);
+      return jsonResponse({ error: "Failed to delete preferences" }, 500);
     }
 
-    return new Response(JSON.stringify({ error: "Invalid action" }), {
-      status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({ message: "Preferences deleted" });
   } catch (err) {
-    console.error("Error:", err);
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    return new Response(JSON.stringify({ error: errorMessage }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("user-preferences error:", err);
+    return jsonResponse({ error: "Internal server error" }, 500);
   }
 });

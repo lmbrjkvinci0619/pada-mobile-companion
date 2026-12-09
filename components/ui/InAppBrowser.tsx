@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { View, ActivityIndicator, TouchableOpacity } from "react-native";
 import { WebView } from "react-native-webview";
 import { useColors } from "@/lib/tokens";
-import { EyebrowTight } from "@/components/ui";
+import { Body, EyebrowTight } from "@/components/ui";
 import { sanitizeWebUrl } from "./inAppBrowserUtils";
 
 export { sanitizeWebUrl, hostFromUrl } from "./inAppBrowserUtils";
@@ -151,6 +151,10 @@ function buildCoreContentScript(theme: BrowserTheme): string {
     document.body.className = "pada-core-only";
     document.body.appendChild(root);
     injectStyle();
+    if (window.__padaCoreObserver) {
+      window.__padaCoreObserver.disconnect();
+      window.__padaCoreObserver = null;
+    }
   }
 
   function run() {
@@ -179,6 +183,7 @@ function buildCoreContentScript(theme: BrowserTheme): string {
 export default function InAppBrowser({ url }: InAppBrowserProps) {
   const colors = useColors();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const safeUrl = useMemo(() => sanitizeWebUrl(url), [url]);
 
   const injectedJavaScript = useMemo(
@@ -198,18 +203,53 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
     return null;
   }
 
+  if (loadError) {
+    return (
+      <View className="flex-1 items-center justify-center px-8 gap-3">
+        <EyebrowTight tone="secondary" className="tracking-[0.16em] text-center">
+          page failed to load
+        </EyebrowTight>
+        <Body tone="secondary" className="text-center">
+          {loadError}
+        </Body>
+        <TouchableOpacity
+          onPress={() => setLoadError(null)}
+          accessibilityRole="button"
+          accessibilityLabel="try again"
+          className="mt-2 px-6 py-3"
+          style={{ backgroundColor: colors.primary }}
+        >
+          <EyebrowTight tone="inverse">try again</EyebrowTight>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1">
       <WebView
         source={{ uri: safeUrl }}
-        originWhitelist={["https://*", "http://*"]}
+        originWhitelist={["https://*"]}
         startInLoadingState
         sharedCookiesEnabled
-        thirdPartyCookiesEnabled
+        thirdPartyCookiesEnabled={false}
         injectedJavaScriptBeforeContentLoaded={injectedJavaScript}
-        injectedJavaScript={injectedJavaScript}
-        onLoadStart={() => setLoading(true)}
+        onLoadStart={() => {
+          setLoading(true);
+          setLoadError(null);
+        }}
         onLoadEnd={() => setLoading(false)}
+        onError={() => {
+          setLoading(false);
+          setLoadError("The page could not be loaded. Check your connection and try again.");
+        }}
+        onHttpError={(event) => {
+          const status = event.nativeEvent.statusCode;
+          if (status >= 400) {
+            setLoading(false);
+            setLoadError(`The page returned an error (HTTP ${status}).`);
+          }
+        }}
         style={{ flex: 1, backgroundColor: colors.bg }}
       />
       {loading && (

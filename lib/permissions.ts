@@ -20,9 +20,11 @@ export function isOrgAdmin(user?: User | null): boolean {
 
 export function isEventCoordinator(user?: User | null): boolean {
   if (!user) return false;
+  // Note: site editors are deliberately NOT event coordinators — editing
+  // site content is not the same as running leagues. Coordinators are
+  // explicit (`coordinator` permission or the league_admin role).
   return !!(
     user.isCoordinator ||
-    user.isSiteEditor ||
     user.role === "league_admin"
   );
 }

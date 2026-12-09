@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { format, parseISO } from "date-fns";
+import { formatApiDate } from "@/lib/dateUtils";
 import { useGameById, useEvent, useEventFields, useGameAppearances, useTeamRoster, useUserTeamIds } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
@@ -192,9 +192,7 @@ export default function GameDetailScreen() {
             <Avatar uri={game.awayTeamLogoUrl} name={awayName} size="md" border={false} />
           </View>
           <Body style={{ color: colors.txtInverse }} className="text-sm mt-3 font-normal">
-            {game.startDate
-              ? format(parseISO(game.startDate), "EEEE, MMMM d 'at' h:mm a")
-              : "date tbd"}
+            {formatApiDate(game.startDate, "EEEE, MMMM d 'at' h:mm a", "date tbd")}
           </Body>
         </View>
 

@@ -26,6 +26,16 @@ const TIME_OPTIONS = [
   "18:00", "19:00", "20:00", "21:00", "22:00", "23:00",
 ];
 
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Picker options including an off-list stored value (e.g. "7:30" from an older build). */
+function timeOptionsWith(current?: string): string[] {
+  if (current && TIME_RE.test(current) && !TIME_OPTIONS.includes(current)) {
+    return [...TIME_OPTIONS, current].sort();
+  }
+  return TIME_OPTIONS;
+}
+
 const TimePickerModal = ({
   visible,
   currentTime,
@@ -38,19 +48,18 @@ const TimePickerModal = ({
   onClose: () => void;
 }) => {
   const colors = useColors();
+  const options = timeOptionsWith(currentTime);
   const [selectedIndex, setSelectedIndex] = useState(
-    currentTime ? TIME_OPTIONS.indexOf(currentTime) : -1,
+    currentTime ? options.indexOf(currentTime) : -1,
   );
 
   useEffect(() => {
-    if (visible && currentTime) {
-      const index = TIME_OPTIONS.indexOf(currentTime);
-      if (index >= 0) setSelectedIndex(index);
-    } else if (!currentTime) setSelectedIndex(-1);
+    if (!visible) return;
+    setSelectedIndex(currentTime ? timeOptionsWith(currentTime).indexOf(currentTime) : -1);
   }, [visible, currentTime]);
 
   const handleDone = () => {
-    if (selectedIndex >= 0) onSelect(TIME_OPTIONS[selectedIndex]);
+    if (selectedIndex >= 0) onSelect(options[selectedIndex]);
     onClose();
   };
 
@@ -75,7 +84,7 @@ const TimePickerModal = ({
               </TouchableOpacity>
             </View>
             <ScrollView className="max-h-[300px]" showsVerticalScrollIndicator={false}>
-              {TIME_OPTIONS.map((time, index) => (
+              {options.map((time, index) => (
                 <TouchableOpacity
                   key={time}
                   className={`px-4 py-4 flex-row justify-between items-center border-b border-surface-border ${
@@ -249,7 +258,16 @@ export default function NotificationSettingsScreen() {
   };
 
   const handleRefresh = useCallback(async () => {
-    if (!user?.id || hasChanges) return;
+    if (!user?.id) return;
+    if (hasChanges) {
+      // Silently doing nothing on pull-to-refresh reads as a broken gesture — explain instead.
+      Alert.alert(
+        "Unsaved changes",
+        "Save or reset your changes before refreshing.",
+        [{ text: "OK", style: "cancel" }],
+      );
+      return;
+    }
     setIsRefreshing(true);
     await loadPreferences(user.id);
     setIsRefreshing(false);
@@ -302,9 +320,8 @@ export default function NotificationSettingsScreen() {
             await clearHiddenAnnouncements();
             setHiddenCount(0);
             if (user?.id) {
-              void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+              void queryClient.invalidateQueries({ queryKey: ["announcements"] });
             }
-            setIsRefreshing((prev) => !prev);
           },
         },
       ],

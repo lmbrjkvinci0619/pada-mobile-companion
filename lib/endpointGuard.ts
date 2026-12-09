@@ -1,21 +1,28 @@
-import { isEndpointValid } from "@/services/topscoreDiscovery";
+import { getEndpointRecord } from "@/lib/endpointCatalog";
 
 /**
- * Ensures the given endpoint is documented and reachable in the TopScore API.
- * Throws an error if the endpoint is known to be deprecated or not found.
- * For speculative endpoints, performs a live check via /api/help.
+ * Synchronous sanity check against the static endpoint catalog.
+ *
+ * Deliberately performs NO network I/O: the previous implementation fetched
+ * /api/help per call and then discarded the result anyway (its only failure
+ * path logged and continued), so it added latency while providing no real
+ * protection. Instead we warn loudly in development when a call site targets
+ * an endpoint known to be deprecated or unverified, and stay silent in
+ * production.
  */
-export async function ensureEndpoint(endpoint: string, method: "GET" | "POST"): Promise<void> {
-  // Quick static verification for known endpoints
-  // If endpoint is not documented, treat it as speculative and verify at runtime.
-  try {
-    const valid = await isEndpointValid(endpoint);
-    if (!valid) {
-      console.warn(`Endpoint ${endpoint} (${method}) is not documented in TopScore API. Skipping the call.`);
-      throw new Error(`Endpoint ${endpoint} is not valid`);
-    }
-  } catch (e) {
-    // Network issues while fetching docs – assume endpoint may still work.
-    console.warn(`Failed to validate endpoint ${endpoint}:`, e instanceof Error ? e.message : e);
+export function ensureEndpoint(endpoint: string, method: "GET" | "POST"): void {
+  if (!__DEV__) return;
+
+  const normalized = endpoint.split("?")[0];
+  const record = getEndpointRecord(normalized, method);
+
+  if (!record) {
+    console.warn(`[endpointGuard] ${method} ${normalized} is not in the endpoint catalog (unverified).`);
+    return;
+  }
+  if (record.status === "DEPRECATED") {
+    console.warn(`[endpointGuard] ${method} ${normalized} is marked DEPRECATED — this call will likely fail.`);
+  } else if (record.status === "SPECULATIVE") {
+    console.warn(`[endpointGuard] ${method} ${normalized} is SPECULATIVE (unverified against a live server).`);
   }
 }

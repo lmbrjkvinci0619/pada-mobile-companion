@@ -53,6 +53,15 @@ serve(async (req) => {
     if (push_token && !EXPO_TOKEN_PATTERN.test(push_token)) {
       return jsonResponse({ error: "Invalid push token format" }, 400);
     }
+    if (device_id !== undefined && (typeof device_id !== "string" || device_id.length > 128)) {
+      return jsonResponse({ error: "Invalid device_id" }, 400);
+    }
+    if (platform !== undefined && (typeof platform !== "string" || platform.length > 32)) {
+      return jsonResponse({ error: "Invalid platform" }, 400);
+    }
+    if (typeof topscore_person_id !== "string" || topscore_person_id.length > 64) {
+      return jsonResponse({ error: "Invalid topscore_person_id" }, 400);
+    }
 
     // Verify the caller owns this TopScore identity before touching rows.
     const tsRes = await fetch(`${TOPSCORE_BASE_URL}/api/persons/me`, {
@@ -61,8 +70,9 @@ serve(async (req) => {
     if (!tsRes.ok) {
       return jsonResponse({ error: "Invalid TopScore token" }, 401);
     }
-    const tsData = await tsRes.json() as { result?: { person_id?: number | string } };
-    const person = tsData.result;
+    const tsData = await tsRes.json() as { result?: { person_id?: number | string } | Array<{ person_id?: number | string }> };
+    const rawPerson = tsData.result;
+    const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) ?? undefined;
     if (!person?.person_id) {
       return jsonResponse({ error: "Invalid TopScore response" }, 502);
     }
@@ -85,7 +95,10 @@ serve(async (req) => {
           },
           { onConflict: "topscore_person_id,push_token" }
         );
-      if (error) return jsonResponse({ error: error.message }, 500);
+      if (error) {
+        console.error("register push token failed:", error.message);
+        return jsonResponse({ error: "Failed to register token" }, 500);
+      }
       return jsonResponse({ success: true });
     }
 
@@ -95,7 +108,10 @@ serve(async (req) => {
         .delete()
         .eq("topscore_person_id", topscore_person_id)
         .eq("push_token", push_token);
-      if (error) return jsonResponse({ error: error.message }, 500);
+      if (error) {
+        console.error("unregister push token failed:", error.message);
+        return jsonResponse({ error: "Failed to unregister token" }, 500);
+      }
       return jsonResponse({ success: true });
     }
 
@@ -103,13 +119,13 @@ serve(async (req) => {
       .from("user_push_tokens")
       .delete()
       .eq("topscore_person_id", topscore_person_id);
-    if (error) return jsonResponse({ error: error.message }, 500);
+    if (error) {
+      console.error("unregister all push tokens failed:", error.message);
+      return jsonResponse({ error: "Failed to unregister tokens" }, 500);
+    }
     return jsonResponse({ success: true });
   } catch (err) {
     console.error("register-push-token error:", err);
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : "Unknown error" },
-      500
-    );
+    return jsonResponse({ error: "Internal server error" }, 500);
   }
 });

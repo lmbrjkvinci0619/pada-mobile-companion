@@ -1,5 +1,6 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
+import { isAbortError } from "@/lib/errors";
 import type { Team, TeamMember, TeamRole } from "@/types";
 import type { ApiTeam, ApiRosterMember, ApiPerson } from "@/types/api";
 import { mapTeam, mapRoster, mapRosterMember, mapLocation, mapStandingEntry } from "@/lib/mappers/topscore";
@@ -78,7 +79,9 @@ export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<T
     );
     const team = unwrapSingle(data);
     return team ? mapTeam(team) : undefined;
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchTeam failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
 }
@@ -127,7 +130,9 @@ export async function fetchTeamRoster(
       const member = mapRosterMember(person);
       return role ? { ...member, role } : member;
     });
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchTeamRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
 }
@@ -156,7 +161,9 @@ export async function fetchStandingRoster(
     );
     const team = unwrapSingle(data);
     return team ? (mapTeam(team).standingRoster ?? []) : [];
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchStandingRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
 }
@@ -173,7 +180,9 @@ export async function fetchActiveRoster(
     );
     const team = unwrapSingle(data);
     return team ? (mapTeam(team).activeRoster ?? []) : [];
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchActiveRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
 }
@@ -185,6 +194,8 @@ export async function updateTeamMemberRole(
   signal?: AbortSignal
 ): Promise<{ success: boolean }> {
   await ensureEndpoint(`/api/teams/${teamId}/roster/${personId}`, "POST");
+  // TopScore has no PUT verb, so the update is expressed as a POST carrying
+  // the documented `_method: "PUT"` override.
   return apiClient.post<{ success: boolean }>(
     `/api/teams/${teamId}/roster/${personId}`,
     { role, _method: "PUT" },
@@ -277,7 +288,9 @@ export async function fetchTeamStats(
       trueskillRating: data.trueskill_rating,
       trueskillDeviation: data.trueskill_deviation,
     };
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    if (__DEV__) console.warn("fetchTeamStats failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
