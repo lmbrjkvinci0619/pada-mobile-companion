@@ -24,7 +24,7 @@ export const secureStoreAdapter = {
     try {
       return await getStoredItem(safeKey(key));
     } catch (err) {
-      console.error(`SecureStore getItem failed for key ${key}:`, err);
+      if (__DEV__) console.error(`SecureStore getItem failed for key ${key}:`, err);
       return null;
     }
   },
@@ -32,14 +32,14 @@ export const secureStoreAdapter = {
     try {
       await setStoredItem(safeKey(key), value);
     } catch (err) {
-      console.error(`SecureStore setItem failed for key ${key}:`, err);
+      if (__DEV__) console.error(`SecureStore setItem failed for key ${key}:`, err);
     }
   },
   removeItem: async (key: string): Promise<void> => {
     try {
       await deleteStoredItem(safeKey(key));
     } catch (err) {
-      console.error(`SecureStore removeItem failed for key ${key}:`, err);
+      if (__DEV__) console.error(`SecureStore removeItem failed for key ${key}:`, err);
     }
   },
 };

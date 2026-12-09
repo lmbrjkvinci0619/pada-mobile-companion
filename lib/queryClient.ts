@@ -1,10 +1,24 @@
 import { QueryClient } from "@tanstack/react-query";
 import { CACHE_CONFIG, REQUEST_CONFIG } from "@/constants/cache";
-import { AuthError } from "./errors";
+import { AuthError, ApiError } from "./errors";
 
 function shouldRetry(failureCount: number, error: unknown): boolean {
   if (error instanceof AuthError) return false;
+  // Never retry deterministic client errors (except 408/429, which are transient).
+  if (error instanceof ApiError && error.status !== undefined) {
+    const s = error.status;
+    if (s >= 400 && s < 500 && s !== 408 && s !== 429) return false;
+  }
   return failureCount < REQUEST_CONFIG.maxRetries;
+}
+
+function shouldRetryMutation(failureCount: number, error: unknown): boolean {
+  if (error instanceof AuthError) return false;
+  if (error instanceof ApiError && error.status !== undefined) {
+    const s = error.status;
+    if (s >= 400 && s < 500 && s !== 408 && s !== 429) return false;
+  }
+  return failureCount < 2;
 }
 
 export const queryClient = new QueryClient({
@@ -18,10 +32,7 @@ export const queryClient = new QueryClient({
       refetchOnReconnect: true,
     },
     mutations: {
-      retry: (failureCount, error) => {
-        if (error instanceof AuthError) return false;
-        return failureCount < 2;
-      },
+      retry: shouldRetryMutation,
     },
   },
 });

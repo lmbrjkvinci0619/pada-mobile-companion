@@ -53,3 +53,14 @@ skills-lock.json
 
 # supabase CLI local state
 supabase/.temp/
+
+# local build / test scratch output
+tsc-*.txt
+test-out.txt
+jest-after.txt
+endpoint-verification-results.json
+
+# agent scratch workspaces
+.kilo/
+scratch/
+

@@ -80,7 +80,9 @@ export const Avatar = React.memo(function Avatar({
         contentFit="cover"
         cachePolicy="disk"
         placeholder={{ blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" }}
-        onError={() => console.warn("Failed to load avatar image:", uri)}
+        onError={() => {
+          if (__DEV__) console.warn("Failed to load avatar image");
+        }}
         recyclingKey={uri}
       />
     );

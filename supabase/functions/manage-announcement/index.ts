@@ -27,6 +27,19 @@ serve(async (req) => {
       });
     }
 
+    if (typeof announcementId !== "string" || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(announcementId)) {
+      return new Response(JSON.stringify({ error: "Invalid announcementId" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (typeof action !== "string" || !["delete", "expire", "toggle_urgent"].includes(action)) {
+      return new Response(JSON.stringify({ error: "Invalid action" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const tsRes = await fetch(`${TOPSCORE_BASE_URL}/api/persons/me`, {
       headers: { Authorization: `Bearer ${topscoreToken}` },
     });
@@ -40,15 +53,23 @@ serve(async (req) => {
 
     const tsData = await tsRes.json() as {
       result?: {
-        person_id?: number;
+        person_id?: number | string;
         role?: string;
         is_admin?: boolean;
         site_permission?: string;
         site_permissions?: string[];
         org_permissions?: string[];
-      };
+      } | Array<{
+        person_id?: number | string;
+        role?: string;
+        is_admin?: boolean;
+        site_permission?: string;
+        site_permissions?: string[];
+        org_permissions?: string[];
+      }>;
     };
-    const person = tsData.result;
+    const rawPerson = tsData.result;
+    const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) ?? undefined;
     if (!person?.person_id) {
       return new Response(JSON.stringify({ error: "Invalid TopScore response" }), {
         status: 502,
@@ -152,7 +173,8 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "Unknown error" }), {
+    console.error("manage-announcement error:", err);
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -1,5 +1,5 @@
 import { fetchCurrentUser } from "./user";
-import { fetchTeams, type FetchTeamsOptions } from "./teams";
+import { fetchTeams } from "./teams";
 import { fetchUpcomingEvents, fetchPastEvents } from "./events";
 import type { Team, Event, User } from "@/types";
 import type { PaginatedResponse } from "@/types/api-response";
@@ -27,30 +27,24 @@ function extractError(result: PromiseSettledResult<unknown>): string | null {
 export async function fetchDashboardData(
   signal?: AbortSignal
 ): Promise<DashboardData> {
-  const results = await Promise.allSettled([
-    fetchCurrentUser(signal),
-    fetchTeams({}, signal),
+  // The user record is required and also unlocks the teams query — fetch it first.
+  const user = await fetchCurrentUser(signal);
+
+  const [teamsResult, upcomingResult, pastResult] = await Promise.allSettled([
+    fetchTeams({ personId: user.id }, signal),
     fetchUpcomingEvents(undefined, 10, signal),
     fetchPastEvents(undefined, 10, signal),
   ]);
 
-  const [userResult, teamsResult, upcomingResult, pastResult] = results;
-
   const errors = [
-    extractError(userResult),
     extractError(teamsResult),
     extractError(upcomingResult),
     extractError(pastResult),
   ].filter((e): e is string => e !== null);
 
-  const user = extractResult(userResult);
   const teams = extractResult(teamsResult)?.data ?? [];
   const upcoming = extractResult(upcomingResult) ?? [];
   const past = extractResult(pastResult) ?? [];
-
-  if (!user) {
-    throw new Error("Failed to fetch current user (required for dashboard)");
-  }
 
   return {
     user,
@@ -76,7 +70,13 @@ export async function fetchTeamDetailData(
   const { fetchTeamGames } = await import("./events");
 
   const games = await fetchTeamGames(teamId, signal);
-  const eventId = games.find((g) => g.eventId)?.eventId;
+  // Roster should reflect the soonest upcoming game, else the most recent past one.
+  const today = new Date().toISOString().slice(0, 10);
+  const withEvents = (games ?? []).filter((g) => g.eventId);
+  const upcomingGames = withEvents
+    .filter((g) => (g.startDate ?? '') >= today)
+    .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
+  const eventId = upcomingGames[0]?.eventId ?? withEvents[0]?.eventId;
 
   const results = await Promise.allSettled([
     fetchTeam(teamId, signal),

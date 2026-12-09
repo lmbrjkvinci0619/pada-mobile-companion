@@ -52,7 +52,7 @@ export async function fetchApiDocumentation(
     docsCacheTime = Date.now();
     return cachedDocs;
   } catch (error) {
-    console.error("Failed to fetch API documentation:", error);
+    if (__DEV__) console.error("Failed to fetch API documentation:", error);
     if (cachedDocs) return cachedDocs;
     return [];
   }

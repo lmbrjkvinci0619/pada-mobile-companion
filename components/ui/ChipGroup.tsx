@@ -1,5 +1,5 @@
 import React from "react";
-import { View, TouchableOpacity } from "react-native";
+import { View, TouchableOpacity, ScrollView } from "react-native";
 import { cn } from "@/utils/cn";
 import { EyebrowTight, Eyebrow } from "./Typography";
 
@@ -81,7 +81,13 @@ export function ChipGroup<T extends string>({
   return (
     <View className={cn(layout === "scroll" ? "-mx-5" : "", className)}>
       {layout === "scroll" ? (
-        <View className="px-5 flex-row gap-2">{chips}</View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="px-5 flex-row gap-2"
+        >
+          {chips}
+        </ScrollView>
       ) : (
         <View className={containerClass}>{chips}</View>
       )}

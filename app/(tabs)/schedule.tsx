@@ -4,13 +4,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Calendar, DateData } from "react-native-calendars";
 import {
   format,
-  parseISO,
   isSameDay,
   addDays,
   addWeeks,
   addMonths,
   startOfWeek,
 } from "date-fns";
+import { parseApiDate } from "@/lib/dateUtils";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
@@ -43,7 +43,7 @@ const GameCard = React.memo(function GameCard({
   onPress: () => void;
 }) {
   const colors = useColors();
-  const start = game.startDate ? parseISO(game.startDate) : null;
+  const start = parseApiDate(game.startDate);
   const dateLabel = start ? format(start, "MMM d") : "TBD";
   const time = start ? format(start, "h:mm") : "--:--";
   const ampm = start ? format(start, "a") : "";
@@ -126,8 +126,8 @@ export default function ScheduleScreen() {
   const range = useMemo(() => {
     const now = new Date();
     return {
-      from: format(addMonths(now, -18), "yyyy-MM-dd"),
-      to: format(addMonths(now, 18), "yyyy-MM-dd"),
+      from: format(addMonths(now, -6), "yyyy-MM-dd"),
+      to: format(addMonths(now, 6), "yyyy-MM-dd"),
     };
   }, []);
 
@@ -250,14 +250,15 @@ export default function ScheduleScreen() {
   const goToLatestGame = useCallback(() => {
     const latest = recentFirst[0];
     if (!latest?.startDate) return;
-    const date = parseISO(latest.startDate);
+    const date = parseApiDate(latest.startDate);
+    if (!date) return;
     setAnchor(date);
     setSelectedDate(format(date, "yyyy-MM-dd"));
   }, [recentFirst]);
 
   const handleDayPress = useCallback((day: DateData) => {
     setSelectedDate(day.dateString);
-    setAnchor(parseISO(day.dateString));
+    setAnchor(parseApiDate(day.dateString) ?? new Date());
   }, []);
 
   const onRefresh = useCallback(async () => {
@@ -318,13 +319,13 @@ export default function ScheduleScreen() {
         <View className="mx-4 mt-3 border border-surface-border bg-surface">
           {view === "week" && (
             <View className="flex-row items-center justify-between px-3 pt-3">
-              <TouchableOpacity onPress={() => shiftWeek(-1)} activeOpacity={0.85} className="p-2">
+              <TouchableOpacity onPress={() => shiftWeek(-1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="previous week">
                 <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
               </TouchableOpacity>
               <EyebrowTight tone="primary" className="tracking-[0.14em]">
                 {weekLabel}
               </EyebrowTight>
-              <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2">
+              <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next week">
                 <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
               </TouchableOpacity>
             </View>
@@ -391,14 +392,14 @@ export default function ScheduleScreen() {
               markingType="custom"
               markedDates={markedDates}
               onDayPress={handleDayPress}
-              onMonthChange={(month: DateData) => setAnchor(parseISO(month.dateString))}
+              onMonthChange={(month: DateData) => setAnchor(parseApiDate(month.dateString) ?? new Date())}
             />
           )}
         </View>
 
         <View className="px-5 py-4">
           <SectionLabel>
-            {format(parseISO(selectedDate), "EEEE, MMMM d").toLowerCase()}
+            {format(parseApiDate(selectedDate) ?? new Date(), "EEEE, MMMM d").toLowerCase()}
           </SectionLabel>
 
           {selectedGames.length === 0 ? (

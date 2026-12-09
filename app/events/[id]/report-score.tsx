@@ -6,9 +6,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useEvent, useTeam } from "@/hooks/useApi";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
+import { useQueryClient } from "@tanstack/react-query";
 import { reportScore, updateScore, fetchGames, canUserReportTeamScores } from "@/services/topscore";
 import { invalidateCache } from "@/lib/apiClient";
-import { invalidateQueries } from "@/lib/queryClient";
 import { useColors } from "@/lib/tokens";
 import type { EventStatus } from "@/types";
 import { Button } from "@/components/ui/Button";
@@ -64,9 +64,15 @@ function ScoreAdjuster({
 export default function ReportScoreScreen() {
   useAuthRedirect();
   const colors = useColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = params.id;
   const { user } = useAuthStore();
-  const { data: eventData } = useEvent(id);
+  const {
+    data: eventData,
+    isLoading: isLoadingEvent,
+    isError: isEventError,
+  } = useEvent(id ?? "");
   const event = eventData ?? null;
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");
@@ -76,6 +82,7 @@ export default function ReportScoreScreen() {
   const [status, setStatus] = useState<EventStatus>("in_progress");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gameId, setGameId] = useState<string | null>(null);
+  const [eventGames, setEventGames] = useState<import("@/types").Event[]>([]);
   const [isLoadingGame, setIsLoadingGame] = useState(true);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submissionOk, setSubmissionOk] = useState(false);
@@ -91,19 +98,30 @@ export default function ReportScoreScreen() {
   }, [event]);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadGame() {
-      if (!id) return;
+      if (!id) {
+        setIsLoadingGame(false);
+        return;
+      }
       setIsLoadingGame(true);
       try {
-        const games = await fetchGames({ eventId: id, perPage: 1 });
-        if (games.data.length > 0) setGameId(games.data[0].id);
+        const games = await fetchGames({ eventId: id, perPage: 100 });
+        if (cancelled) return;
+        const list = games.data ?? [];
+        setEventGames(list);
+        // Default to the most recent not-yet-final game when there are several.
+        const open = list.find((g) => g.status !== "completed" && g.status !== "cancelled");
+        setGameId((open ?? list[0])?.id ?? null);
       } catch (err) {
-        console.error("Failed to fetch game for score reporting:", err);
+        if (__DEV__) console.error("Failed to fetch game for score reporting:", err);
+        if (!cancelled) setSubmissionError("Couldn't load the game for this event. Check your connection and try again.");
       } finally {
-        setIsLoadingGame(false);
+        if (!cancelled) setIsLoadingGame(false);
       }
     }
     loadGame();
+    return () => { cancelled = true; };
   }, [id]);
 
   const isAuthorized = canUserReportTeamScores(team, user);
@@ -127,23 +145,45 @@ export default function ReportScoreScreen() {
         ? await updateScore(gameId, homeScore, awayScore, false, status)
         : await reportScore(gameId, homeScore, awayScore, false, status);
       if (result?.success !== false) {
-        invalidateCache(`/api/events/${event.id}`);
-        invalidateCache(`/api/games?event_id=${event.id}`);
-        invalidateQueries(["events", "id", event.id]);
-        invalidateQueries(["events", "all"]);
+        invalidateCache("/api/events");
+        invalidateCache("/api/games");
+        void queryClient.invalidateQueries({ queryKey: ["events"] });
+        void queryClient.invalidateQueries({ queryKey: ["games"] });
         setSubmissionOk(true);
       } else {
         setSubmissionError("We couldn't submit the score. Please try again.");
       }
     } catch (err) {
-      console.error("Failed to report score:", err);
+      if (__DEV__) console.error("Failed to report score:", err);
       setSubmissionError("An unexpected error occurred. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (!event) return null;
+  if (isLoadingEvent) {
+    return (
+      <SafeAreaView className="flex-1 bg-bg">
+        <PageHeader title="report score" back={() => router.back()} />
+        <LoaderBar visible />
+      </SafeAreaView>
+    );
+  }
+
+  if (isEventError || !event) {
+    return (
+      <SafeAreaView className="flex-1 bg-bg justify-center items-center p-6">
+        <Ionicons name="alert-circle-outline" size={64} color={colors.danger} />
+        <Label tone="primary" className="text-xl mt-4 text-center">
+          couldn't load event
+        </Label>
+        <Body tone="muted" className="mt-2 text-center">
+          The event details failed to load. Check your connection and try again.
+        </Body>
+        <Button label="Go Back" variant="outline" className="mt-6" onPress={() => router.back()} />
+      </SafeAreaView>
+    );
+  }
 
   if (isLoadingGame) {
     return (
@@ -165,10 +205,10 @@ export default function ReportScoreScreen() {
       <SafeAreaView className="flex-1 bg-bg justify-center items-center p-6">
         <Ionicons name="warning-outline" size={64} color={colors.txtSecondary} />
         <Label tone="primary" className="text-xl mt-4 text-center">
-          no game found
+          {submissionError ? "couldn't load game" : "no game found"}
         </Label>
         <Body tone="muted" className="mt-2 text-center">
-          This event does not have a game to report scores for.
+          {submissionError ?? "This event does not have a game to report scores for."}
         </Body>
         <Button label="Go Back" variant="primary" className="mt-6" onPress={() => router.back()} />
       </SafeAreaView>
@@ -240,6 +280,45 @@ export default function ReportScoreScreen() {
             </Body>
           </View>
         )}
+        {eventGames.length > 1 && (
+          <>
+            <SectionLabel>game</SectionLabel>
+            <View className="mb-6 gap-2">
+              {eventGames.map((g) => {
+                const selected = g.id === gameId;
+                const d = g.startDate ? new Date(g.startDate) : null;
+                const dateLabel = d && !Number.isNaN(d.getTime())
+                  ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+                  : "";
+                const label = [
+                  g.opponentName ? `vs ${g.opponentName}` : `game ${g.gameNumber ?? g.id}`,
+                  dateLabel,
+                ].filter(Boolean).join(" · ");
+                return (
+                  <TouchableOpacity
+                    key={g.id}
+                    onPress={() => {
+                      setGameId(g.id);
+                      setSubmissionOk(false);
+                      setSubmissionError(null);
+                      setHomeScore(g.score?.homeScore ?? 0);
+                      setAwayScore(g.score?.awayScore ?? 0);
+                    }}
+                    className={`px-4 py-3 border ${selected ? "border-primary bg-primary-50" : "border-surface-border"}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    activeOpacity={0.85}
+                  >
+                    <Label tone={selected ? "primaryAccent" : "primary"} className="text-xs">
+                      {label}{g.status === "completed" ? " · final" : ""}
+                    </Label>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        )}
+
         <View className="flex-row gap-4 mb-8">
           <ScoreAdjuster teamName={homeTeamName} score={homeScore} onChange={setHomeScore} />
           <ScoreAdjuster teamName={awayTeamName} score={awayScore} onChange={setAwayScore} />

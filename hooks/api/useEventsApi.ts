@@ -7,9 +7,7 @@ import { STALE_TIME } from "@/constants/cache";
 const DEFAULT_RETRY = 2;
 
 export function useEvents(options?: eventsApi.FetchEventsOptions, queryOptions?: UseQueryOptions<Event[], Error, Event[]>) {
-  const queryKey = options?.teamId
-    ? queryKeys.events.byTeam(options.teamId)
-    : queryKeys.events.list(options?.start ?? "all", options?.personId);
+  const queryKey = queryKeys.events.listFiltered(options);
 
   return useQuery({
     queryKey,
@@ -35,7 +33,7 @@ export function usePersonEvents(
 ) {
   const scope = options?.start ?? "current";
   return useQuery({
-    queryKey: queryKeys.events.personEvents(personId ?? "", scope),
+    queryKey: queryKeys.events.personEvents(personId ?? "", scope, options?.orderBy, options?.perPage, options?.page),
     queryFn: ({ signal }) => eventsApi.fetchPersonEvents(personId as string, options, signal),
     enabled: !!personId,
     retry: DEFAULT_RETRY,
@@ -103,7 +101,7 @@ export function useGames(
   queryOptions?: Omit<UseQueryOptions<Event[], Error, Event[]>, "queryKey" | "queryFn">,
 ) {
   return useQuery({
-    queryKey: queryKeys.games.all(eventId),
+    queryKey: [...queryKeys.games.all(eventId), options?.page ?? 1, options?.perPage ?? 20],
     queryFn: ({ signal }) => eventsApi.fetchGames({ ...options, eventId }, signal).then(r => r.data),
     enabled: !!eventId,
     retry: DEFAULT_RETRY,
@@ -208,7 +206,7 @@ export function useEventFields(
   options?: Omit<UseQueryOptions<import("@/types").Location[], Error>, "queryKey" | "queryFn">,
 ) {
   return useQuery({
-    queryKey: ["events", eventId ?? "", "fields"] as const,
+    queryKey: queryKeys.events.fields(eventId ?? ""),
     queryFn: ({ signal }) => eventsApi.fetchEventFields(eventId as string, signal),
     enabled: !!eventId,
     retry: DEFAULT_RETRY,

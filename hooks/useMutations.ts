@@ -24,7 +24,7 @@ export function useCreateAnnouncement(userId: string) {
 
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: queryKeys.announcements.all(userId || "none"),
+        queryKey: ["announcements"],
       });
     },
   });
@@ -45,39 +45,45 @@ export function useMarkAnnouncementRead(userId: string) {
       announcementsService.markAnnouncementAsRead(announcementId, userId),
 
     onMutate: async ({ announcementId }) => {
-      await queryClient.cancelQueries({
-        queryKey: queryKeys.announcements.all(userId || "none"),
-      });
+      // Cancel and snapshot both cache shapes (flat list + infinite list).
+      await queryClient.cancelQueries({ queryKey: ["announcements"] });
 
-      const previousAnnouncements = queryClient.getQueryData<Announcement[]>(
-        queryKeys.announcements.all(userId || "none")
-      );
+      const flatKey = queryKeys.announcements.all(userId || "none");
+      const infiniteKey = queryKeys.announcementsInfinite(userId || "none");
+      const previousFlat = queryClient.getQueryData<Announcement[]>(flatKey);
+      const previousInfinite = queryClient.getQueryData<{ pages: { data: Announcement[] }[]; pageParams: unknown[] }>(infiniteKey);
 
-      if (previousAnnouncements) {
-        queryClient.setQueryData<Announcement[]>(
-          queryKeys.announcements.all(userId || "none"),
-          (old) =>
-            old?.map((ann) =>
-              ann.id === announcementId ? { ...ann, isRead: true } : ann
-            )
-        );
+      const mark = (list: Announcement[] | undefined) =>
+        list?.map((ann) => (ann.id === announcementId ? { ...ann, isRead: true } : ann));
+
+      if (previousFlat) {
+        queryClient.setQueryData<Announcement[]>(flatKey, (old) => mark(old));
+      }
+      if (previousInfinite) {
+        queryClient.setQueryData(infiniteKey, {
+          ...previousInfinite,
+          pages: previousInfinite.pages.map((page) => ({
+            ...page,
+            data: mark(page.data) ?? [],
+          })),
+        });
       }
 
-      return { previousAnnouncements };
+      return { previousFlat, previousInfinite, flatKey, infiniteKey };
     },
 
     onError: (_err, _variables, context) => {
-      if (context?.previousAnnouncements) {
-        queryClient.setQueryData<Announcement[]>(
-          queryKeys.announcements.all(userId || "none"),
-          context.previousAnnouncements
-        );
+      if (context?.previousFlat) {
+        queryClient.setQueryData(context.flatKey, context.previousFlat);
+      }
+      if (context?.previousInfinite) {
+        queryClient.setQueryData(context.infiniteKey, context.previousInfinite);
       }
     },
 
     onSettled: () => {
       queryClient.invalidateQueries({
-        queryKey: queryKeys.announcements.all(userId || "none"),
+        queryKey: ["announcements"],
       });
     },
   });

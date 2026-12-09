@@ -6,9 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useAnnouncements } from "@/hooks/useApi";
+import { useAnnouncements, useAnnouncementSubscription } from "@/hooks/useApi";
 import { filterAnnouncementsByPreferences } from "@/lib/alerts";
-import { queryKeys } from "@/lib/queryKeys";
 import {
   registerForPushNotificationsAsync,
   setupNotificationListeners,
@@ -24,7 +23,8 @@ const TabBarBadge = React.memo(function TabBarBadge({ count }: { count: number }
     <View
       className="absolute -top-1 -right-1 min-w-4 h-4 items-center justify-center px-1"
       style={{ backgroundColor: colors.danger }}
-      accessibilityLabel={`${count} unread`}
+      accessibilityLabel={`${count} unread announcements`}
+      accessibilityRole="text"
       accessibilityLiveRegion="polite"
     >
       <EyebrowTight style={{ color: colors.txtInverse }} className="text-[9px] tracking-[0.04em]">
@@ -55,6 +55,7 @@ export default function TabsLayout() {
   const { notifications, loadPreferences } = useSettingsStore();
   const queryClient = useQueryClient();
   const { data: announcements = [] } = useAnnouncements(user?.id || "");
+  useAnnouncementSubscription(user?.id);
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const loadedPrefsUserRef = useRef<string | null>(null);
@@ -80,7 +81,7 @@ export default function TabsLayout() {
     if (!isAuthenticated || !user?.id) return;
     return setupNotificationListeners(
       () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
+        void queryClient.invalidateQueries({ queryKey: ["announcements"] });
       },
       (_notification, data) => {
         if (typeof data?.announcementId === "string" && data.announcementId) {

@@ -3,6 +3,43 @@ import { router } from "expo-router";
 import { TOPSCORE_BASE_URL, PADA_ORG_URL } from "@/constants/config";
 
 /**
+ * Host allowlist for any in-app browsing surface. Deep links (`/browse?url=`)
+ * are attacker-controlled input, so anything outside PADA-owned domains is
+ * refused.
+ */
+const ALLOWED_HOST_SUFFIXES = [
+  "pada.org",
+  "usetopscore.com",
+  "ultimatecentral.com",
+] as const;
+
+export function isAllowedWebHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return ALLOWED_HOST_SUFFIXES.some((suffix) => h === suffix || h.endsWith(`.${suffix}`));
+}
+
+export function sanitizeWebUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return null;
+    if (!isAllowedWebHost(parsed.hostname)) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function hostFromUrl(url: string | null): string {
+  if (!url) return "";
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Normalize the TopScore base URL to a canonical host root (no trailing /api).
  * Per TopScore API doc Section 2, the configured base URL may or may not
  * include the `/api` suffix. This helper always returns the host root so
@@ -55,14 +92,14 @@ export function getTeamsPageUrl(): string {
 export function openEventInBrowser(eventSlug: string): void {
   const url = getEventUrl(eventSlug);
   Linking.openURL(url).catch((err) => {
-    console.error("Failed to open URL:", err);
+    if (__DEV__) console.error("Failed to open URL:", err);
   });
 }
 
 export function openTeamInBrowser(teamSlug: string): void {
   const url = getTeamUrl(teamSlug);
   Linking.openURL(url).catch((err) => {
-    console.error("Failed to open URL:", err);
+    if (__DEV__) console.error("Failed to open URL:", err);
   });
 }
 
@@ -70,35 +107,32 @@ export function openUrl(url: string): void {
   try {
     const parsed = new URL(url);
     if (!["https", "http", "mailto", "tel"].includes(parsed.protocol.replace(/:$/, ""))) {
-      console.warn("Blocked potentially unsafe URL scheme:", parsed.protocol);
+      if (__DEV__) console.warn("Blocked potentially unsafe URL scheme:", parsed.protocol);
       return;
     }
     Linking.openURL(url).catch((err) => {
-      console.error("Failed to open URL:", err);
+      if (__DEV__) console.error("Failed to open URL:", err);
     });
   } catch {
-    console.warn("Invalid URL:", url);
+    if (__DEV__) console.warn("Invalid URL:", url);
   }
 }
 
 /**
  * Render a web page inside the app instead of handing it to the OS browser.
- * Only http(s) URLs are accepted; anything else falls back to `openUrl`.
+ * Only allow-listed https URLs are accepted; anything else falls back to `openUrl`.
  */
 export function openInApp(url: string, title?: string): void {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      openUrl(url);
-      return;
-    }
-    router.push({
-      pathname: "/browse",
-      params: { url, ...(title ? { title } : {}) },
-    });
-  } catch {
-    console.warn("Invalid URL:", url);
+  const safe = sanitizeWebUrl(url);
+  if (!safe) {
+    if (__DEV__) console.warn("Blocked in-app navigation to a non-allowlisted URL:", url);
+    openUrl(url);
+    return;
   }
+  router.push({
+    pathname: "/browse",
+    params: { url: safe, ...(title ? { title } : {}) },
+  });
 }
 
 /**
@@ -111,7 +145,7 @@ export function openWithAppFallback(appUrl: string, webUrl: string): void {
 
 export function openPadaOrg(path: string): void {
   Linking.openURL(`${PADA_ORG_URL}${path}`).catch((err) => {
-    console.error("Failed to open URL:", err);
+    if (__DEV__) console.error("Failed to open URL:", err);
   });
 }
 
@@ -121,7 +155,7 @@ export function openExternalPage(path: string): void {
   } else if (/^[a-z0-9-]+$/i.test(path)) {
     openPadaOrg(path);
   } else {
-    console.warn("Blocked potentially unsafe path:", path);
+    if (__DEV__) console.warn("Blocked potentially unsafe path:", path);
   }
 }
 

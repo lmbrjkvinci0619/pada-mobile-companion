@@ -1,12 +1,26 @@
-appId: com.pada.companion
+appId: org.pada.padahub
+name: Login flow
 ---
-- clearState
-- launchApp
-- assertVisible: "Welcome to PadaHub"
-- tapOn: "Login"
-- assertVisible: "Email"
-- inputText: "test@pada.org"
-- tapOn: "Password"
-- inputText: "password123"
-- tapOn: "Sign In"
-- assertVisible: "Leagues"
+# Credentials are supplied through the environment so nothing is committed:
+#   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... npm run test:e2e
+# If either variable is missing the sign-in is rejected and the final
+# "home" assertion fails, so the run cannot pass with empty credentials.
+- launchApp:
+    clearState: true
+- assertVisible:
+    text: "PADA Buddy"
+- assertVisible:
+    text: "sign in"
+- tapOn:
+    text: "your@email.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign In"
+- extendedWaitUntil:
+    visible:
+      text: "Home"
+    timeout: 30000

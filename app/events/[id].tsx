@@ -8,13 +8,14 @@ import {
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
 import { useEvent, useTeam, useTeams, useGames, useUserTeamIds } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import EventMap from "@/components/ui/EventMap";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { fetchScheduleExport, canUserReportTeamScores } from "@/services/topscore";
+import { useScheduleExport } from "@/hooks/useApi";
+import { canUserReportTeamScores } from "@/services/topscore";
 import { useAuthStore } from "@/store/authStore";
+import { formatApiDate } from "@/lib/dateUtils";
 import { useColors } from "@/lib/tokens";
 import { PADA_ORG_URL } from "@/constants/config";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,14 +28,12 @@ import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, Eyebrow, Body, EyebrowTight, Subtitle, Score, TileTitle } from "@/components/ui";
 import { openGoogleMapsDirections } from "@/lib/maps";
 import { openInApp, openUrl } from "@/lib/urlUtils";
-import { format, parseISO } from "date-fns";
-import type { ScheduleExport } from "@/types";
 
 export default function EventDetailScreen() {
   useAuthRedirect();
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: event, isLoading } = useEvent(id);
+  const { data: event, isLoading, isError: isEventError, refetch: refetchEvent } = useEvent(id ?? "");
   const { user } = useAuthStore();
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");
@@ -63,12 +62,7 @@ export default function EventDetailScreen() {
 
   const teamId = event?.teamId;
 
-  const scheduleQuery = useQuery<ScheduleExport, Error>({
-    queryKey: ["events", teamId, "schedule_export"],
-    queryFn: () => fetchScheduleExport(teamId!),
-    enabled: !!teamId,
-    staleTime: 6 * 60 * 60 * 1000,
-  });
+  const scheduleQuery = useScheduleExport(teamId ?? "");
 
   useEffect(() => {
     if (scheduleQuery.error) setShareError("Calendar sync is unavailable right now.");
@@ -93,12 +87,20 @@ export default function EventDetailScreen() {
     );
   }
 
-  if (!event) {
+  if (isEventError || !event) {
     return (
       <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
         <PageHeader title="event details" back={() => router.back()} />
-        <View className="flex-1 items-center justify-center">
-          <Body tone="muted">event not found</Body>
+        <View className="flex-1 items-center justify-center px-8">
+          <Body tone="muted" className="text-center">Event could not be loaded. Check your connection and try again.</Body>
+          <TouchableOpacity
+            onPress={() => refetchEvent()}
+            className="mt-4 px-5 py-3 bg-primary"
+            accessibilityRole="button"
+            accessibilityLabel="retry loading event"
+          >
+            <Body tone="inverse">try again</Body>
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
@@ -109,8 +111,8 @@ export default function EventDetailScreen() {
 
   const dateRangeText = event.startDate
     ? event.endDate && event.endDate.slice(0, 10) !== event.startDate.slice(0, 10)
-      ? `${format(parseISO(event.startDate), "MMM d, yyyy")} – ${format(parseISO(event.endDate), "MMM d, yyyy")}`
-      : format(parseISO(event.startDate), "EEEE, MMMM d, yyyy")
+      ? `${formatApiDate(event.startDate, "MMM d, yyyy")} – ${formatApiDate(event.endDate, "MMM d, yyyy")}`
+      : formatApiDate(event.startDate, "EEEE, MMMM d, yyyy", "date tbd")
     : "date tbd";
 
   const cityStateZip = [event.location?.city, event.location?.state, event.location?.zip]
@@ -142,14 +144,13 @@ export default function EventDetailScreen() {
       const candidate = htmlUrl || icsUrl!;
       try {
         await Share.share({
-          title: `Subscribe to ${event.teamName} schedule`,
           message: candidate,
           url: candidate,
         });
       } catch {
-        // dismissed
+        // Share dismissed or unavailable — fall back to opening the URL.
+        openUrl(candidate);
       }
-      openUrl(candidate);
     } finally {
       setIsOpeningCalendar(false);
     }
@@ -328,12 +329,12 @@ export default function EventDetailScreen() {
             <SectionLabel>teams · {eventTeams.length}</SectionLabel>
             <Card>
               <Card.Content className="gap-2">
-                {eventTeams.slice(0, 12).map((t) => (
+                {eventTeams.slice(0, 12).map((t, index, arr) => (
                   <TouchableOpacity
                     key={t.id}
                     onPress={() => router.push(`/teams/${t.id}`)}
                     activeOpacity={0.85}
-                    className="flex-row items-center gap-3 py-1.5 border-b border-surface-border last:border-b-0"
+                    className={`flex-row items-center gap-3 py-1.5 ${index < arr.length - 1 ? "border-b border-surface-border" : ""}`}
                   >
                     <Avatar uri={t.logoUrl} name={t.name} size="sm" border={false} />
                     <Subtitle tone="primary" className="flex-1 font-medium" numberOfLines={1}>
@@ -360,19 +361,19 @@ export default function EventDetailScreen() {
             <SectionLabel>schedule · {eventGames.length}</SectionLabel>
             <Card>
               <Card.Content className="gap-2">
-                {eventGames.slice(0, 10).map((g) => (
+                {eventGames.slice(0, 10).map((g, index, arr) => (
                   <TouchableOpacity
                     key={g.id}
                     onPress={() => router.push(`/games/${g.id}`)}
                     activeOpacity={0.85}
-                    className="flex-row items-center justify-between py-2 border-b border-surface-border last:border-b-0 gap-3"
+                    className={`flex-row items-center justify-between py-2 ${index < arr.length - 1 ? "border-b border-surface-border" : ""} gap-3`}
                   >
                     <View className="flex-1">
                       <Subtitle tone="primary" className="font-medium" numberOfLines={1}>
                         {g.title}
                       </Subtitle>
                       <EyebrowTight tone="secondary" className="mt-0.5" numberOfLines={1}>
-                        {g.startDate ? format(parseISO(g.startDate), "MMM d · h:mm a") : "TBD"}
+                        {formatApiDate(g.startDate, "MMM d · h:mm a", "TBD")}
                         {g.fieldName ? ` · ${g.fieldName}` : ""}
                       </EyebrowTight>
                     </View>

@@ -21,7 +21,7 @@ export function useErrorHandler(options: UseErrorHandlerOptions = {}) {
       onError(errorWithContext);
     }
 
-    if (showToast) {
+    if (showToast && __DEV__) {
       console.error("Error:", message);
     }
   }, [onError, showToast]);

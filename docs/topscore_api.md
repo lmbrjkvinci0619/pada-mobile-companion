@@ -35,6 +35,12 @@ The API is self-documenting: every endpoint describes itself via the `/api/help`
 
 The PadaHub mobile companion application uses the TopScore API primarily in **read-only** mode — fetching events, teams, schedules, registrations, and person profiles. The only `POST` operation used by PadaHub is **live score reporting** (captains only). Full API write access (creating events, editing schedules, sending messages, issuing refunds) exists on the platform but is not used by the mobile app; those functions remain on the website.
 
+> **Authentication used by the app:** OAuth2 only. The Basic Auth scheme documented below
+> (`auth_token` + `api_csrf`) is still supported by the API, but the mobile app no longer
+> implements it. The OAuth `client_id`/`client_secret` live in the `topscore-token` Supabase
+> edge function and are never embedded in the app bundle; the app obtains bearer tokens from
+> that broker and sends `Authorization: Bearer <access_token>`.
+
 ### Key Characteristics
 
 - Accepts `GET` and `POST` requests, returns JSON

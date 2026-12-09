@@ -156,18 +156,20 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <View className="px-5 mt-6 mb-10">
-          <SectionLabel>developer</SectionLabel>
-          <View className="bg-surface border border-surface-border">
-            <ListRow
-              icon={<IconChip name="color-palette" color={colors.purple} />}
-              title="UI Gallery"
-              subtitle="Design system preview"
-              onPress={() => router.push("/debug/ui-gallery")}
-              last
-            />
+        {__DEV__ && (
+          <View className="px-5 mt-6 mb-10">
+            <SectionLabel>developer</SectionLabel>
+            <View className="bg-surface border border-surface-border">
+              <ListRow
+                icon={<IconChip name="color-palette" color={colors.purple} />}
+                title="UI Gallery"
+                subtitle="Design system preview"
+                onPress={() => router.push("/debug/ui-gallery")}
+                last
+              />
+            </View>
           </View>
-        </View>
+        )}
 
         <View className="px-5 pb-12">
           <Button variant="ghost" label="Log Out" onPress={logout} className="border-danger" />

@@ -52,14 +52,14 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<Feedback
     });
 
     if (error) {
-      console.error("Error submitting feedback:", error);
+      if (__DEV__) console.error("Error submitting feedback:", error);
       return { ok: false, error: "We couldn't send your feedback. Please try again." };
     }
 
     lastSubmittedAt = now;
     return { ok: true };
   } catch (err) {
-    console.error("Unexpected error submitting feedback:", err);
+    if (__DEV__) console.error("Unexpected error submitting feedback:", err);
     return { ok: false, error: "We couldn't send your feedback. Please try again." };
   }
 }

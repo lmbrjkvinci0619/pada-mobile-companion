@@ -122,7 +122,7 @@ export function mapPerson(data: ApiPerson): User {
 export function mapLocation(data: ApiLocation | null | undefined): Location | undefined {
   if (!data) return undefined;
   if (data.id == null) {
-    console.warn("Location missing id:", data);
+    if (__DEV__) console.warn("Location missing id:", data);
     return undefined;
   }
   const address = [data.address ?? data.address_1, data.address_2]
@@ -221,7 +221,7 @@ function mapEventType(type: string | undefined): Event["type"] {
   if (TOPSCORE_EVENT_TYPES.has(type)) {
     return "other";
   }
-  console.warn(`Unknown event type "${type}" from TopScore API. Defaulting to "other". Known types: ${VALID_EVENT_TYPES.join(", ")}`);
+  if (__DEV__) console.warn(`Unknown event type "${type}" from TopScore API. Defaulting to "other". Known types: ${VALID_EVENT_TYPES.join(", ")}`);
   return "other";
 }
 
@@ -235,7 +235,7 @@ function mapEventStatus(status: string | undefined): Event["status"] {
   if (status === "active" || status === "happening" || status === "registering") {
     return "scheduled";
   }
-  console.warn(`Unknown event status "${status}" from TopScore API. Defaulting to "scheduled". Known statuses: ${VALID_EVENT_STATUSES.join(", ")}`);
+  if (__DEV__) console.warn(`Unknown event status "${status}" from TopScore API. Defaulting to "scheduled". Known statuses: ${VALID_EVENT_STATUSES.join(", ")}`);
   return "scheduled";
 }
 
@@ -415,35 +415,35 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
     team_captain: "captain",
   };
 
+  // Roles may arrive as a single string, an array under `role`, or a separate
+  // `roles` array depending on the endpoint — consider them all.
+  const rawRoles: unknown[] = [];
+  if (rosterMember?.role !== undefined) {
+    if (Array.isArray(rosterMember.role)) rawRoles.push(...rosterMember.role);
+    else rawRoles.push(rosterMember.role);
+  }
+  if (Array.isArray(rosterMember?.roles)) {
+    rawRoles.push(...rosterMember.roles);
+  }
+
   let role: TeamMember["role"] = "player";
-  const rawRole = rosterMember?.role;
-  if (rawRole !== undefined) {
-    if (Array.isArray(rawRole)) {
-      const validRoles = rawRole
-        .map((r) => ROLE_ALIASES[r] ?? r)
-        .filter((r) => VALID_ROLES.has(r as TeamMember["role"])) as TeamMember["role"][];
-      if (validRoles.length > 0) {
-        validRoles.sort((a, b) => ROLE_PRIORITY.indexOf(a) - ROLE_PRIORITY.indexOf(b));
-        role = validRoles[0];
-      } else {
-        const invalidRoles = rawRole.filter((r) => !VALID_ROLES.has(r as TeamMember["role"]));
-        if (invalidRoles.length > 0) {
-          console.warn(`Unknown team roles received from API: ${invalidRoles.join(", ")}. Defaulting to "player".`);
-        }
-      }
+  if (rawRoles.length > 0) {
+    const normalized = rawRoles.map((r) => (typeof r === "string" ? (ROLE_ALIASES[r] ?? r) : String(r)));
+    const validRoles = normalized.filter((r): r is TeamMember["role"] => VALID_ROLES.has(r as TeamMember["role"]));
+    if (validRoles.length > 0) {
+      validRoles.sort((a, b) => ROLE_PRIORITY.indexOf(a) - ROLE_PRIORITY.indexOf(b));
+      role = validRoles[0];
     } else {
-      const normalizedRole = ROLE_ALIASES[rawRole] ?? rawRole;
-      if (VALID_ROLES.has(normalizedRole as TeamMember["role"])) {
-        role = normalizedRole as TeamMember["role"];
-      } else {
-        console.warn(`Unknown team role received from API: "${rawRole}". Defaulting to "player".`);
+      const invalidRoles = normalized.filter((r) => !VALID_ROLES.has(r as TeamMember["role"]));
+      if (invalidRoles.length > 0 && __DEV__) {
+        console.warn(`Unknown team roles received from API: ${invalidRoles.join(", ")}. Defaulting to "player".`);
       }
     }
   }
 
   const personId = rosterMember?.person_id ?? person.person_id ?? person.id;
   if (personId == null) {
-    console.warn("mapRosterMember: Missing person_id", { rosterMember, person });
+    if (__DEV__) console.warn("mapRosterMember: Missing person_id", { rosterMemberId: rosterMember?.id ?? null });
     return {
       id: String(rosterMember?.id ?? "unknown"),
       personId: "unknown",

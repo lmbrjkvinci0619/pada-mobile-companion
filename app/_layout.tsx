@@ -4,19 +4,15 @@ import { useFonts, Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600S
 import { Slot } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, Component, ReactNode } from "react";
-import { View, TouchableOpacity, LogBox, StatusBar, useColorScheme } from "react-native";
+import { View, TouchableOpacity, StatusBar, useColorScheme } from "react-native";
 import { useAuthStore } from "@/store/authStore";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { TOPSCORE_BASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
-import { registerForPushNotificationsAsync, setupNotificationListeners } from "@/services/notifications";
-import { router } from "expo-router";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { EyebrowTight, Body, Label, Title } from "@/components/ui";
-
-LogBox.ignoreLogs(["Warning: ..."]);
 
 SplashScreen.preventAutoHideAsync();
 
@@ -25,25 +21,24 @@ function MockDataWarning() {
   return (
     <View className="absolute top-12 left-0 right-0 z-50 bg-warning py-2 px-4">
       <EyebrowTight tone="primary" className="text-center tracking-[0.2em]">
-        DEVELOPMENT MODE — Using mock data. Set EXPO_PUBLIC_USE_MOCK_DATA=false for production.
+        Mock data mode is no longer supported — this build is using live data.
       </EyebrowTight>
     </View>
   );
 }
 
-const requiredEnvVars = [
-  { key: "EXPO_PUBLIC_TOPSCORE_BASE_URL", value: TOPSCORE_BASE_URL, critical: true },
-  { key: "EXPO_PUBLIC_SUPABASE_URL", value: SUPABASE_URL, critical: false },
-  { key: "EXPO_PUBLIC_SUPABASE_ANON_KEY", value: SUPABASE_ANON_KEY, critical: false },
-];
-
-function validateEnvironment(): string[] {
-  const errors: string[] = [];
-  for (const envVar of requiredEnvVars) {
-    if (!envVar.value && envVar.critical) errors.push(`Missing required environment variable: ${envVar.key}`);
-  }
-  return errors;
+function SupabaseWarning() {
+  if (supabaseConfigured) return null;
+  return (
+    <View className="absolute top-12 left-0 right-0 z-50 bg-danger py-2 px-4">
+      <EyebrowTight tone="inverse" className="text-center tracking-[0.08em]">
+        Announcements and push notifications are unavailable — server not configured.
+      </EyebrowTight>
+    </View>
+  );
 }
+
+const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 const errorLog: Array<{ timestamp: string; error: string; stack?: string }> = [];
 
@@ -55,7 +50,7 @@ function logErrorToStorage(error: Error, context?: string): void {
   };
   errorLog.push(entry);
   if (errorLog.length > 50) errorLog.shift();
-  console.error("Error logged:", entry);
+  if (__DEV__) console.error("Error logged:", entry);
 }
 
 interface ErrorBoundaryState {
@@ -75,7 +70,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
 
   componentDidCatch(error: Error, errorInfo: { componentStack?: string }) {
     logErrorToStorage(error, errorInfo.componentStack);
-    console.error("ErrorBoundary caught:", error.message, errorInfo.componentStack);
+    if (__DEV__) console.error("ErrorBoundary caught:", error.message, errorInfo.componentStack);
   }
 
   handleRetry = () => this.setState({ hasError: false, error: undefined });
@@ -128,7 +123,7 @@ export default function RootLayout() {
   const fontsSettled = fontsLoaded || !!fontError || fontsTimedOut;
 
   React.useEffect(() => {
-    if (fontError) {
+    if (fontError && __DEV__) {
       console.error("[Startup] _layout: Font loading failed, using system fonts:", fontError.message);
     }
   }, [fontError]);
@@ -136,80 +131,41 @@ export default function RootLayout() {
   React.useEffect(() => {
     if (fontsSettled) return;
     const timer = setTimeout(() => {
-      console.warn("[Startup] _layout: Font loading timed out, proceeding");
+      if (__DEV__) console.warn("[Startup] _layout: Font loading timed out, proceeding");
       setFontsTimedOut(true);
     }, 10000);
     return () => clearTimeout(timer);
   }, [fontsSettled]);
 
-  const { initialize, isLoading: authLoading, user } = useAuthStore();
+  const { initialize, isLoading: authLoading } = useAuthStore();
   const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [envErrors] = useState(() => validateEnvironment());
 
   useEffect(() => {
     if (!fontsSettled) return;
-    const initPromise = initialize();
+    let cancelled = false;
     const timeout = setTimeout(() => {
-      console.warn("[Startup] _layout: Auth initialization timed out");
-      setIsReady(true);
-      setError("Initialization timed out. Try force-quitting and reopening the app.");
+      if (__DEV__) console.warn("[Startup] _layout: Auth initialization timed out");
+      if (!cancelled) setIsReady(true);
     }, 15000);
-    initPromise
-      .then(() => {
-        clearTimeout(timeout);
-        setIsReady(true);
-      })
+    initialize()
       .catch((e) => {
+        logErrorToStorage(e instanceof Error ? e : new Error(String(e)), "Auth initialization");
+      })
+      .finally(() => {
         clearTimeout(timeout);
-        logErrorToStorage(e, "Auth initialization");
-        setError(e?.message ?? "Failed to initialize app");
-        setIsReady(true);
+        if (!cancelled) setIsReady(true);
       });
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
   }, [fontsSettled, initialize]);
 
   useEffect(() => {
     if (isReady && !authLoading) SplashScreen.hideAsync();
   }, [isReady, authLoading]);
 
-  useEffect(() => {
-    if (!isReady || authLoading || !user?.id) return;
-    let cancelled = false;
-    registerForPushNotificationsAsync(user.id).catch((e) => {
-      if (!cancelled) console.error("Push registration failed:", e);
-    });
-    const cleanup = setupNotificationListeners(
-      (notification) => {
-        if (!cancelled) console.log("Notification received in app:", notification);
-      },
-      (notification, data) => {
-        if (cancelled) return;
-        if (data?.announcementId) router.push(`/announcements/${data.announcementId}`);
-      },
-    );
-    return () => { cancelled = true; cleanup(); };
-  }, [isReady, authLoading, user?.id]);
-
-  useEffect(() => {
-    if (envErrors.length > 0) console.warn("Environment validation errors:", envErrors);
-  }, [envErrors]);
-
   if (!fontsSettled || !isReady) return <InitialLoading />;
-
-  if (error) {
-    return (
-      <View className="flex-1 items-center justify-center bg-bg p-6">
-        <Title tone="danger" className="mb-2">something went wrong</Title>
-        <Body tone="secondary" className="text-center mb-4">
-          {error}
-        </Body>
-        <EyebrowTight tone="muted" className="tracking-[0.12em]">
-          please restart the app
-        </EyebrowTight>
-      </View>
-    );
-  }
 
   return (
     <ErrorBoundary>
@@ -218,6 +174,7 @@ export default function RootLayout() {
         <OfflineBanner />
         <QueryClientProvider client={queryClient}>
           <MockDataWarning />
+          <SupabaseWarning />
           <Slot />
         </QueryClientProvider>
       </View>

@@ -17,21 +17,28 @@ export function sanitizeString(input: unknown): string {
     .trim();
 }
 
+const ALLOWED_ANNOUNCEMENT_TAGS = new Set(["b", "i", "u", "em", "strong", "br", "p"]);
+
+/**
+ * Strips everything that is not a plain formatting tag from announcement
+ * content. Allowed tags are re-emitted without attributes, so event
+ * handlers, styles, and URLs can never survive. Closing tags are preserved
+ * — dropping them would produce malformed markup.
+ */
 export function sanitizeAnnouncementContent(content: unknown): string {
   if (typeof content !== "string") return "";
   return content
     .slice(0, MAX_INPUT_LENGTH)
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/javascript:/gi, "")
-    .replace(/on\w+\s*=/gi, "")
-    .replace(/<[^>]*>/g, (match) => {
-      const allowedTags = ["b", "i", "u", "em", "strong", "br", "p"];
-      const tagMatch = match.match(/^<(\w+)/);
-      if (tagMatch && allowedTags.includes(tagMatch[1].toLowerCase())) {
-        return match;
-      }
-      return "";
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
+    .replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g, (match, rawName: string) => {
+      const name = rawName.toLowerCase();
+      if (!ALLOWED_ANNOUNCEMENT_TAGS.has(name)) return "";
+      return match.startsWith("</") ? `</${name}>` : `<${name}>`;
     })
+    .replace(/javascript:/gi, "")
+    .replace(/vbscript:/gi, "")
+    .replace(/data:text\/html/gi, "")
     .trim();
 }
 
@@ -70,21 +77,20 @@ function cleanupExpiredLoginAttempts(): void {
   }
 }
 
+// Pure check — does not mutate state. Callers must call recordFailedLogin on failure.
 export function checkLoginRateLimit(identifier: string): { allowed: boolean; retryAfterMs?: number } {
   cleanupExpiredLoginAttempts();
   const now = Date.now();
   const entry = loginAttempts.get(identifier);
 
   if (!entry || now > entry.resetAt) {
-    loginAttempts.set(identifier, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
     return { allowed: true };
   }
 
   if (entry.count >= LOGIN_MAX_ATTEMPTS) {
-    return { allowed: false, retryAfterMs: entry.resetAt - now + LOGIN_COOLDOWN_MS };
+    return { allowed: false, retryAfterMs: entry.resetAt + LOGIN_COOLDOWN_MS - now };
   }
 
-  entry.count++;
   return { allowed: true };
 }
 
@@ -94,9 +100,9 @@ export function recordFailedLogin(identifier: string): void {
   const entry = loginAttempts.get(identifier);
 
   if (entry && now < entry.resetAt) {
-    entry.count += 2;
+    entry.count += 1;
   } else {
-    loginAttempts.set(identifier, { count: 3, resetAt: now + LOGIN_WINDOW_MS });
+    loginAttempts.set(identifier, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
   }
 }
 

@@ -8,10 +8,12 @@ let _warnedMissingConfig = false;
 function warnMissingConfig(): void {
   if (_warnedMissingConfig) return;
   _warnedMissingConfig = true;
-  console.warn(
-    `[${APP_NAME}] EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY is missing. ` +
-      "Supabase-backed features (announcements, push tokens) are disabled."
-  );
+  if (__DEV__) {
+    console.warn(
+      `[${APP_NAME}] EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY is missing. ` +
+        "Supabase-backed features (announcements, push tokens) are disabled."
+    );
+  }
 }
 
 export function getSupabaseConfig(): { url: string; anonKey: string } | null {

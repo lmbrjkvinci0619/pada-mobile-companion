@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import { Linking, View } from "react-native";
-import { useColors } from "@/lib/tokens";
 import { Button } from "@/components/ui/Button";
 import { Body, EyebrowTight } from "@/components/ui";
 import { sanitizeWebUrl } from "./inAppBrowserUtils";
@@ -17,7 +16,6 @@ interface InAppBrowserProps {
  * offered as an external link instead.
  */
 export default function InAppBrowser({ url }: InAppBrowserProps) {
-  const colors = useColors();
   const safeUrl = useMemo(() => sanitizeWebUrl(url), [url]);
 
   if (!safeUrl) {

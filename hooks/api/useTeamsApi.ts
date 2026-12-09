@@ -13,7 +13,7 @@ export function useTeams(
   queryOptions?: Omit<UseQueryOptions<Team[], Error, Team[]>, "queryKey" | "queryFn">,
 ) {
   const queryKey = options?.eventId
-    ? (["teams", "event", options.eventId] as const)
+    ? (["teams", "event", options.eventId, options.personId ?? "", options?.active ? "active" : "all"] as const)
     : queryKeys.teams.byPerson(options?.personId ?? "", options?.active ?? false);
   return useQuery({
     queryKey,

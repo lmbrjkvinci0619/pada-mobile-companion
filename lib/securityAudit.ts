@@ -33,7 +33,7 @@ function hashString(input: string): string {
   for (let i = 0; i < input.length; i++) {
     const char = input.charCodeAt(i);
     hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
+    hash |= 0;
   }
   return Math.abs(hash).toString(36);
 }
@@ -104,15 +104,17 @@ export function logSecurityEvent(
     eventLog.shift();
   }
 
-  const level = getEventLogLevel(type);
-  const prefix = level === "error" ? "[SECURITY ERROR]" : "[SECURITY]";
-  console.log(`${prefix} ${type}`, {
-    timestamp: new Date(event.timestamp).toISOString(),
-    userId: event.userId,
-    deviceId: event.deviceId,
-    deviceFingerprint: getDeviceFingerprint(),
-    ...event.metadata,
-  });
+  if (__DEV__) {
+    const level = getEventLogLevel(type);
+    const prefix = level === "error" ? "[SECURITY ERROR]" : "[SECURITY]";
+    console.log(`${prefix} ${type}`, {
+      timestamp: new Date(event.timestamp).toISOString(),
+      userId: event.userId,
+      deviceId: event.deviceId,
+      deviceFingerprint: getDeviceFingerprint(),
+      ...event.metadata,
+    });
+  }
 }
 
 function getEventLogLevel(type: SecurityEventType): "info" | "warn" | "error" {

@@ -105,15 +105,15 @@ export default function TeamsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const colors = useColors();
 
-  if (!isAuthenticated) {
-    return <Redirect href="/(auth)/login" />;
-  }
-
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await refetch();
     setRefreshing(false);
   }, [refetch]);
+
+  if (!isAuthenticated) {
+    return <Redirect href="/(auth)/login" />;
+  }
 
   if (isLoading && !refreshing) {
     return (

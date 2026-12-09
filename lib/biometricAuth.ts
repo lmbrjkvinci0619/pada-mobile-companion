@@ -17,13 +17,12 @@ export interface BiometricStatus {
 }
 
 async function getBiometricModule(): Promise<typeof import("expo-local-authentication") | null> {
-  console.log("[Startup] biometricAuth: Attempting to load expo-local-authentication");
   try {
-    const mod = await import("expo-local-authentication");
-    console.log("[Startup] biometricAuth: expo-local-authentication loaded successfully");
-    return mod;
+    return await import("expo-local-authentication");
   } catch (e) {
-    console.warn("[Startup] biometricAuth: expo-local-authentication import failed:", e instanceof Error ? e.message : String(e));
+    if (__DEV__) {
+      console.warn("[biometricAuth] expo-local-authentication unavailable:", e instanceof Error ? e.message : String(e));
+    }
     return null;
   }
 }

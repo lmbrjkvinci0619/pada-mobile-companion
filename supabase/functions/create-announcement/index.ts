@@ -38,6 +38,31 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const ALLOWED_CONTENT_TAGS = new Set(["b", "i", "u", "em", "strong", "br", "p"]);
+
+/**
+ * Sanitizes announcement content server-side. The mobile app sanitizes too,
+ * but this function is the actual trust boundary: it is reachable directly
+ * with the anon key, so it cannot rely on the client having cleaned the
+ * payload. Allowed tags are re-emitted without attributes, so event
+ * handlers, styles, and URLs can never survive.
+ */
+function sanitizeContent(input: unknown): string {
+  if (typeof input !== "string") return "";
+  return input
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
+    .replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g, (_match, rawName: string) => {
+      const name = rawName.toLowerCase();
+      if (!ALLOWED_CONTENT_TAGS.has(name)) return "";
+      return _match.startsWith("</") ? `</${name}>` : `<${name}>`;
+    })
+    .replace(/javascript:/gi, "")
+    .replace(/vbscript:/gi, "")
+    .replace(/data:text\/html/gi, "")
+    .trim();
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -54,7 +79,7 @@ serve(async (req) => {
     }
 
     const trimmedTitle = String(title).trim();
-    const trimmedContent = String(content).trim();
+    const trimmedContent = sanitizeContent(content);
     if (trimmedTitle.length === 0 || trimmedContent.length === 0) {
       return new Response(JSON.stringify({ error: "Title and content must not be empty" }), {
         status: 400,
@@ -121,7 +146,10 @@ serve(async (req) => {
       };
       status?: string | number;
     };
-    const person = tsData.result;
+    const rawPerson = tsData.result as unknown;
+    const person = (Array.isArray(rawPerson) ? rawPerson[0] : rawPerson) as
+      | { person_id?: number | string; first_name?: string; last_name?: string; role?: string; is_admin?: boolean; site_permission?: string; site_permissions?: string[]; org_permissions?: string[] }
+      | undefined;
     if (!person || !person.person_id) {
       return new Response(JSON.stringify({ error: "Invalid TopScore response" }), {
         status: 502,
@@ -144,7 +172,6 @@ serve(async (req) => {
       orgPermissions.includes("trusted_admin");
     const isCoordinator =
       sitePermissions.includes("coordinator") ||
-      sitePermissions.includes("editor") ||
       person.role === "league_admin";
 
     // PADA org announcements require org admin role and are always global
@@ -267,22 +294,8 @@ serve(async (req) => {
     });
 
   } catch (err) {
-    console.error(err);
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    
-    // Add pagination info for large result sets
-    if (errorMessage.includes("too many results")) {
-      return new Response(JSON.stringify({ 
-        error: "Pagination limit exceeded",
-        details: errorMessage,
-        suggestion: "Increase the 'limit' parameter or use cursor-based pagination"
-      }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(JSON.stringify({ error: errorMessage }), {
+    console.error("create-announcement error:", err);
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

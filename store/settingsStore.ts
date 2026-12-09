@@ -158,17 +158,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   markChangesPending: (pending: boolean) => set({ hasPendingChanges: pending }),
 
   loadPreferences: async (userId: string) => {
+    // Never clobber unsaved local edits — the user is mid-editing.
+    if (get().hasPendingChanges) {
+      return;
+    }
     set({ isLoadingPreferences: true, preferencesError: null });
     try {
       const success = await loadAndSyncPreferences(userId);
-      if (success) {
-        set({ hasPendingChanges: false });
-      } else {
+      if (!success) {
         set({ preferencesError: "Failed to load preferences" });
       }
     } catch (err) {
       set({ preferencesError: "Failed to load preferences" });
-      console.error("Error loading preferences:", err);
+      if (__DEV__) console.error("Error loading preferences:", err);
     } finally {
       set({ isLoadingPreferences: false });
     }
@@ -186,7 +188,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       return success;
     } catch (err) {
       set({ preferencesError: "Failed to save preferences" });
-      console.error("Error saving preferences:", err);
+      if (__DEV__) console.error("Error saving preferences:", err);
       return false;
     } finally {
       set({ isSyncing: false });
@@ -206,7 +208,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     if (!lastSyncTimestamp) {
       await get().loadPreferences(userId);
-      set({ lastSyncTimestamp: Date.now() });
       return;
     }
 
@@ -215,7 +216,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     if (timeSinceLastSync > fiveMinutes) {
       await get().loadPreferences(userId);
-      set({ lastSyncTimestamp: Date.now() });
     }
   },
 }));

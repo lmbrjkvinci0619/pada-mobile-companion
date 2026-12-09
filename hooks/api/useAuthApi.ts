@@ -13,13 +13,3 @@ export function useUser(options?: UseQueryOptions<User, Error, User, typeof quer
     ...options,
   });
 }
-
-export function useUserById(personId: string, options?: UseQueryOptions<User | null, Error>) {
-  return useQuery({
-    queryKey: queryKeys.user.byId(personId),
-    queryFn: ({ signal }) => authApi.fetchUserById(personId, signal),
-    enabled: !!personId,
-    retry: AUTH_RETRY,
-    ...options,
-  });
-}

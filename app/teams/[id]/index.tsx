@@ -23,7 +23,7 @@ import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Pivot, PivotContent } from "@/components/ui/Pivot";
 import { Score, Eyebrow, EyebrowTight, Body, TileTitle, Subtitle } from "@/components/ui";
-import { format, parseISO } from "date-fns";
+import { formatApiDate } from "@/lib/dateUtils";
 import { RefreshControl } from "react-native";
 
 type TeamTab = "roster" | "schedule";
@@ -39,7 +39,18 @@ export default function TeamDetailScreen() {
   const { data: team, isLoading: teamLoading, refetch: refetchTeam } = useTeam(id);
   const { data: games = [], refetch: refetchGames } = useTeamGames(id);
 
-  const eventId = useMemo(() => games.find((g) => g.eventId)?.eventId, [games]);
+  const eventId = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = games
+      .filter(
+        (g) =>
+          (g.status === "scheduled" || g.status === "in_progress") &&
+          g.startDate &&
+          g.startDate.slice(0, 10) >= today,
+      )
+      .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""));
+    return upcoming[0]?.eventId ?? games.find((g) => g.eventId)?.eventId;
+  }, [games]);
   const { data: eventFields = [] } = useEventFields(eventId);
   const {
     data: roster = [],
@@ -127,6 +138,14 @@ export default function TeamDetailScreen() {
     return (
       <SafeAreaView className="flex-1 bg-bg items-center justify-center">
         <Body tone="muted">Team not found</Body>
+        <TouchableOpacity
+          onPress={() => refetchTeam()}
+          className="mt-4 px-5 py-3 bg-primary"
+          accessibilityRole="button"
+          accessibilityLabel="retry loading team"
+        >
+          <Body tone="inverse">try again</Body>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -135,7 +154,7 @@ export default function TeamDetailScreen() {
     ? `${team.wins}W - ${team.losses}L${team.ties ? ` - ${team.ties}T` : ""}`
     : "";
 
-  const eventName = useMemo(() => games.find((g) => g.eventName)?.eventName, [games]);
+  const eventName = games.find((g) => g.eventName)?.eventName;
   const nextEvent = upcomingEvents[0];
 
   const handleOpenMaps = (ev: Event) => {
@@ -306,9 +325,9 @@ export default function TeamDetailScreen() {
                   <Card variant="raised">
                     <View className="p-4">
                       <View className="flex-row justify-between items-center mb-2">
-                        <Badge label={ev.startDate ? format(parseISO(ev.startDate), "MMM d") : "TBD"} variant="ghost" />
+                        <Badge label={formatApiDate(ev.startDate, "MMM d", "TBD")} variant="ghost" />
                         <EyebrowTight tone="secondary">
-                          {ev.startDate ? format(parseISO(ev.startDate), "h:mm a") : ""}
+                          {formatApiDate(ev.startDate, "h:mm a")}
                         </EyebrowTight>
                       </View>
                       <TileTitle tone="primary" className="mb-2" numberOfLines={1}>

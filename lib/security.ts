@@ -1,16 +1,20 @@
+let warnedInsecureRandom = false;
+
 function getSecureRandomBytes(length: number): Uint8Array {
   const buf = new Uint8Array(length);
-  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-    crypto.getRandomValues(buf);
+  const cryptoObj = (globalThis as { crypto?: Crypto }).crypto;
+  if (cryptoObj?.getRandomValues) {
+    cryptoObj.getRandomValues(buf);
     return buf;
+  }
+  if (!warnedInsecureRandom) {
+    warnedInsecureRandom = true;
+    if (__DEV__) console.warn("[security] crypto.getRandomValues unavailable; falling back to non-cryptographic randomness.");
   }
   const fallback = new Uint8Array(length);
   const now = Date.now();
-  const random = Math.random();
   for (let i = 0; i < length; i++) {
-    const t = now + i * 1000;
-    const r = random * 1e9;
-    fallback[i] = ((t ^ r) >>> 0) % 256;
+    fallback[i] = Math.floor(Math.random() * 256) ^ ((now + i) & 0xff);
   }
   return fallback;
 }
@@ -66,7 +70,7 @@ export class SecureBuffer {
     for (let i = 0; i < this.data.length; i++) {
       const char = this.data[i];
       hash = ((hash << 5) - hash) + char;
-      hash = hash & hash;
+      hash |= 0;
     }
     return hash.toString(36);
   }

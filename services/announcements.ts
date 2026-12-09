@@ -43,7 +43,7 @@ async function getHiddenAnnouncementIds(): Promise<Set<string>> {
       return new Set(JSON.parse(stored) as string[]);
     }
   } catch (err) {
-    console.error("Failed to get hidden announcement IDs:", err);
+    if (__DEV__) console.error("Failed to get hidden announcement IDs:", err);
   }
   return new Set();
 }
@@ -52,7 +52,7 @@ async function saveHiddenAnnouncementIds(ids: Set<string>): Promise<void> {
   try {
     await AsyncStorage.setItem(HIDDEN_ANNOUNCEMENTS_KEY, JSON.stringify([...ids].slice(-500)));
   } catch (err) {
-    console.error("Failed to save hidden announcement IDs:", err);
+    if (__DEV__) console.error("Failed to save hidden announcement IDs:", err);
   }
 }
 
@@ -100,13 +100,15 @@ export async function fetchAnnouncementsByPageFromList(
     isHidden: hiddenIds.has(ann.id),
   }));
 
+  const nextOffset = offset + limit;
   return {
     data: page,
     pagination: {
       total: visible.length,
       limit,
       offset,
-      hasMore: offset + page.length < visible.length,
+      hasMore: nextOffset < visible.length,
+      nextOffset,
     },
   };
 }
@@ -121,7 +123,7 @@ export async function fetchAnnouncements(
   if (!isSupabaseConfigured()) {
     return {
       data: [],
-      pagination: { total: 0, limit, offset, hasMore: false },
+      pagination: { total: 0, limit, offset, hasMore: false, nextOffset: offset },
     };
   }
 
@@ -199,54 +201,49 @@ export async function fetchAnnouncements(
 
   const { data, error, count } = await supabase
     .from("announcements")
-    .select("*, announcement_reads(user_id)", { count: "exact" })
+    .select("*", { count: "exact" })
     .or(audienceFilter)
     .order("created_at", { ascending: false })
     .range(offset, end);
 
   if (error) {
-    console.error("Error fetching announcements:", error);
-    return {
-      data: [],
-      pagination: { total: 0, limit, offset, hasMore: false },
-    };
+    // Surface the failure — an empty list must mean "nothing to show", not "we failed".
+    if (__DEV__) console.error("Error fetching announcements:", error.message);
+    throw new Error("Failed to load announcements");
   }
 
-  const announcements: Announcement[] = (data || [])
+  const rows = data ?? [];
+  const fetched = rows.length;
+
+  const announcements: Announcement[] = rows
     .filter((ann) => !hiddenIds.has(ann.id))
-    .map((ann) => {
-      const isRead =
-        localReadIds.has(ann.id) ||
-        (ann.announcement_reads?.some((read: { user_id: string }) => read.user_id === userId) ?? false);
+    .map((ann) => ({
+      id: ann.id,
+      authorId: ann.author_id,
+      authorName: ann.author_name,
+      authorRole: ann.author_role as Announcement["authorRole"],
+      announcementType: ann.announcement_type as AnnouncementType,
+      targetType: ann.target_type as Announcement["targetType"],
+      targetId: ann.target_id,
+      title: ann.title,
+      content: ann.content,
+      isUrgent: ann.is_urgent,
+      isRead: localReadIds.has(ann.id),
+      isHidden: hiddenIds.has(ann.id),
+      createdAt: ann.created_at,
+      expiresAt: ann.expires_at,
+    }));
 
-      return {
-        id: ann.id,
-        authorId: ann.author_id,
-        authorName: ann.author_name,
-        authorRole: ann.author_role as Announcement["authorRole"],
-        announcementType: ann.announcement_type as AnnouncementType,
-        targetType: ann.target_type as Announcement["targetType"],
-        targetId: ann.target_id,
-        title: ann.title,
-        content: ann.content,
-        isUrgent: ann.is_urgent,
-        isRead,
-        isHidden: hiddenIds.has(ann.id),
-        createdAt: ann.created_at,
-        expiresAt: ann.expires_at,
-      };
-    });
-
-  const total = typeof count === "number"
-    ? Math.max(0, count - hiddenIds.size)
-    : announcements.length;
+  const total = typeof count === "number" ? count : offset + fetched;
+  const nextOffset = offset + fetched;
   return {
     data: announcements,
     pagination: {
       total,
       limit,
       offset,
-      hasMore: offset + announcements.length < total,
+      hasMore: nextOffset < total,
+      nextOffset,
     },
   };
 }
@@ -261,15 +258,17 @@ export async function markAnnouncementAsRead(announcementId: string, userId: str
 
   if (!isSupabaseConfigured()) return;
 
+  // INSERT-only policy on announcement_reads; ignoreDuplicates keeps this
+  // working for repeats and for databases where the row already exists.
   const { error } = await supabase
     .from("announcement_reads")
     .upsert(
       { announcement_id: announcementId, user_id: userId },
-      { onConflict: "announcement_id,user_id" }
+      { onConflict: "announcement_id,user_id", ignoreDuplicates: true }
     );
 
   if (error) {
-    console.warn("Unable to sync read receipt to Supabase:", error.message);
+    if (__DEV__) console.warn("Unable to sync read receipt to Supabase:", error.message);
   }
 }
 
@@ -327,12 +326,12 @@ export async function createAnnouncement(payload: {
     });
 
     if (error) {
-      console.error("Error creating announcement via edge function:", error);
+      if (__DEV__) console.error("Error creating announcement via edge function:", error);
       return false;
     }
     return true;
   } catch (err) {
-    console.error("Unexpected error creating announcement:", err);
+    if (__DEV__) console.error("Unexpected error creating announcement:", err);
     return false;
   }
 }
@@ -356,12 +355,12 @@ export async function manageAnnouncement(
       },
     });
     if (error) {
-      console.error("Error managing announcement:", error);
+      if (__DEV__) console.error("Error managing announcement:", error);
       return false;
     }
     return true;
   } catch (err) {
-    console.error("Unexpected error managing announcement:", err);
+    if (__DEV__) console.error("Unexpected error managing announcement:", err);
     return false;
   }
 }
@@ -375,7 +374,7 @@ export async function fetchAnnouncementById(
   const [{ data, error }, localReadIds] = await Promise.all([
     supabase
       .from("announcements")
-      .select("*, announcement_reads(user_id)")
+      .select("*")
       .eq("id", id)
       .single(),
     userId ? getLocalReadAnnouncementIds(userId) : Promise.resolve(new Set<string>()),
@@ -383,12 +382,7 @@ export async function fetchAnnouncementById(
 
   if (error || !data) return null;
 
-  const isRead = userId
-    ? localReadIds.has(data.id) ||
-      ((data.announcement_reads as { user_id: string }[] | undefined)?.some(
-        (read) => read.user_id === userId
-      ) ?? false)
-    : false;
+  const isRead = userId ? localReadIds.has(data.id) : false;
 
   return {
     id: data.id,
@@ -411,65 +405,16 @@ export async function syncUserPreferences(
   userId: string,
   preferences: Partial<NotificationPreferences>
 ): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-
-  try {
-    const token = await getValidAccessToken();
-    if (token) {
-      const { error: fnError } = await supabase.functions.invoke("user-preferences", {
-        body: {
-          topscore_person_id: userId,
-          topscore_token: token,
-          action: "upsert",
-          preferences: {
-            push_enabled: preferences.pushEnabled ?? true,
-            league_announcements_enabled: preferences.leagueAnnouncementsEnabled ?? true,
-            game_announcements_enabled: preferences.gameAnnouncementsEnabled ?? true,
-            pada_org_announcements_enabled: preferences.padaOrgAnnouncementsEnabled ?? true,
-            score_notifications_enabled: preferences.scoreNotificationsEnabled ?? true,
-            schedule_reminders_enabled: preferences.scheduleRemindersEnabled ?? true,
-            quiet_hours_start: preferences.quietHoursStart ?? null,
-            quiet_hours_end: preferences.quietHoursEnd ?? null,
-          },
-        },
-      });
-      if (!fnError) return true;
-    }
-
-    const { error } = await supabase
-      .from("user_preferences")
-      .upsert({
-        topscore_person_id: userId,
-        push_enabled: preferences.pushEnabled ?? true,
-        announcements_enabled: preferences.announcementsEnabled ?? true,
-        league_announcements_enabled: preferences.leagueAnnouncementsEnabled ?? true,
-        game_announcements_enabled: preferences.gameAnnouncementsEnabled ?? true,
-        pada_org_announcements_enabled: preferences.padaOrgAnnouncementsEnabled ?? true,
-        score_notifications_enabled: preferences.scoreNotificationsEnabled ?? true,
-        schedule_reminders_enabled: preferences.scheduleRemindersEnabled ?? true,
-        quiet_hours_start: preferences.quietHoursStart ?? null,
-        quiet_hours_end: preferences.quietHoursEnd ?? null,
-        updated_at: new Date().toISOString(),
-      }, {
-        onConflict: "topscore_person_id",
-      });
-
-    if (error) {
-      console.error("Error syncing user preferences:", error);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("Unexpected error syncing preferences:", err);
-    return false;
-  }
+  // Delegates to the shared preferences service, which routes through the
+  // `user-preferences` edge function (direct table writes are RLS-blocked).
+  const { saveUserPreferences } = await import("./preferences");
+  return saveUserPreferences(userId, preferences);
 }
 
 type PushTokenAction = "register" | "unregister" | "unregister_all";
 
-// Push tokens are written service-side via the register-push-token edge function
-// (direct table writes are blocked by RLS). Falls back to a direct upsert only
-// as a best effort for environments where the function is not deployed yet.
+// Push tokens are written exclusively via the register-push-token edge function
+// (direct table writes are blocked by RLS).
 async function invokeRegisterPushToken(body: {
   action: PushTokenAction;
   topscore_person_id: string;
@@ -479,14 +424,14 @@ async function invokeRegisterPushToken(body: {
 }): Promise<boolean> {
   const token = await getValidAccessToken();
   if (!token) {
-    console.warn("Cannot sync push token: no TopScore token available");
+    if (__DEV__) console.warn("Cannot sync push token: no TopScore token available");
     return false;
   }
   const { error } = await supabase.functions.invoke("register-push-token", {
     body: { ...body, topscore_token: token },
   });
   if (error) {
-    console.error("Push token sync failed:", error);
+    if (__DEV__) console.error("Push token sync failed:", error);
     return false;
   }
   return true;
@@ -500,35 +445,15 @@ export async function registerPushToken(
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
-    const ok = await invokeRegisterPushToken({
+    return await invokeRegisterPushToken({
       action: "register",
       topscore_person_id: userId,
       push_token: pushToken,
       device_id: deviceId,
       platform,
     });
-    if (ok) return true;
-
-    // Fallback: direct upsert (blocked by RLS unless policies are relaxed).
-    const { error } = await supabase
-      .from("user_push_tokens")
-      .upsert({
-        topscore_person_id: userId,
-        push_token: pushToken,
-        device_id: deviceId,
-        platform,
-        updated_at: new Date().toISOString(),
-      }, {
-        onConflict: "topscore_person_id,push_token",
-      });
-
-    if (error) {
-      console.error("Error registering push token:", error);
-      return false;
-    }
-    return true;
   } catch (err) {
-    console.error("Unexpected error registering push token:", err);
+    if (__DEV__) console.error("Unexpected error registering push token:", err);
     return false;
   }
 }
@@ -536,26 +461,13 @@ export async function registerPushToken(
 export async function unregisterPushToken(userId: string, pushToken: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
-    const ok = await invokeRegisterPushToken({
+    return await invokeRegisterPushToken({
       action: "unregister",
       topscore_person_id: userId,
       push_token: pushToken,
     });
-    if (ok) return true;
-
-    const { error } = await supabase
-      .from("user_push_tokens")
-      .delete()
-      .eq("topscore_person_id", userId)
-      .eq("push_token", pushToken);
-
-    if (error) {
-      console.error("Error unregistering push token:", error);
-      return false;
-    }
-    return true;
   } catch (err) {
-    console.error("Unexpected error unregistering push token:", err);
+    if (__DEV__) console.error("Unexpected error unregistering push token:", err);
     return false;
   }
 }
@@ -563,24 +475,12 @@ export async function unregisterPushToken(userId: string, pushToken: string): Pr
 export async function unregisterAllPushTokensForUser(userId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
-    const ok = await invokeRegisterPushToken({
+    return await invokeRegisterPushToken({
       action: "unregister_all",
       topscore_person_id: userId,
     });
-    if (ok) return true;
-
-    const { error } = await supabase
-      .from("user_push_tokens")
-      .delete()
-      .eq("topscore_person_id", userId);
-
-    if (error) {
-      console.error("Error unregistering all push tokens:", error);
-      return false;
-    }
-    return true;
   } catch (err) {
-    console.error("Unexpected error unregistering all push tokens:", err);
+    if (__DEV__) console.error("Unexpected error unregistering all push tokens:", err);
     return false;
   }
 }

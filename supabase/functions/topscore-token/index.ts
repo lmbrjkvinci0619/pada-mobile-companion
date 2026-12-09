@@ -1,0 +1,144 @@
+// Token broker for the Pada mobile app.
+//
+// The TopScore OAuth client_id/client_secret live ONLY here (as Supabase
+// function secrets). The mobile app calls this function instead of the
+// TopScore OAuth endpoint directly, so the secret never ships in the app
+// bundle. Only short-lived access tokens ever leave this function.
+//
+// Supported grants (mirrors the TopScore API spec):
+//   client_credentials         -> { access_token, expires_in, ... }
+//   password (username/password)-> { access_token, refresh_token, ... }
+//   refresh_token               -> refreshed token set
+//
+// Auth model: callers must present the project's anon key as the `apikey`
+// header (supabase-js does this automatically). This does not authenticate
+// a user — it just binds the endpoint to this project. The client secret is
+// never returned; only tokens minted by TopScore are.
+
+const TOPSCORE_OAUTH_URL =
+  Deno.env.get("TOPSCORE_OAUTH_URL") ?? "https://pada.usetopscore.com/api/oauth/server";
+const TOPSCORE_CLIENT_ID = Deno.env.get("TOPSCORE_CLIENT_ID") ?? "";
+const TOPSCORE_CLIENT_SECRET = Deno.env.get("TOPSCORE_CLIENT_SECRET") ?? "";
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+// In-memory cache for the app-level client_credentials token. Each isolate
+// keeps its own copy; TopScore tokens typically live ~1h, we refresh 60s early.
+let cachedAppToken: { token: Record<string, unknown>; expiresAt: number } | null = null;
+
+function jsonResponse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function isAuthorized(req: Request): boolean {
+  // If the platform did not inject an anon key there is nothing to check.
+  if (!SUPABASE_ANON_KEY) return true;
+  const apikey = req.headers.get("apikey");
+  const auth = req.headers.get("authorization") ?? "";
+  const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  return apikey === SUPABASE_ANON_KEY || bearer === SUPABASE_ANON_KEY;
+}
+
+async function requestTopScoreToken(params: URLSearchParams): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    return await fetch(TOPSCORE_OAUTH_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "Pada.org Mobile App/1.0",
+      },
+      body: params.toString(),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+  if (!isAuthorized(req)) {
+    return jsonResponse({ error: "Unauthorized" }, 401);
+  }
+  if (!TOPSCORE_CLIENT_ID || !TOPSCORE_CLIENT_SECRET) {
+    console.error("topscore-token: TOPSCORE_CLIENT_ID/TOPSCORE_CLIENT_SECRET secrets are not set");
+    return jsonResponse({ error: "Token service is not configured" }, 500);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON body" }, 400);
+  }
+
+  const grantType = typeof body.grant_type === "string" ? body.grant_type : "";
+  const params = new URLSearchParams({
+    grant_type: grantType,
+    client_id: TOPSCORE_CLIENT_ID,
+    client_secret: TOPSCORE_CLIENT_SECRET,
+  });
+
+  if (grantType === "client_credentials") {
+    if (cachedAppToken && Date.now() < cachedAppToken.expiresAt) {
+      return jsonResponse(cachedAppToken.token, 200);
+    }
+  } else if (grantType === "password") {
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!username || username.length > 254 || !password || password.length > 256) {
+      return jsonResponse({ error: "Invalid credentials payload" }, 400);
+    }
+    params.set("username", username);
+    params.set("password", password);
+  } else if (grantType === "refresh_token") {
+    const refreshToken = typeof body.refresh_token === "string" ? body.refresh_token : "";
+    if (!refreshToken || refreshToken.length > 4096) {
+      return jsonResponse({ error: "Invalid refresh token" }, 400);
+    }
+    params.set("refresh_token", refreshToken);
+  } else {
+    return jsonResponse({ error: "Unsupported grant_type" }, 400);
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await requestTopScoreToken(params);
+  } catch (err) {
+    console.error("topscore-token: upstream request failed:", err instanceof Error ? err.message : err);
+    return jsonResponse({ error: "Token service unavailable" }, 502);
+  }
+
+  const rawText = await upstream.text();
+  let data: unknown = {};
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    return jsonResponse({ error: "Invalid response from identity provider" }, 502);
+  }
+
+  // Cache successful app-level tokens only; never cache user tokens.
+  if (grantType === "client_credentials" && upstream.ok) {
+    const d = data as { expires_in?: number; access_token?: string };
+    const ttlMs = Math.max((d.expires_in ?? 3600) - 60, 60) * 1000;
+    if (d.access_token) {
+      cachedAppToken = { token: data as Record<string, unknown>, expiresAt: Date.now() + ttlMs };
+    }
+  }
+
+  return jsonResponse(data, upstream.status);
+});

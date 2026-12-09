@@ -9,8 +9,6 @@ export * from "./api/user";
 export * from "./api/teams";
 export * from "./api/events";
 export * from "./api/score";
-export * from "./api/family";
-export * from "./api/waivers";
 export * from "./api/search";
 export * from "./api/dashboard";
 

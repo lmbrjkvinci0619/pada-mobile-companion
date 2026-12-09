@@ -20,6 +20,15 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function UIGallery() {
   useAuthRedirect();
+
+  if (!__DEV__) {
+    return (
+      <SafeAreaView className="flex-1 bg-bg items-center justify-center p-6">
+        <Title tone="secondary">not available in release builds</Title>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-bg">
       <Stack.Screen options={{ title: "UI Gallery", headerShadowVisible: false }} />

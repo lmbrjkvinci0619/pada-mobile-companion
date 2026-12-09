@@ -1,7 +1,7 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import { View, FlatList, TouchableOpacity, RefreshControl, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { format, formatDistanceToNow, isPast } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
@@ -14,15 +14,12 @@ import { Body, EyebrowTight, Label, TileTitle } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { useTeams } from "@/hooks/useApi";
+import { useTeams, useAnnouncementsInfinite } from "@/hooks/useApi";
 import { filterAnnouncementsByPreferences } from "@/lib/alerts";
 import { canCreateAnnouncement } from "@/lib/permissions";
-import { fetchAnnouncements, hideAnnouncement, subscribeToAnnouncements } from "@/services/announcements";
-import { queryKeys } from "@/lib/queryKeys";
+import { hideAnnouncement } from "@/services/announcements";
 import { PageHeader } from "@/components/ui/Page";
 import { Announcement, AnnouncementType } from "@/types";
-
-const PAGE_SIZE = 20;
 
 const keyExtractor = (item: Announcement) => item.id;
 
@@ -153,96 +150,38 @@ export default function AnnouncementsListScreen() {
   const colors = useColors();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
   const canPost = canCreateAnnouncement(user, myTeams);
-
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [offset, setOffset] = useState(0);
 
-  const loadAnnouncements = async (reset: boolean) => {
-    try {
-      if (!user?.id) {
-        setAnnouncements([]);
-        setHasMore(false);
-        setError(null);
-        return;
-      }
-      const currentOffset = reset ? 0 : offset;
-      const result = await fetchAnnouncements(user.id, { limit: PAGE_SIZE, offset: currentOffset });
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useAnnouncementsInfinite(user?.id);
 
-      if (reset) setAnnouncements(result.data);
-      else setAnnouncements((prev) => [...prev, ...result.data]);
-
-      setHasMore(result.pagination?.hasMore ?? false);
-      setOffset(currentOffset + result.data.length);
-      setError(null);
-    } catch (err) {
-      setError("Failed to load announcements");
-      console.error("Error loading announcements:", err);
-    }
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      if (!user?.id) {
-        setIsLoading(false);
-        setAnnouncements([]);
-        setHasMore(false);
-        return () => { active = false; };
-      }
-
-      setIsLoading(true);
-      setOffset(0);
-      (async () => {
-        try {
-          const result = await fetchAnnouncements(user.id, { limit: PAGE_SIZE, offset: 0 });
-          if (!active) return;
-          setAnnouncements(result.data);
-          setHasMore(result.pagination?.hasMore ?? false);
-          setOffset(result.data.length);
-          setError(null);
-        } catch (err) {
-          if (!active) return;
-          setError("Failed to load announcements");
-        } finally {
-          if (active) setIsLoading(false);
-        }
-      })();
-
-      return () => { active = false; };
-    }, [user?.id]),
+  const announcements = useMemo(
+    () => (data?.pages ?? []).flatMap((page) => page.data),
+    [data],
   );
-
-  useEffect(() => {
-    if (!user?.id) return;
-    return subscribeToAnnouncements(() => {
-      void loadAnnouncements(true);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
-    });
-  }, [user?.id, queryClient]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    setOffset(0);
-    await loadAnnouncements(true);
+    await refetch();
     setRefreshing(false);
   };
 
-  const loadMore = async () => {
-    if (isLoadingMore || !hasMore || !user?.id) return;
-    setIsLoadingMore(true);
-    await loadAnnouncements(false);
-    setIsLoadingMore(false);
+  const loadMore = () => {
+    if (isFetchingNextPage || !hasNextPage) return;
+    void fetchNextPage();
   };
 
   const renderFooter = () => {
-    if (!isLoadingMore) return null;
+    if (!isFetchingNextPage) return null;
 
-  return (
+    return (
       <View className="py-4 items-center flex-row justify-center gap-3">
         <View className="h-px w-8 bg-primary" />
         <EyebrowTight tone="secondary" className="tracking-[0.2em]">loading more</EyebrowTight>
@@ -253,13 +192,10 @@ export default function AnnouncementsListScreen() {
 
   const handleDismiss = async (id: string) => {
     await hideAnnouncement(id);
-    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-    if (user?.id) {
-      queryClient.invalidateQueries({ queryKey: queryKeys.announcements.all(user.id) });
-    }
+    await queryClient.invalidateQueries({ queryKey: ["announcements"] });
   };
 
-  const visibleAnnouncements = React.useMemo(
+  const visibleAnnouncements = useMemo(
     () => filterAnnouncementsByPreferences(announcements, notifications),
     [announcements, notifications],
   );
@@ -285,11 +221,11 @@ export default function AnnouncementsListScreen() {
 
       {isLoading ? (
         <LoaderBar visible />
-      ) : error ? (
+      ) : isError ? (
         <View className="flex-1 justify-center items-center px-5">
           <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
           <Body tone="primary" className="text-center mt-2">
-            {error}
+            Failed to load announcements
           </Body>
           <TouchableOpacity
             className="mt-4 px-5 py-3"

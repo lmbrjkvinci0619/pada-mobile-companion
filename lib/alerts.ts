@@ -1,6 +1,7 @@
-import { format, parseISO, differenceInCalendarDays } from "date-fns";
+import { format, differenceInCalendarDays } from "date-fns";
 import type { Href } from "expo-router";
 import type { Announcement, Event, NotificationPreferences } from "@/types";
+import { parseApiDate } from "@/lib/dateUtils";
 
 export interface PadaAlert {
   id: string;
@@ -36,8 +37,8 @@ export function buildPadaAlerts(
       continue;
     }
 
-    if (!game.startDate) continue;
-    const start = parseISO(game.startDate);
+    const start = parseApiDate(game.startDate);
+    if (!start) continue;
     const daysAway = differenceInCalendarDays(start, now);
 
     if (game.status === "scheduled" && daysAway >= 0 && daysAway <= 1) {
@@ -74,8 +75,9 @@ export function buildPadaAlerts(
   }
 
   for (const ev of events) {
-    if (ev.type === "game" || !ev.startDate) continue;
-    const start = parseISO(ev.startDate);
+    if (ev.type === "game") continue;
+    const start = parseApiDate(ev.startDate);
+    if (!start) continue;
     const daysUntil = differenceInCalendarDays(start, now);
     if (daysUntil >= 0 && daysUntil <= 7) {
       alerts.push({

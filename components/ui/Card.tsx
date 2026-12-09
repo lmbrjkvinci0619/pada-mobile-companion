@@ -30,7 +30,7 @@ function CardComponent({
         variant === "accent" && accent ? "" : fill,
         className,
       )}
-      style={variant === "accent" && accent ? { backgroundColor: accent } : props.style}
+      style={variant === "accent" && accent ? [{ backgroundColor: accent }, props.style] : props.style}
     >
       {children}
     </View>
@@ -55,7 +55,7 @@ function CardHeader({
   const Wrapper = onPress ? TouchableOpacity : View;
   return (
     <Wrapper
-      {...(onPress ? { onPress, activeOpacity: 0.85 } : {})}
+      {...(onPress ? { onPress, activeOpacity: 0.85, accessibilityRole: "button", accessibilityLabel: title } : {})}
       className={cn(
         "px-4 pt-4 pb-3 flex-row items-center justify-between",
         className,

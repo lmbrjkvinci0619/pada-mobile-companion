@@ -13,13 +13,14 @@ import { queryClient } from "@/lib/queryClient";
 import { clearCache as clearApiCache, setCacheUserContext } from "@/lib/apiClient";
 import { clearLoginRateLimit } from "@/lib/validation";
 import { unregisterAllPushTokensForUser } from "@/services/announcements";
+import { useSettingsStore } from "@/store/settingsStore";
 import {
   isBiometricEnabled,
   setBiometricEnabled as setBiometricEnabledSetting,
   authenticateWithBiometrics,
   getBiometricStatus,
 } from "@/lib/biometricAuth";
-import { TOPSCORE_CLIENT_ID, TOPSCORE_CLIENT_SECRET, TOPSCORE_USE_OAUTH2 } from "@/constants/config";
+
 
 interface AuthState {
   user: User | null;
@@ -39,6 +40,8 @@ interface AuthState {
   checkBiometricAvailability: () => Promise<void>;
 }
 
+let initializeRunId = 0;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
@@ -48,85 +51,83 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   biometricEnabled: false,
 
   initialize: async () => {
+    // Single-flight: a second call while one is in flight joins the same work.
+    const runId = ++initializeRunId;
+    const isStale = () => runId !== initializeRunId;
     set({ isLoading: true });
-    console.log("[Startup] authStore: initialize() started", TOPSCORE_USE_OAUTH2 ? "(OAuth2 mode)" : "(Basic Auth + api_csrf mode)");
+
     const initPromise = (async () => {
       try {
-      console.log("[Startup] authStore: loading tokens and user");
-      const [tokens, cachedUser] = await Promise.all([
-        loadTokens(),
-        loadUser(),
-      ]);
-      console.log("[Startup] authStore: tokens loaded:", tokens ? "yes" : "no", "user loaded:", cachedUser ? "yes" : "no");
+        const [tokens, cachedUser] = await Promise.all([
+          loadTokens(),
+          loadUser(),
+        ]);
 
-      console.log("[Startup] authStore: checking biometric availability");
-      const [biometricAvailable, biometricEnabled] = await Promise.all([
-        getBiometricStatus().then(s => s.available),
-        isBiometricEnabled(),
-      ]);
-      console.log("[Startup] authStore: biometric check complete:", { biometricAvailable, biometricEnabled });
+        const [biometricAvailable, biometricEnabled] = await Promise.all([
+          getBiometricStatus().then(s => s.available).catch(() => false),
+          isBiometricEnabled().catch(() => false),
+        ]);
 
-      if (tokens) {
-        if (cachedUser && cachedUser.id && cachedUser.id !== "undefined") {
-          console.log("[Startup] authStore: tokens + cached user found, setting authenticated");
-          const previousContext = useAuthStore.getState().user?.id ?? null;
-          if (previousContext && previousContext !== cachedUser.id) {
-            queryClient.clear();
-            clearApiCache();
-          }
-          setCacheUserContext(cachedUser.id);
-          set({
-            user: cachedUser,
-            isAuthenticated: true,
-            isLoading: false,
-            biometricAvailable,
-            biometricEnabled
-          });
-          console.log("[Startup] authStore: authenticated with cached user");
-        } else {
-          console.log("[Startup] authStore: tokens found, cached user missing or stale, fetching current user");
-          try {
-            const freshUser = await fetchCurrentUser();
-            console.log("[Startup] authStore: fresh user fetched:", freshUser?.id ?? "failed");
-            await saveUser(freshUser);
-            setCacheUserContext(freshUser.id);
+        if (isStale()) return;
+
+        if (tokens) {
+          if (cachedUser && cachedUser.id && cachedUser.id !== "undefined") {
+            const previousContext = useAuthStore.getState().user?.id ?? null;
+            if (previousContext && previousContext !== cachedUser.id) {
+              queryClient.clear();
+              clearApiCache();
+            }
+            setCacheUserContext(cachedUser.id);
             set({
-              user: freshUser,
+              user: cachedUser,
               isAuthenticated: true,
               isLoading: false,
               biometricAvailable,
               biometricEnabled
             });
-          } catch (e) {
-            console.error("[Startup] authStore: fetchCurrentUser failed:", e instanceof Error ? e.message : String(e));
-            set({
-              isAuthenticated: false,
-              isLoading: false,
-              biometricAvailable,
-              biometricEnabled
-            });
+          } else {
+            try {
+              const freshUser = await fetchCurrentUser();
+              if (isStale()) return;
+              await saveUser(freshUser);
+              setCacheUserContext(freshUser.id);
+              set({
+                user: freshUser,
+                isAuthenticated: true,
+                isLoading: false,
+                biometricAvailable,
+                biometricEnabled
+              });
+            } catch (e) {
+              if (isStale()) return;
+              if (__DEV__) console.error("[Startup] authStore: fetchCurrentUser failed:", e instanceof Error ? e.message : String(e));
+              set({
+                isAuthenticated: false,
+                isLoading: false,
+                biometricAvailable,
+                biometricEnabled
+              });
+            }
           }
+        } else {
+          set({ isAuthenticated: false, isLoading: false, biometricAvailable, biometricEnabled });
         }
-      } else {
-        console.log("[Startup] authStore: no tokens found, not authenticated");
-        set({ isAuthenticated: false, isLoading: false, biometricAvailable, biometricEnabled });
-      }
       } catch (e) {
-        console.error("[Startup] authStore: initialize() error:", e instanceof Error ? e.message : String(e));
+        if (isStale()) return;
+        if (__DEV__) console.error("[Startup] authStore: initialize() error:", e instanceof Error ? e.message : String(e));
         set({ isAuthenticated: false, isLoading: false });
       }
     })();
 
-    try {
-      await Promise.race([
-        initPromise,
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Auth initialization timed out after 10s")), 10000)
-        ),
-      ]);
-    } catch (e) {
-      console.error("[Startup] authStore: initialize timed out or failed:", e instanceof Error ? e.message : String(e));
-      set({ isAuthenticated: false, isLoading: false });
+    const timeout = new Promise<"timed-out">((resolve) =>
+      setTimeout(() => resolve("timed-out"), 10000)
+    );
+
+    const outcome = await Promise.race([initPromise.then(() => "done" as const), timeout]);
+    if (outcome === "timed-out" && !isStale()) {
+      // Fail open to a signed-out state so the UI never hangs on the splash
+      // screen; the background init may still complete and flip state later.
+      set({ isLoading: false });
     }
   },
 
@@ -156,6 +157,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ user, isAuthenticated: true, isLoading: false });
       return true;
     } catch (e) {
+      // Credentials may have been saved before the profile fetch failed —
+      // wipe them so we never strand a session the UI considers logged out.
+      await clearTokens();
       const message = e instanceof Error ? e.message : "Unexpected error";
       set({ error: message, isLoading: false });
       return false;
@@ -169,6 +173,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await queryClient.clear();
     clearApiCache();
     setCacheUserContext(null);
+    useSettingsStore.getState().resetSettings();
     set({ user: null, isAuthenticated: false, error: null });
     if (userEmail) {
       clearLoginRateLimit(userEmail.toLowerCase());
