@@ -70,8 +70,12 @@ Site capability signals on the person object:
 
 | Field | Meaning in this app |
 |-------|---------------------|
-| `is_desktop_edit_enabled` | site editing capability → `User.isSiteEditor` and (currently) `isCoordinator` |
+| `is_desktop_edit_enabled` | site editing capability → `User.isSiteEditor` only |
 | `is_mobile_edit_enabled` | mobile editing capability → same |
+
+Editing site content is **not** league authority. `mapPerson` no longer turns
+the edit flags into `isCoordinator`; coordinator and org-admin status come from
+the `app_roles` table through the `user-capabilities` edge function.
 
 `mapPerson` (`lib/mappers/topscore.ts`) also reads `site_permission`,
 `site_permissions`, `org_permissions`, and `is_admin`. **Those keys have never
@@ -119,10 +123,16 @@ Supabase:
 Server-side truth (`supabase/functions/create-announcement`):
 
 - Re-reads the person from `/api/persons/me`.
-- Accepts org admins, coordinators, Supabase `team_members` admins, and
-  TopScore team membership where available.
+- Org-admin / coordinator authority comes from the service-role-only
+  `app_roles` table. Team authority comes from the `team_members` mirror.
+  TopScore carries neither, so nothing is inferred from the bearer token.
 - Writes the announcement only after that check; the client gate is UX, not
   security.
+
+The same rule applies to `supabase/functions/manage-announcement`: org admins
+may manage everything, the author may manage their own post, coordinators may
+manage anything except a `pada_org` post, and a team admin may manage posts
+whose target is their team.
 
 ## How PadaHub decides who can report scores
 
@@ -166,6 +176,29 @@ CREATE TABLE team_members (
 - The default `'member'` is not a TopScore role and is ignored by role checks.
 - The table is publicly readable (RLS), writes happen through edge functions.
 
+## Staff role allowlist
+
+TopScore exposes no org-admin or coordinator name, so both are stored
+explicitly:
+
+```sql
+CREATE TABLE app_roles (
+  topscore_person_id TEXT PRIMARY KEY,
+  is_org_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  is_coordinator BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+- Service-role only: no anon/authenticated policies. An operator seeds it (SQL
+  editor or a trusted job); clients only read it through edge functions.
+- `user-capabilities` returns `is_org_admin`, `is_coordinator`, the site edit
+  capability, and (on request) the caller's mirrored team roles.
+- `sync-team-members` refreshes `teams` / `team_members` from
+  `/api/registrations`. Only a coordinator/admin token can read registrations,
+  so a captain's own role is only available once a staff member has seeded the
+  mirror.
+
 ## Verifying against a real user
 
 The probe script accepts a user token:
@@ -191,3 +224,10 @@ logged-in user, so do not use it to infer end-user roles.
   functions. A user with no mirror row gets no team-level permission.
 - Dashboard team cards still render without a role unless the caller applies
   the same merge.
+- Announcement reads are audience-scoped server-side: the `announcements` table
+  has no anon SELECT policy, so the app reads through `list-announcements`,
+  which resolves the caller's audience keys (teams, divisions, events,
+  `pada-global`) and reads via the service-role-only SQL functions
+  `list_announcements_for_audience` / `get_announcement_for_audience`.
+  Realtime broadcasts a content-free `announcement_signals` row; clients
+  refetch after a signal.

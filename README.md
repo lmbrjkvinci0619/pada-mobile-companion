@@ -54,8 +54,10 @@ app  ──►  Supabase edge function  ──►  TopScore OAuth
 ```
 
 - `supabase/functions/topscore-token` holds `TOPSCORE_CLIENT_ID` and
-  `TOPSCORE_CLIENT_SECRET` as server-side secrets and supports the
-  `client_credentials`, `password`, and `refresh_token` grants.
+  `TOPSCORE_CLIENT_SECRET` as server-side secrets and supports only the
+  `password` and `refresh_token` grants. `client_credentials` is deliberately
+  not exposed: it returns a token belonging to the OAuth key owner, which a
+  mobile client must never hold.
 - `services/auth.ts` calls that broker with the Supabase anon key and receives
   short-lived access tokens. The app sends them as `Authorization: Bearer …`.
 - `lib/apiClient.ts` refreshes an expired token on a `401` and retries once.
@@ -76,8 +78,8 @@ Server-side only (Supabase secrets / CI environment):
 
 | Secret | Used by |
 |---|---|
-| `TOPSCORE_CLIENT_ID` | `topscore-token`, `notify-urgent-announcement` |
-| `TOPSCORE_CLIENT_SECRET` | `topscore-token`, `notify-urgent-announcement` |
+| `TOPSCORE_CLIENT_ID` | `topscore-token`, `notify-urgent-announcement`, `sync-team-members` |
+| `TOPSCORE_CLIENT_SECRET` | `topscore-token`, `notify-urgent-announcement`, `sync-team-members` |
 | `NOTIFY_FUNCTION_SECRET` | `notify-urgent-announcement` shared-secret check |
 | `EXPO_ACCESS_TOKEN` | Expo push delivery |
 
@@ -91,8 +93,15 @@ Server-side only (Supabase secrets / CI environment):
 Supabase is reached with the anon key only, and every table is protected by
 row-level security:
 
-- `announcements` — public `SELECT`, but expired announcements are excluded.
-- `announcement_reads` — no world-readable policy; reads are per-user only.
+- `announcements` — **not** readable with the anon key. Reads go through the
+  `list-announcements` edge function, which authenticates the TopScore token,
+  resolves the caller's audience, and reads through service-role-only SQL
+  functions. `announcement_audiences` and `app_roles` are service-role only as
+  well.
+- `announcement_reads` — insert-only for the client; there is no world-readable
+  policy, so read state stays local and aggregate reads would need a function.
+- `announcement_signals` — content-free realtime signal rows (SELECT only, no
+  client inserts). Announcement rows are never broadcast.
 - `teams`, `team_members`, `divisions` — `SELECT` only.
 - `user_preferences`, `user_push_tokens` — **no** anon write path; the
   `user-preferences` and `register-push-token` edge functions are the only
@@ -282,22 +291,23 @@ runs the typecheck, the unit tests, and a secret scan on every push and pull req
 
 ### How announcements flow in production
 
-1. Apply `supabase/schema.sql` (idempotent) in the Supabase SQL Editor. It creates the tables, RLS policies, indexes, and adds `announcements` to the `supabase_realtime` publication (required for live announcement updates in the app).
-2. Deploy the edge functions (all six are required for auth, announcements, and push):
+1. Apply `supabase/schema.sql` (idempotent) in the Supabase SQL Editor. It creates the tables, RLS policies, indexes, the service-role-only SQL functions for audience-scoped reads, and points the `supabase_realtime` publication at `announcement_signals` (announcement rows themselves are never broadcast).
+2. Deploy the edge functions (all are required for auth, announcements, and push):
    ```bash
    npx supabase login
    npx supabase link --project-ref <your-project-ref>
-   npx supabase functions deploy topscore-token create-announcement manage-announcement user-preferences register-push-token notify-urgent-announcement
+   npx supabase functions deploy topscore-token create-announcement manage-announcement list-announcements user-capabilities sync-team-members user-preferences register-push-token notify-urgent-announcement
    npx supabase secrets set EXPO_ACCESS_TOKEN=<expo-access-token>
    ```
-   `create-announcement` invokes `notify-urgent-announcement` internally (service-role authenticated) after each insert, so no database webhook is required. If you also configure a Database Webhook for announcement inserts, protect it with the `x-notify-secret` header and set the same value as the `NOTIFY_FUNCTION_SECRET` secret, or pushes will be sent twice.
+   `create-announcement` invokes `notify-urgent-announcement` internally (service-role authenticated) after each urgent insert, so no database webhook is required. If you also configure a Database Webhook for announcement inserts, protect it with the `x-notify-secret` header and set the same value as the `NOTIFY_FUNCTION_SECRET` secret, or pushes will be sent twice.
 3. Recipient resolution happens at send time directly against the TopScore API (no team sync required). Calls are paced (400ms apart) and retried on HTTP 429:
    - **Team announcement** -> games for that team (`/api/games?team_id=`) -> distinct recent/upcoming event ids -> `/api/persons?team_id&event_id=...` rosters.
    - **League/event announcement** (target id is an event) -> `/api/registrations?event_id=` (uses the author's token - coordinators/admins only, may 403) -> falls back to per-team rosters via `/api/teams?event_id=` + `/api/persons`.
    - **Division announcement** (target id is a division name) -> events whose division matches -> per-event resolution as above. On TopScore installs without event division data this resolves nobody; it then falls back to the `team_members` table.
    - **pada-global** (PADA org-wide) -> every registered device.
    The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant made with the `TOPSCORE_CLIENT_ID` / `TOPSCORE_CLIENT_SECRET` function secrets. Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled, per-type toggles, and quiet hours evaluated in the user's stored timezone) and sent via Expo Push. Dead tokens (`DeviceNotRegistered`) are deleted automatically.
-4. Clients fetch announcements from Supabase directly (anon key, RLS allows public read) and receive live inserts via the `supabase_realtime` publication.
+4. Clients read announcements through the `list-announcements` edge function (the caller's TopScore token proves identity; the function resolves their audience and reads via service-role-only SQL functions). Live updates arrive as content-free `announcement_signals` rows on the `supabase_realtime` publication; the client refetches through `list-announcements` when a signal lands.
 5. Read receipts sync to `announcement_reads` (insert-only policy); push tokens sync through the `register-push-token` edge function (direct table writes are blocked by RLS).
+6. Org-admin / coordinator authority lives in the service-role-only `app_roles` table. `user-capabilities` returns those flags plus the caller's mirrored team roles; `sync-team-members` refreshes the `teams` / `team_members` mirror from `/api/registrations` (a coordinator/admin token is required, so a staff member has to seed it once).
 
 > Roster visibility caveat: the TopScore API only exposes rosters event-scoped (`/api/persons?team_id=X&event_id=Y`). "Current roster" for a team notification is therefore resolved from the team's most recent/upcoming events (up to 5). This matches how the app displays rosters.
