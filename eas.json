@@ -1,18 +1,21 @@
 {
   "cli": {
-    "version": ">= 14.7.1",
+    "version": ">= 24.4.2",
     "appVersionSource": "remote"
   },
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal"
+    "production": {
+      "autoIncrement": true,
+      "channel": "production"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "preview"
     },
-    "production": {
-      "autoIncrement": true
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development"
     }
   },
   "submit": {

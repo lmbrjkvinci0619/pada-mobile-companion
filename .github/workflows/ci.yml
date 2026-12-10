@@ -37,6 +37,18 @@ jobs:
       - run: npm ci
       - run: npm test -- --ci
 
+  doctor:
+    name: Expo doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --yes expo-doctor@latest
+
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest

@@ -17,6 +17,10 @@ changing the area they cover.
 | TopScore request client / cache / retry | `lib/apiClient.ts`, `lib/api/` |
 | TopScore calls and mappers | `services/topscore.ts`, `lib/mappers/topscore.ts` |
 | Auth broker | `supabase/functions/topscore-token/index.ts` |
+| Session renewal (Strategy A, biometric-gated credential envelope) | `services/sessionCredentials.ts`, `services/auth.ts` |
+| Global 401 handling / session teardown | `lib/apiClient.ts`, `store/authStore.ts` |
+| Offline query cache | `lib/queryPersister.ts` |
+| Local error journal | `lib/crashReporting.ts` |
 | Server-side announcement checks | `supabase/functions/create-announcement/index.ts` |
 | Audience-scoped announcement reads | `supabase/functions/list-announcements/index.ts` |
 | Capability + team-role resolution | `supabase/functions/user-capabilities/index.ts`, `supabase/functions/sync-team-members/index.ts` |

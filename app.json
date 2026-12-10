@@ -50,15 +50,20 @@
         }
       ],
       "expo-image",
-      "expo-asset"
+      "expo-asset",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "updates": {
-      "enabled": false,
+      "enabled": true,
       "fallbackToCacheTimeout": 2000,
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "ON_LOAD",
+      "url": "https://u.expo.dev/203ec5d8-6e91-42ec-b644-3c2dc7165d04"
     },
     "extra": {
       "eas": {
