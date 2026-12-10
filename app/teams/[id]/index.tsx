@@ -17,6 +17,7 @@ import {
 } from "@/lib/maps";
 import type { TeamMember, Event } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
+import { GameAttendance } from "@/components/GameAttendance";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
@@ -202,7 +203,6 @@ export default function TeamDetailScreen() {
               style={{ width: 40, height: 40, backgroundColor: colors.surfaceRaised }}
               contentFit="contain"
               transition={200}
-              cachePolicy="disk"
             />
           ) : (
             <Avatar name={team.name} size="md" border={false} />
@@ -408,6 +408,7 @@ export default function TeamDetailScreen() {
                           </View>
                         );
                       })()}
+                      <GameAttendance game={ev} roster={roster} />
                     </View>
                   </Card>
                 </TouchableOpacity>
