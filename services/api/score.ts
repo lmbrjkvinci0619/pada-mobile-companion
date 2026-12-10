@@ -18,6 +18,7 @@ export async function reportScore(
   if (homeScore < 0 || awayScore < 0) {
     throw new Error("Scores must be non-negative");
   }
+  await ensureEndpoint("/api/games/report-score", "POST");
   const payload: Record<string, unknown> = {
     game_id: gameId,
     home_score: homeScore,

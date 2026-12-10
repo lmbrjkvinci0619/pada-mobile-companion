@@ -1,6 +1,6 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
-import { isAbortError } from "@/lib/errors";
+import { isAbortError, isAuthError } from "@/lib/errors";
 import { supabase, isSupabaseConfigured } from "../supabase";
 import { normalizeTeamRole } from "@/lib/roles";
 import { fetchResolvedTeamRoles } from "@/services/capabilities";
@@ -130,6 +130,7 @@ export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<T
     return team ? mapTeam(team) : undefined;
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchTeam failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
@@ -181,6 +182,7 @@ export async function fetchTeamRoster(
     });
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchTeamRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
@@ -212,6 +214,7 @@ export async function fetchStandingRoster(
     return team ? (mapTeam(team).standingRoster ?? []) : [];
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchStandingRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
@@ -231,6 +234,7 @@ export async function fetchActiveRoster(
     return team ? (mapTeam(team).activeRoster ?? []) : [];
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchActiveRoster failed:", err instanceof Error ? err.message : err);
     return [];
   }
@@ -339,6 +343,7 @@ export async function fetchTeamStats(
     };
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchTeamStats failed:", err instanceof Error ? err.message : err);
     return null;
   }

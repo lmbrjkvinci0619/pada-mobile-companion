@@ -40,6 +40,76 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+/**
+ * Per-instance throttling.
+ *
+ * This endpoint replays a password grant against TopScore and is reachable with
+ * the project's public key, so without a limit it is a credential-stuffing
+ * oracle. Edge instances are recycled, so this is not a durable global quota —
+ * it raises the cost of a brute-force burst substantially while staying
+ * dependency-free. Successful grants are not counted, so normal sign-ins and
+ * silent renewals never hit it.
+ */
+interface RateBucket {
+  hits: number;
+  resetAt: number;
+}
+
+const PASSWORD_WINDOW_MS = 10 * 60 * 1000;
+const PASSWORD_MAX_PER_ACCOUNT = 10;
+const PASSWORD_MAX_PER_CLIENT = 30;
+const REFRESH_WINDOW_MS = 5 * 60 * 1000;
+const REFRESH_MAX_PER_CLIENT = 60;
+const MAX_BUCKETS = 5000;
+
+const buckets = new Map<string, RateBucket>();
+
+function hit(key: string, max: number, windowMs: number): { allowed: boolean; retryAfter: number } {
+  const now = Date.now();
+  const existing = buckets.get(key);
+
+  if (!existing || existing.resetAt <= now) {
+    if (buckets.size >= MAX_BUCKETS) {
+      for (const [bucketKey, bucket] of buckets) {
+        if (bucket.resetAt <= now) buckets.delete(bucketKey);
+      }
+      if (buckets.size >= MAX_BUCKETS) buckets.clear();
+    }
+    buckets.set(key, { hits: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfter: 0 };
+  }
+
+  existing.hits += 1;
+  if (existing.hits > max) {
+    return { allowed: false, retryAfter: Math.ceil((existing.resetAt - now) / 1000) };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
+function clientIdentifier(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  return (
+    forwarded?.split(",")[0]?.trim() ||
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+function tooManyRequests(retryAfter: number): Response {
+  return new Response(
+    JSON.stringify({ error: "Too many attempts. Please wait and try again." }),
+    {
+      status: 429,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+        "Retry-After": String(Math.max(retryAfter, 1)),
+      },
+    },
+  );
+}
+
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -150,11 +220,14 @@ Deno.serve(async (req) => {
   }
 
   const grantType = typeof body.grant_type === "string" ? body.grant_type : "";
+  const clientId = clientIdentifier(req);
   const params = new URLSearchParams({
     grant_type: grantType,
     client_id: TOPSCORE_CLIENT_ID,
     client_secret: TOPSCORE_CLIENT_SECRET,
   });
+
+  let accountBucketKey: string | null = null;
 
   if (grantType === "password") {
     const username = typeof body.username === "string" ? body.username.trim() : "";
@@ -162,6 +235,15 @@ Deno.serve(async (req) => {
     if (!username || username.length > 254 || !password || password.length > 256) {
       return jsonResponse({ error: "Invalid credentials payload" }, 400);
     }
+
+    // Count only failures: a legitimate user (or a silent renewal) that keeps
+    // succeeding is never throttled.
+    accountBucketKey = `account:${username.toLowerCase()}`;
+    const account = hit(accountBucketKey, PASSWORD_MAX_PER_ACCOUNT, PASSWORD_WINDOW_MS);
+    if (!account.allowed) return tooManyRequests(account.retryAfter);
+    const client = hit(`password:${clientId}`, PASSWORD_MAX_PER_CLIENT, PASSWORD_WINDOW_MS);
+    if (!client.allowed) return tooManyRequests(client.retryAfter);
+
     params.set("username", username);
     params.set("password", password);
   } else if (grantType === "refresh_token") {
@@ -169,6 +251,8 @@ Deno.serve(async (req) => {
     if (!refreshToken || refreshToken.length > 4096) {
       return jsonResponse({ error: "Invalid refresh token" }, 400);
     }
+    const client = hit(`refresh:${clientId}`, REFRESH_MAX_PER_CLIENT, REFRESH_WINDOW_MS);
+    if (!client.allowed) return tooManyRequests(client.retryAfter);
     params.set("refresh_token", refreshToken);
   } else {
     return jsonResponse({ error: "Unsupported grant_type" }, 400);
@@ -188,6 +272,10 @@ Deno.serve(async (req) => {
     data = rawText ? JSON.parse(rawText) : {};
   } catch {
     return jsonResponse({ error: "Invalid response from identity provider" }, 502);
+  }
+
+  if (upstream.ok && accountBucketKey) {
+    buckets.delete(accountBucketKey);
   }
 
   return jsonResponse(data, upstream.status);

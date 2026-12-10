@@ -1,6 +1,6 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
-import { isAbortError } from "@/lib/errors";
+import { isAbortError, isAuthError } from "@/lib/errors";
 import type { Event, EventStatus } from "@/types";
 import type { ApiEvent, ApiGame, ApiGameAppearance, ApiSchedule, ApiStandings, ApiPoolStandings, ApiEventBracket, ApiLocation, ApiField, ApiEventRosterSettings, ApiAttendanceSurvey } from "@/types/api";
 import { mapEvent, mapGame, mapGameAppearance, mapScheduleExport, mapStandings, mapStandingEntry, mapEventAttendance, mapLocation, mapFieldLocation, mapBracket, mapRosterMember } from "@/lib/mappers/topscore";
@@ -75,6 +75,7 @@ export async function fetchEvent(eventId: string, signal?: AbortSignal): Promise
     return event ? mapEvent(event) : undefined;
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchEvent failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
@@ -123,6 +124,7 @@ export async function fetchScheduleExport(
     return mapScheduleExport(data);
   } catch (error) {
     if (isAbortError(error)) throw error;
+    if (isAuthError(error)) throw error;
     if (__DEV__) console.warn("fetchScheduleExport: Team schedule export endpoint unavailable or returned error.", error instanceof Error ? error.message : "Unknown error");
     return {
       teamId: teamId,
@@ -200,6 +202,7 @@ export async function fetchGameById(
     return game ? mapGame(game) : null;
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchGameById failed:", err instanceof Error ? err.message : err);
     return null;
   }
@@ -372,6 +375,7 @@ export async function fetchEventAttendance(
     return mapEventAttendance(data);
   } catch (e) {
     if (isAbortError(e)) throw e;
+    if (isAuthError(e)) throw e;
     if (__DEV__) console.warn("fetchEventAttendance failed:", e instanceof Error ? e.message : e);
     return null;
   }
@@ -436,6 +440,7 @@ export async function fetchEventAttendanceSurvey(
     };
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchEventAttendanceSurvey failed:", err instanceof Error ? err.message : err);
     return null;
   }
@@ -476,6 +481,7 @@ export async function fetchEventRosterSettings(
     };
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchEventRosterSettings failed:", err instanceof Error ? err.message : err);
     return null;
   }
@@ -512,6 +518,7 @@ export async function fetchEventBracket(
     return mapBracket(data);
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchEventBracket failed:", err instanceof Error ? err.message : err);
     return null;
   }
@@ -540,6 +547,7 @@ export async function fetchEventFields(
       .filter((loc): loc is import("@/types").Location => loc !== undefined);
   } catch (err) {
     if (isAbortError(err)) throw err;
+    if (isAuthError(err)) throw err;
     if (__DEV__) console.warn("fetchEventFields failed:", err instanceof Error ? err.message : err);
     return [];
   }
