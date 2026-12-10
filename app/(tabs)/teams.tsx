@@ -40,7 +40,6 @@ const TeamCard = React.memo(function TeamCard({ team, onPress }: { team: Team; o
                 style={{ width: 44, height: 44, backgroundColor: colors.surfaceRaised }}
                 contentFit="contain"
                 transition={200}
-                cachePolicy="disk"
               />
             )}
             <View className="flex-1">
