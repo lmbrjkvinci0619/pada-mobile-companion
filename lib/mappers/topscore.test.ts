@@ -1,4 +1,4 @@
-import { mapEvent, mapGame, mapGameAppearance, mapPerson, mapRosterMember } from "./topscore";
+import { mapEvent, mapGame, mapGameAppearance, mapPerson, mapRosterMember, mapTeam } from "./topscore";
 
 describe("TopScore mappers", () => {
   describe("mapPerson", () => {
@@ -288,6 +288,28 @@ describe("TopScore mappers", () => {
       } as never);
 
       expect(member.role).toBe("spirit_captain");
+    });
+  });
+
+  describe("mapTeam", () => {
+    it("reads the division from the live division_name field", () => {
+      const team = mapTeam({
+        id: 1234,
+        name: "Philly Pups",
+        division_name: "Mixed 4v4",
+      } as never);
+
+      expect(team.division).toBe("Mixed 4v4");
+    });
+
+    it("accepts the legacy division field", () => {
+      const team = mapTeam({
+        id: 5678,
+        name: "Legacy",
+        division: "Women's",
+      } as never);
+
+      expect(team.division).toBe("Women's");
     });
   });
 });

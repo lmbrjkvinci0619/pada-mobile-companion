@@ -82,8 +82,10 @@ export function mapPerson(data: ApiPerson): User {
 
   const isSiteEditor = canEditSite || sitePermissions.includes("editor");
   const isScoreReporter = sitePermissions.includes("score_reporter");
-  const isCoordinator =
-    canEditSite || sitePermissions.includes("coordinator");
+  // Editing site content is not the same as running leagues. Coordinators are
+  // resolved by the `user-capabilities` edge function (app_roles) and merged
+  // onto the profile after login; only an explicit permission counts here.
+  const isCoordinator = sitePermissions.includes("coordinator");
   const isLiteAdmin = sitePermissions.includes("lite_admin");
   const isAdmin =
     sitePermissions.includes("admin") ||
@@ -505,7 +507,7 @@ export function mapTeam(data: ApiTeam): Team {
     name: data.name,
     slug: data.slug,
     registrationStatus: data.status,
-    division: data.division,
+    division: data.division_name ?? data.division,
     sport: data.sport ?? "Ultimate Frisbee",
     season: data.season,
     logoUrl: data.logo_url ?? pickImageUrl(data.images),

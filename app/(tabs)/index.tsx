@@ -35,7 +35,6 @@ import { Greeting, Body, Eyebrow, Subtitle, Label } from "@/components/ui";
 import {
   buildPadaAlerts,
   filterAlertsByPreferences,
-  filterAnnouncementsByPreferences,
   type PadaAlert,
 } from "@/lib/alerts";
 import type { Event } from "@/types";
@@ -177,7 +176,9 @@ export default function HomeScreen() {
     isLoading: eventsLoading,
     refetch: refetchEvents,
   } = usePersonEvents(user?.id, { start: "current", orderBy: "start_date_asc", perPage: 50 });
-  const { data: rawAnnouncements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
+  // Notification preferences control pushes, never feed visibility. A user who
+  // mutes league pushes still needs to see league announcements in the app.
+  const { data: announcements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
   const userTeamIds = useUserTeamIds();
   const [refreshing, setRefreshing] = React.useState(false);
 
@@ -216,11 +217,6 @@ export default function HomeScreen() {
   const liveEvent = useMemo(
     () => myGames.find((g) => g.status === "in_progress") ?? null,
     [myGames],
-  );
-
-  const announcements = useMemo(
-    () => filterAnnouncementsByPreferences(rawAnnouncements, notifications),
-    [rawAnnouncements, notifications],
   );
 
   const padaAlerts = useMemo(

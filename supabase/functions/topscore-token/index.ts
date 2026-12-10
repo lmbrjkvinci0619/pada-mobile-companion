@@ -6,9 +6,15 @@
 // bundle. Only short-lived access tokens ever leave this function.
 //
 // Supported grants (mirrors the TopScore API spec):
-//   client_credentials         -> { access_token, expires_in, ... }
 //   password (username/password)-> { access_token, refresh_token, ... }
 //   refresh_token               -> refreshed token set
+//
+// `client_credentials` is deliberately NOT exposed. That grant returns a token
+// that belongs to the OAuth key owner (a PADA administrator), not to the
+// device user, and this endpoint is reachable with the public project key.
+// Serving it would let anyone act as the key owner in the privileged edge
+// functions. The notification function mints its own app token server-side
+// directly against TopScore, where no client can reach it.
 //
 // Auth model: callers must present a Supabase API key for this project in
 // the `apikey` header (supabase-js does this automatically). The mobile app
@@ -33,10 +39,6 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-// In-memory cache for the app-level client_credentials token. Each isolate
-// keeps its own copy; TopScore tokens typically live ~1h, we refresh 60s early.
-let cachedAppToken: { token: Record<string, unknown>; expiresAt: number } | null = null;
 
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -154,11 +156,7 @@ Deno.serve(async (req) => {
     client_secret: TOPSCORE_CLIENT_SECRET,
   });
 
-  if (grantType === "client_credentials") {
-    if (cachedAppToken && Date.now() < cachedAppToken.expiresAt) {
-      return jsonResponse(cachedAppToken.token, 200);
-    }
-  } else if (grantType === "password") {
+  if (grantType === "password") {
     const username = typeof body.username === "string" ? body.username.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
     if (!username || username.length > 254 || !password || password.length > 256) {
@@ -190,15 +188,6 @@ Deno.serve(async (req) => {
     data = rawText ? JSON.parse(rawText) : {};
   } catch {
     return jsonResponse({ error: "Invalid response from identity provider" }, 502);
-  }
-
-  // Cache successful app-level tokens only; never cache user tokens.
-  if (grantType === "client_credentials" && upstream.ok) {
-    const d = data as { expires_in?: number; access_token?: string };
-    const ttlMs = Math.max((d.expires_in ?? 3600) - 60, 60) * 1000;
-    if (d.access_token) {
-      cachedAppToken = { token: data as Record<string, unknown>, expiresAt: Date.now() + ttlMs };
-    }
   }
 
   return jsonResponse(data, upstream.status);

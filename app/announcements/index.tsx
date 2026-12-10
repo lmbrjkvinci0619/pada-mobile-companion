@@ -12,10 +12,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Body, EyebrowTight, Label, TileTitle } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
-import { useSettingsStore } from "@/store/settingsStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useAnnouncementsInfinite, useMyTeamRoles } from "@/hooks/useApi";
-import { filterAnnouncementsByPreferences } from "@/lib/alerts";
 import { canCreateAnnouncement } from "@/lib/permissions";
 import { hideAnnouncement } from "@/services/announcements";
 import { withTeamRoles } from "@/lib/roles";
@@ -146,7 +144,6 @@ const AnnouncementItem = React.memo(function AnnouncementItem({
 export default function AnnouncementsListScreen() {
   useAuthRedirect();
   const { user } = useAuthStore();
-  const { notifications } = useSettingsStore();
   const queryClient = useQueryClient();
   const colors = useColors();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
@@ -165,6 +162,9 @@ export default function AnnouncementsListScreen() {
     isFetchingNextPage,
   } = useAnnouncementsInfinite(user?.id);
 
+  // The feed is not a notification channel: notification preferences control
+  // pushes, not visibility in the app. Muting pushes must never hide an
+  // announcement from the people it targets.
   const announcements = useMemo(
     () => (data?.pages ?? []).flatMap((page) => page.data),
     [data],
@@ -197,11 +197,6 @@ export default function AnnouncementsListScreen() {
     await hideAnnouncement(id);
     await queryClient.invalidateQueries({ queryKey: ["announcements"] });
   };
-
-  const visibleAnnouncements = useMemo(
-    () => filterAnnouncementsByPreferences(announcements, notifications),
-    [announcements, notifications],
-  );
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
@@ -243,7 +238,7 @@ export default function AnnouncementsListScreen() {
         </View>
       ) : (
         <FlatList
-          data={visibleAnnouncements}
+          data={announcements}
           contentContainerClassName="px-5 py-4 gap-3"
           keyExtractor={keyExtractor}
           renderItem={({ item }) => <AnnouncementItem item={item} onDismiss={handleDismiss} />}

@@ -5,6 +5,7 @@ import {
   getLoginAttemptsRemaining,
   isValidEmail,
   sanitizeAnnouncementContent,
+  htmlToPlainText,
 } from "../validation";
 
 describe("login rate limiting", () => {
@@ -76,5 +77,19 @@ describe("sanitizeAnnouncementContent", () => {
   it("keeps a small allow-list of formatting tags", () => {
     expect(sanitizeAnnouncementContent("<b>bold</b>")).toBe("<b>bold</b>");
     expect(sanitizeAnnouncementContent("<iframe src='x'></iframe>")).toBe("");
+  });
+});
+
+describe("htmlToPlainText", () => {
+  it("removes markup instead of rendering tags literally", () => {
+    expect(htmlToPlainText("<p>Hello <b>team</b></p>")).toBe("Hello team");
+  });
+
+  it("converts line breaks and entities to readable text", () => {
+    expect(htmlToPlainText("First<br>Second &amp; third")).toBe("First\nSecond & third");
+  });
+
+  it("returns an empty string for non-string input", () => {
+    expect(htmlToPlainText(null)).toBe("");
   });
 });

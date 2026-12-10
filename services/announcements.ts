@@ -2,16 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase, isSupabaseConfigured } from "./supabase";
 import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences } from "@/types";
 import { getValidAccessToken } from "./auth";
-import { fetchTeams } from "./api/teams";
-import { fetchPersonEvents } from "./api/events";
-import { sanitizeString, sanitizeAnnouncementContent } from "@/lib/validation";
+import { sanitizeString, sanitizeAnnouncementContent, htmlToPlainText } from "@/lib/validation";
 
 const HIDDEN_ANNOUNCEMENTS_KEY = "hidden_announcements";
 const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
-
-function isSafeFilterValue(value: string): boolean {
-  return typeof value === "string" && /^[A-Za-z0-9_\-:.]+$/.test(value);
-}
 
 async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
   try {
@@ -84,35 +78,51 @@ export async function clearHiddenAnnouncements(): Promise<void> {
 
 export const FETCH_ANNOUNCEMENTS_PAGE_SIZE = 50;
 
-export async function fetchAnnouncementsByPageFromList(
-  source: Announcement[],
+interface AnnouncementRow {
+  id: string;
+  author_id: string;
+  author_name: string;
+  author_role: string;
+  announcement_type: string;
+  target_type: string;
+  target_id: string;
+  title: string;
+  content: string;
+  is_urgent: boolean;
+  created_at: string;
+  expires_at?: string | null;
+}
+
+function mapAnnouncementRow(
+  row: AnnouncementRow,
+  localReadIds: Set<string>,
   hiddenIds: Set<string>,
-  userId: string,
-  options?: Partial<FetchAnnouncementsOptions>
-): Promise<FetchAnnouncementsResult<Announcement>> {
-  const limit = clampLimit(options?.limit ?? FETCH_ANNOUNCEMENTS_PAGE_SIZE);
-  const offset = Math.max(0, options?.offset ?? 0);
-
-  const visible = source.filter((a) => !hiddenIds.has(a.id));
-  const page = visible.slice(offset, offset + limit).map((ann) => ({
-    ...ann,
-    isRead: ann.isRead ?? false,
-    isHidden: hiddenIds.has(ann.id),
-  }));
-
-  const nextOffset = offset + limit;
+): Announcement {
   return {
-    data: page,
-    pagination: {
-      total: visible.length,
-      limit,
-      offset,
-      hasMore: nextOffset < visible.length,
-      nextOffset,
-    },
+    id: row.id,
+    authorId: row.author_id,
+    authorName: row.author_name,
+    authorRole: row.author_role as Announcement["authorRole"],
+    announcementType: row.announcement_type as AnnouncementType,
+    targetType: row.target_type as Announcement["targetType"],
+    targetId: row.target_id,
+    title: htmlToPlainText(row.title),
+    content: htmlToPlainText(row.content),
+    isUrgent: row.is_urgent === true,
+    isRead: localReadIds.has(row.id),
+    isHidden: hiddenIds.has(row.id),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at ?? undefined,
   };
 }
 
+/**
+ * The announcement feed.
+ *
+ * Reads go through `list-announcements`, which resolves the caller's audience
+ * from their TopScore token. The announcements table is not readable with the
+ * anon key (see supabase/schema.sql), so this is the only path.
+ */
 export async function fetchAnnouncements(
   userId: string,
   options?: Partial<FetchAnnouncementsOptions>
@@ -132,119 +142,40 @@ export async function fetchAnnouncements(
     getLocalReadAnnouncementIds(userId),
   ]);
 
-  const [{ data: memberData }, padaTeamsResult, padaEventsResult] = await Promise.all([
-    supabase
-      .from("team_members")
-      .select("team_id, teams!inner(id, topscore_id)")
-      .eq("topscore_person_id", userId),
-    fetchTeams({ personId: userId, perPage: 100 }).catch(() => ({ data: [] })),
-    fetchPersonEvents(userId, { start: "all", orderBy: "date_desc", perPage: 100 }).catch(() => []),
-  ]);
-
-  const teamIdSet = new Set<string>();
-  const divisionSet = new Set<string>();
-  const eventIdSet = new Set<string>(["pada-global"]);
-
-  if (Array.isArray(memberData)) {
-    for (const m of memberData) {
-      if (
-        m?.team_id != null &&
-        m?.teams &&
-        typeof m.teams === "object" &&
-        "topscore_id" in m.teams
-      ) {
-        const topscoreId = (m.teams as { topscore_id?: unknown }).topscore_id;
-        if (typeof topscoreId === "string" && topscoreId.length > 0) {
-          teamIdSet.add(topscoreId);
-        }
-      }
-    }
-  }
-  for (const team of padaTeamsResult.data) {
-    if (team.id) teamIdSet.add(team.id);
-    if (team.division) divisionSet.add(team.division);
-  }
-  for (const ev of padaEventsResult) {
-    if (ev.id) eventIdSet.add(ev.id);
-    for (const division of ev.divisions ?? (ev.division ? [ev.division] : [])) {
-      divisionSet.add(division);
-    }
+  const token = await getValidAccessToken();
+  if (!token) {
+    throw new Error("Failed to load announcements");
   }
 
-  const safeTeamIds = Array.from(teamIdSet).filter((id) => isSafeFilterValue(id));
-  const safeEventIds = Array.from(eventIdSet).filter((id) => isSafeFilterValue(id));
-  const safeDivisions = Array.from(divisionSet).filter((id) => isSafeFilterValue(id));
-
-  const expiryOpen = "expires_at.is.null";
-  const expiryActive = "expires_at.gt.now()";
-  const expiryEither = `or(${expiryOpen},${expiryActive})`;
-
-  const audienceFilters: string[] = [
-    `and(${expiryEither},target_type.eq.league,target_id.in.(${safeEventIds.map((id) => `"${id}"`).join(",")}))`,
-  ];
-  if (isSafeFilterValue(userId)) {
-    audienceFilters.push(`and(${expiryEither},author_id.eq."${userId}")`);
-  }
-  if (safeDivisions.length > 0) {
-    const joinedDivs = safeDivisions.map((id) => `"${id}"`).join(",");
-    audienceFilters.push(
-      `and(${expiryEither},target_type.eq.division,target_id.in.(${joinedDivs}))`
-    );
-  }
-  if (safeTeamIds.length > 0) {
-    const joined = safeTeamIds.map((id) => `"${id}"`).join(",");
-    audienceFilters.push(
-      `and(${expiryEither},target_type.eq.team,target_id.in.(${joined}))`
-    );
-  }
-  const audienceFilter = audienceFilters.join(",");
-
-  const end = offset + limit - 1;
-
-  const { data, error, count } = await supabase
-    .from("announcements")
-    .select("*", { count: "exact" })
-    .or(audienceFilter)
-    .order("created_at", { ascending: false })
-    .range(offset, end);
+  const { data, error } = await supabase.functions.invoke("list-announcements", {
+    body: { topscoreToken: token, action: "list", limit, offset },
+  });
 
   if (error) {
-    // Surface the failure — an empty list must mean "nothing to show", not "we failed".
     if (__DEV__) console.error("Error fetching announcements:", error.message);
     throw new Error("Failed to load announcements");
   }
 
-  const rows = data ?? [];
-  const fetched = rows.length;
-
-  const announcements: Announcement[] = rows
+  const payload = data as {
+    data?: AnnouncementRow[];
+    pagination?: { total?: number; hasMore?: boolean; nextOffset?: number };
+  } | null;
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const announcements = rows
     .filter((ann) => !hiddenIds.has(ann.id))
-    .map((ann) => ({
-      id: ann.id,
-      authorId: ann.author_id,
-      authorName: ann.author_name,
-      authorRole: ann.author_role as Announcement["authorRole"],
-      announcementType: ann.announcement_type as AnnouncementType,
-      targetType: ann.target_type as Announcement["targetType"],
-      targetId: ann.target_id,
-      title: ann.title,
-      content: ann.content,
-      isUrgent: ann.is_urgent,
-      isRead: localReadIds.has(ann.id),
-      isHidden: hiddenIds.has(ann.id),
-      createdAt: ann.created_at,
-      expiresAt: ann.expires_at,
-    }));
+    .map((ann) => mapAnnouncementRow(ann, localReadIds, hiddenIds));
 
-  const total = typeof count === "number" ? count : offset + fetched;
-  const nextOffset = offset + fetched;
+  const total = typeof payload?.pagination?.total === "number"
+    ? payload.pagination.total
+    : offset + rows.length;
+  const nextOffset = offset + rows.length;
   return {
     data: announcements,
     pagination: {
       total,
       limit,
       offset,
-      hasMore: nextOffset < total,
+      hasMore: payload?.pagination?.hasMore ?? nextOffset < total,
       nextOffset,
     },
   };
@@ -286,7 +217,7 @@ export function subscribeToAnnouncements(onChange: () => void): () => void {
     .channel(`announcements-realtime-${++announcementsChannelCounter}`)
     .on(
       "postgres_changes",
-      { event: "*", schema: "public", table: "announcements" },
+      { event: "INSERT", schema: "public", table: "announcement_signals" },
       () => {
         onChange();
       }
@@ -373,33 +304,30 @@ export async function fetchAnnouncementById(
 ): Promise<Announcement | null> {
   if (!isSupabaseConfigured()) return null;
 
+  const token = await getValidAccessToken();
+  if (!token) return null;
+
   const [{ data, error }, localReadIds] = await Promise.all([
-    supabase
-      .from("announcements")
-      .select("*")
-      .eq("id", id)
-      .single(),
+    supabase.functions.invoke("list-announcements", {
+      body: { topscoreToken: token, action: "get", id },
+    }),
     userId ? getLocalReadAnnouncementIds(userId) : Promise.resolve(new Set<string>()),
   ]);
 
-  if (error || !data) return null;
+  if (error) {
+    if (__DEV__) console.warn("Unable to load announcement:", error.message);
+    return null;
+  }
 
-  const isRead = userId ? localReadIds.has(data.id) : false;
+  const row = (data as { data?: AnnouncementRow | null } | null)?.data;
+  if (!row) return null;
 
+  // Expired announcements are still returned to their audience so a push deep
+  // link renders with the "expired" banner instead of a 404.
+  const isRead = userId ? localReadIds.has(row.id) : false;
   return {
-    id: data.id,
-    title: data.title,
-    content: data.content,
-    authorId: data.author_id,
-    authorName: data.author_name,
-    authorRole: data.author_role as Announcement["authorRole"],
-    announcementType: data.announcement_type as AnnouncementType,
-    targetType: data.target_type as Announcement["targetType"],
-    targetId: data.target_id,
-    isUrgent: data.is_urgent,
+    ...mapAnnouncementRow(row, localReadIds, new Set<string>()),
     isRead,
-    createdAt: data.created_at,
-    expiresAt: data.expires_at,
   };
 }
 

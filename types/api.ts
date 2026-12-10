@@ -63,7 +63,9 @@ export interface ApiTeam {
   is_event_team?: boolean;
   event_id?: number;
   division_id?: number;
+  /** Legacy/flat division name. Live `/api/teams` payloads use `division_name`. */
   division?: string;
+  division_name?: string;
   sport?: string;
   season?: string;
   logo_url?: string;

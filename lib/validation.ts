@@ -42,6 +42,30 @@ export function sanitizeAnnouncementContent(content: unknown): string {
     .trim();
 }
 
+/**
+ * Plain-text rendering for announcement titles/content.
+ *
+ * The composer stores sanitized content that may contain a small allowlist of
+ * formatting tags, but the app renders announcements with `<Text>`, which shows
+ * tags literally. Convert to readable text so legacy rows and new rows look the
+ * same.
+ */
+export function htmlToPlainText(input: unknown): string {
+  if (typeof input !== "string") return "";
+  return input
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 interface RateLimitEntry {
   count: number;
   resetAt: number;

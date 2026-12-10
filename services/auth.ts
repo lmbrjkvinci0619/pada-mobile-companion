@@ -32,8 +32,6 @@ let memoryTokens: AuthTokens | null = null;
 let memoryOnlySession = false;
 let refreshLock: Promise<string | null> | null = null;
 let currentSessionId: string | null = null;
-let refreshFailureCount = 0;
-const MAX_REFRESH_FAILURES = 3;
 const REFRESH_COOLDOWN_MS = 5000;
 let lastRefreshFailure: number | null = null;
 // Bumped on every clearTokens() so in-flight refreshes/initializations that
@@ -42,7 +40,7 @@ let lastRefreshFailure: number | null = null;
 let authGeneration = 0;
 
 interface BrokerRequestBody {
-  grant_type: "client_credentials" | "password" | "refresh_token";
+  grant_type: "password" | "refresh_token";
   username?: string;
   password?: string;
   refresh_token?: string;
@@ -113,11 +111,26 @@ export async function loadTokens(): Promise<AuthTokens | null> {
   }
 }
 
+/**
+ * The scope of the stored session. Legacy tokens (stored before scopes were
+ * introduced) have no `scope`; they are treated as user sessions because the
+ * server is the authority that rejects app-scoped tokens.
+ */
+export async function getSessionScope(): Promise<"app" | "user" | null> {
+  const tokens = await loadTokens();
+  if (!tokens) return null;
+  return tokens.scope === "app" ? "app" : "user";
+}
+
+/** True when the current token was minted with the client-credentials grant. */
+export async function isAppScopedSession(): Promise<boolean> {
+  return (await getSessionScope()) === "app";
+}
+
 export async function clearTokens(): Promise<void> {
   authGeneration++;
   memoryTokens = null;
   memoryOnlySession = false;
-  refreshFailureCount = 0;
   lastRefreshFailure = null;
   if (refreshLock) {
     refreshLock = null;
@@ -309,6 +322,7 @@ export async function loginWithCredentials(
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
       expiresAt: expiry,
+      scope: "user",
     };
 
     await saveDeviceFingerprint();
@@ -334,42 +348,6 @@ export function isTokenExpired(tokens: AuthTokens): boolean {
   return Date.now() >= tokens.expiresAt - EXPIRY_BUFFER_MS;
 }
 
-export async function loginWithClientCredentials(
-  rememberMe: boolean = true
-): Promise<LoginResult> {
-  try {
-    const res = await requestBrokerToken({ grant_type: "client_credentials" });
-
-    if (!res.ok) {
-      const errorMsg =
-        (res.data?.error_description as string) ||
-        (res.data?.error as string) ||
-        (res.status === 0 ? "Network error" : `HTTP ${res.status}`);
-      if (__DEV__) console.error("Client credentials grant failed:", errorMsg);
-      return { success: false, error: "Authentication failed. Please try again shortly." };
-    }
-
-    const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
-    const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
-    const tokens: AuthTokens = {
-      accessToken: tokenData.access_token,
-      refreshToken: tokenData.refresh_token ?? "",
-      expiresAt: expiry,
-    };
-
-    if (rememberMe) {
-      await saveTokens(tokens);
-    } else {
-      memoryTokens = tokens;
-      memoryOnlySession = true;
-    }
-
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "Network error" };
-  }
-}
-
 export async function getValidAccessToken(options?: { forceRefresh?: boolean }): Promise<string | null> {
   const tokens = await loadTokens();
   if (!tokens) return null;
@@ -380,20 +358,11 @@ export async function getValidAccessToken(options?: { forceRefresh?: boolean }):
   }
 
   if (!tokens.refreshToken) {
-    if (refreshFailureCount >= MAX_REFRESH_FAILURES) {
-      if (__DEV__) console.warn("No refresh token and max re-auth failures reached - clearing credentials");
-      await clearTokens();
-      return null;
-    }
-    refreshFailureCount++;
-    lastRefreshFailure = Date.now();
-    const result = await loginWithClientCredentials(!memoryOnlySession);
-    if (result.success) {
-      refreshFailureCount = 0;
-      lastRefreshFailure = null;
-      const newTokens = await loadTokens();
-      return memoryOnlySession ? memoryTokens?.accessToken ?? null : newTokens?.accessToken ?? null;
-    }
+    // A token with no refresh token cannot be renewed, and minting a
+    // client-credentials token here would silently replace the user's identity
+    // with the OAuth key owner. Force a real sign-in instead.
+    if (__DEV__) console.warn("Session cannot be refreshed - clearing credentials");
+    await clearTokens();
     return null;
   }
 
@@ -421,7 +390,6 @@ export async function getValidAccessToken(options?: { forceRefresh?: boolean }):
       }
 
       if (res.ok) {
-        refreshFailureCount = 0;
         lastRefreshFailure = null;
         logSecurityEvent(SecurityEventType.TOKEN_REFRESH_SUCCESS);
         const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
@@ -430,6 +398,7 @@ export async function getValidAccessToken(options?: { forceRefresh?: boolean }):
           accessToken: tokenData.access_token,
           refreshToken: tokenData.refresh_token ?? currentTokens.refreshToken,
           expiresAt: expiry,
+          scope: currentTokens.scope ?? "user",
         };
         if (memoryOnlySession) {
           memoryTokens = newTokens;

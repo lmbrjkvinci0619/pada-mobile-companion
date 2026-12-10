@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
 import { queryKeys } from "@/lib/queryKeys";
 import { registerForPushNotificationsAsync } from "@/services/notifications";
-import { fetchUserPreferences, saveUserPreferences } from "@/services/preferences";
+import { fetchUserPreferences } from "@/services/preferences";
 import { clearHiddenAnnouncements, getHiddenAnnouncementCount } from "@/services/announcements";
 import * as Notifications from "expo-notifications";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
@@ -401,11 +401,15 @@ export default function NotificationSettingsScreen() {
         </View>
 
         <View className="px-5 pb-4">
-          <SectionLabel>announcements</SectionLabel>
+          <SectionLabel>announcement pushes</SectionLabel>
+          <Body tone="muted" className="text-xs mb-3">
+            These switches control push notifications only. Announcements always appear in the app
+            feed for the people they target.
+          </Body>
           <Card variant="default">
             <ToggleRow
               title="All Announcements"
-              subtitle="Receive notifications for all announcements"
+              subtitle="Push notifications for all announcements"
               value={localNotifications.announcementsEnabled}
               onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, announcementsEnabled: val }))}
               iconName="megaphone"
@@ -415,7 +419,7 @@ export default function NotificationSettingsScreen() {
             />
             <ToggleRow
               title="League Announcements"
-              subtitle="Long-term league updates and info"
+              subtitle="Push notifications for long-term league updates"
               value={localNotifications.leagueAnnouncementsEnabled}
               onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, leagueAnnouncementsEnabled: val }))}
               iconName="trophy"
@@ -425,7 +429,7 @@ export default function NotificationSettingsScreen() {
             />
             <ToggleRow
               title="Game Announcements"
-              subtitle="Game updates (weather, cancellations)"
+              subtitle="Push notifications for game updates (weather, cancellations)"
               value={localNotifications.gameAnnouncementsEnabled}
               onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, gameAnnouncementsEnabled: val }))}
               iconName="calendar"
@@ -435,7 +439,7 @@ export default function NotificationSettingsScreen() {
             />
             <ToggleRow
               title="PADA Organization"
-              subtitle="Organization-wide announcements"
+              subtitle="Push notifications for organization-wide announcements"
               value={localNotifications.padaOrgAnnouncementsEnabled}
               onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, padaOrgAnnouncementsEnabled: val }))}
               iconName="business"

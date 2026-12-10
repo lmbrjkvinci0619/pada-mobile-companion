@@ -3,6 +3,7 @@ import { ensureEndpoint } from "@/lib/endpointGuard";
 import { isAbortError } from "@/lib/errors";
 import { supabase, isSupabaseConfigured } from "../supabase";
 import { normalizeTeamRole } from "@/lib/roles";
+import { fetchResolvedTeamRoles } from "@/services/capabilities";
 import type { Team, TeamMember, TeamRole } from "@/types";
 import type { ApiTeam, ApiRosterMember, ApiPerson } from "@/types/api";
 import { mapTeam, mapRoster, mapRosterMember, mapLocation, mapStandingEntry } from "@/lib/mappers/topscore";
@@ -103,10 +104,24 @@ export async function fetchMyTeamRoles(userId: string): Promise<Record<string, T
       roles[topscoreId] = role;
     }
   }
+  if (Object.keys(roles).length > 0) return roles;
+
+  // The mirror is populated by `sync-team-members`. If it is still empty (for
+  // example a fresh deployment), ask the edge function, which also lets staff
+  // seed it on first use.
+  try {
+    const resolved = await fetchResolvedTeamRoles();
+    for (const [teamId, role] of Object.entries(resolved)) {
+      if (teamId && role) roles[teamId] = role;
+    }
+  } catch {
+    // Best-effort; the server remains authoritative for writes.
+  }
   return roles;
 }
 
-export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {  try {
+export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {
+  try {
     const data = await apiClient.get<ApiTeam | ApiTeam[]>(
       `/api/teams/show?id=${teamId}`,
       { signal }

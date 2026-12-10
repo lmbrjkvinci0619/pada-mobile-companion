@@ -119,6 +119,14 @@ export default function CreateAnnouncementScreen() {
     if (!isLeagueAdmin && targetType !== "team") setTargetType("team");
   }, [isLeagueAdmin, targetType]);
 
+  // PADA org announcements are org-wide by definition. Force the audience
+  // instead of silently ignoring whatever team/division the user had picked.
+  useEffect(() => {
+    if (announcementType !== "pada_org") return;
+    setTargetType("league");
+    setTargetId(PADA_GLOBAL_TARGET_ID);
+  }, [announcementType]);
+
   const loadTargets = async (personId: string) => {
     try {
       const [activeTeamsRes, currentEventsRes, myEvents, teamRoles] = await Promise.all([
@@ -410,35 +418,51 @@ export default function CreateAnnouncementScreen() {
           </View>
 
           <SectionLabel>audience</SectionLabel>
-          <View className="gap-3 mb-6">
-            {getAvailableTargetOptions().map((option) => {
-              const isSelected = targetType === option.type;
-              return (
-                <TouchableOpacity
-                  key={option.type}
-                  onPress={() => setTargetType(option.type)}
-                  disabled={isSubmitting}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  activeOpacity={0.85}
-                >
-                  <Card variant={isSelected ? "default" : "raised"} className={isSelected ? "bg-primary-50" : undefined}>
-                    <View className="flex-row items-center p-4">
-                      <View className="flex-1">
-                        <TileTitle tone={isSelected ? "primaryAccent" : "primary"} className="text-sm">
-                          {option.label}
-                        </TileTitle>
-                        <Body tone="muted" className="text-xs mt-1">
-                          {option.description}
-                        </Body>
+          {announcementType === "pada_org" ? (
+            <Card variant="default" className="mb-6">
+              <View className="flex-row items-center gap-3 p-4">
+                <Ionicons name="globe-outline" size={20} color={colors.primary} />
+                <View className="flex-1">
+                  <TileTitle tone="primary" className="text-sm">
+                    All PADA members
+                  </TileTitle>
+                  <Body tone="muted" className="text-xs mt-1">
+                    Organization announcements always reach everyone with the app.
+                  </Body>
+                </View>
+              </View>
+            </Card>
+          ) : (
+            <View className="gap-3 mb-6">
+              {getAvailableTargetOptions().map((option) => {
+                const isSelected = targetType === option.type;
+                return (
+                  <TouchableOpacity
+                    key={option.type}
+                    onPress={() => setTargetType(option.type)}
+                    disabled={isSubmitting}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    activeOpacity={0.85}
+                  >
+                    <Card variant={isSelected ? "default" : "raised"} className={isSelected ? "bg-primary-50" : undefined}>
+                      <View className="flex-row items-center p-4">
+                        <View className="flex-1">
+                          <TileTitle tone={isSelected ? "primaryAccent" : "primary"} className="text-sm">
+                            {option.label}
+                          </TileTitle>
+                          <Body tone="muted" className="text-xs mt-1">
+                            {option.description}
+                          </Body>
+                        </View>
+                        {isSelected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
                       </View>
-                      {isSelected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
-                    </View>
-                  </Card>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                    </Card>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
 
           {targetType === "team" && (
             <View className="mb-6">

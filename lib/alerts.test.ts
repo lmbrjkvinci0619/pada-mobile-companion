@@ -1,9 +1,8 @@
 import {
   buildPadaAlerts,
   filterAlertsByPreferences,
-  filterAnnouncementsByPreferences,
 } from "./alerts";
-import type { Announcement, Event, NotificationPreferences } from "@/types";
+import type { Event, NotificationPreferences } from "@/types";
 
 const baseGame: Event = {
   id: "g1",
@@ -76,7 +75,7 @@ describe("buildPadaAlerts", () => {
     expect(alerts[0].href).toBe("/events/ev-1");
   });
 
-  it("filters alerts and announcements according to notification preferences", () => {
+  it("filters alerts according to notification preferences", () => {
     const prefs: NotificationPreferences = {
       pushEnabled: true,
       announcementsEnabled: true,
@@ -86,40 +85,6 @@ describe("buildPadaAlerts", () => {
       scoreNotificationsEnabled: false,
       scheduleRemindersEnabled: true,
     };
-
-    const announcements: Announcement[] = [
-      {
-        id: "1",
-        authorId: "u1",
-        authorName: "Coord",
-        authorRole: "league_admin",
-        announcementType: "league_longterm",
-        targetType: "league",
-        targetId: "e1",
-        title: "League",
-        content: "Body",
-        isUrgent: false,
-        createdAt: "2026-12-06T12:00:00Z",
-      },
-      {
-        id: "2",
-        authorId: "u1",
-        authorName: "Cap",
-        authorRole: "team_captain",
-        announcementType: "game",
-        targetType: "team",
-        targetId: "t1",
-        title: "Game",
-        content: "Body",
-        isUrgent: false,
-        createdAt: "2026-12-06T12:00:00Z",
-      },
-    ];
-
-    expect(filterAnnouncementsByPreferences(announcements, prefs).map((a) => a.id)).toEqual(["2"]);
-    expect(
-      filterAnnouncementsByPreferences(announcements, { ...prefs, announcementsEnabled: false }),
-    ).toEqual([]);
 
     const alerts = buildPadaAlerts(
       [
