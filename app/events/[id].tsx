@@ -8,7 +8,8 @@ import {
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useEvent, useTeam, useTeams, useGames, useUserTeamIds, useMyTeamRole } from "@/hooks/useApi";
+import { Image } from "expo-image";
+import { useEvent, useTeam, useTeams, useGames, useEventFields, useEventDescription, useUserTeamIds, useMyTeamRole } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import EventMap from "@/components/ui/EventMap";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
@@ -51,6 +52,8 @@ export default function EventDetailScreen() {
     { enabled: !!id && isLeagueEvent },
   );
   const userTeamIds = useUserTeamIds();
+  const { data: eventFieldRows = [] } = useEventFields(id ?? "");
+  const { data: pageDescription } = useEventDescription(event?.slug);
 
   const [shareError, setShareError] = useState<string | null>(null);
   const [isOpeningCalendar, setIsOpeningCalendar] = useState(false);
@@ -78,8 +81,25 @@ export default function EventDetailScreen() {
       const name = g.fieldName ?? g.location?.name;
       if (name) seen.add(name);
     }
+    for (const field of eventFieldRows) {
+      if (field.name) seen.add(field.name);
+    }
     return Array.from(seen);
-  }, [eventGames]);
+  }, [eventGames, eventFieldRows]);
+
+  // Leagues can span several venues; the API only embeds the primary one on
+  // the event, so the full set comes from the venue of each field row.
+  const venues = useMemo(() => {
+    const byKey = new Map<string, { name: string; address?: string }>();
+    for (const field of eventFieldRows) {
+      const name = field.name ?? field.address ?? "";
+      const address = field.address || field.city || "";
+      if (!name) continue;
+      const key = `${name}|${address}`;
+      if (!byKey.has(key)) byKey.set(key, { name, address: address || undefined });
+    }
+    return Array.from(byKey.values());
+  }, [eventFieldRows]);
 
   if (isLoading) {
     return (
@@ -180,6 +200,18 @@ export default function EventDetailScreen() {
           </Body>
         </View>
 
+        {event.imageUrl && (
+          <Image
+            source={{ uri: event.imageUrl }}
+            style={{ width: "100%", height: 180, backgroundColor: colors.surfaceOverlay }}
+            contentFit="cover"
+            transition={200}
+            cachePolicy="disk"
+            accessibilityRole="image"
+            accessibilityLabel={`${event.title} photo`}
+          />
+        )}
+
         <View className="mt-4">
           <SectionLabel>details</SectionLabel>
           <Card>
@@ -212,6 +244,19 @@ export default function EventDetailScreen() {
                   </Subtitle>
                 </View>
               )}
+              {(event.registrationOpens || event.registrationCloses) && (
+                <View>
+                  <EyebrowTight tone="secondary">registration</EyebrowTight>
+                  <Subtitle tone="primary" className="mt-0.5">
+                    {event.registrationOpens
+                      ? `opens ${formatApiDate(event.registrationOpens, "MMM d, yyyy", "date tbd")}`
+                      : "opening date tbd"}
+                    {event.registrationCloses
+                      ? ` · closes ${formatApiDate(event.registrationCloses, "MMM d, yyyy")}`
+                      : ""}
+                  </Subtitle>
+                </View>
+              )}
               {eventTeams.length > 0 && (
                 <View>
                   <EyebrowTight tone="secondary">teams</EyebrowTight>
@@ -237,6 +282,23 @@ export default function EventDetailScreen() {
                 {locationSubline}
               </Subtitle>
             ) : null}
+            {venues.length > 0 && (venues.length > 1 || !event.location) && (
+              <View className="mt-2 pt-2 border-t border-surface-border">
+                <EyebrowTight tone="secondary">venues · {venues.length}</EyebrowTight>
+                {venues.slice(0, 8).map((venue) => (
+                  <Subtitle
+                    key={`${venue.name}|${venue.address ?? ""}`}
+                    tone="primary"
+                    className="mt-0.5"
+                    numberOfLines={2}
+                  >
+                    {venue.address && venue.address.toLowerCase() !== venue.name.toLowerCase()
+                      ? `${venue.name} – ${venue.address}`
+                      : venue.name}
+                  </Subtitle>
+                ))}
+              </View>
+            )}
             {eventFields.length > 0 && (
               <View className="mt-2 pt-2 border-t border-surface-border">
                 <EyebrowTight tone="secondary">fields</EyebrowTight>
@@ -276,13 +338,13 @@ export default function EventDetailScreen() {
           </Card.Content>
         </Card>
 
-        {event.notes && (
+        {(pageDescription || event.notes) && (
           <View className="mt-4">
-            <SectionLabel>notes</SectionLabel>
+            <SectionLabel>about</SectionLabel>
             <Card>
               <Card.Content>
                 <Body tone="primary" className="text-sm leading-6">
-                  {event.notes}
+                  {pageDescription ?? event.notes}
                 </Body>
               </Card.Content>
             </Card>

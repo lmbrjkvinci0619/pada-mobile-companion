@@ -16,7 +16,7 @@ import { format, isToday, isTomorrow, addMonths } from "date-fns";
 import { parseApiDate, formatApiDate } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useAnnouncements, usePersonEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
+import { useAnnouncements, useEvents, usePersonGames, useRegisteredEventIds, useUserTeamIds } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
 import { APP_NAME } from "@/constants/config";
 import { Avatar } from "@/components/ui/Avatar";
@@ -172,10 +172,11 @@ export default function HomeScreen() {
     refetch: refetchGames,
   } = usePersonGames(user?.id, gamesRange);
   const {
-    data: myEvents = [],
+    data: currentEvents = [],
     isLoading: eventsLoading,
     refetch: refetchEvents,
-  } = usePersonEvents(user?.id, { start: "current", orderBy: "start_date_asc", perPage: 50 });
+  } = useEvents({ start: "current", orderBy: "start_date_asc", perPage: 50 });
+  const registeredIds = useRegisteredEventIds(user?.id);
   // Notification preferences control pushes, never feed visibility. A user who
   // mutes league pushes still needs to see league announcements in the app.
   const { data: announcements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
@@ -205,11 +206,11 @@ export default function HomeScreen() {
 
   const registeredEvents = useMemo(
     () =>
-      myEvents
-        .filter((e) => e.type !== "game")
+      currentEvents
+        .filter((e) => e.type !== "game" && registeredIds.has(e.id))
         .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
         .slice(0, 8),
-    [myEvents],
+    [currentEvents, registeredIds],
   );
 
   const myNextGame = upcomingGames[0] ?? null;
@@ -220,8 +221,8 @@ export default function HomeScreen() {
   );
 
   const padaAlerts = useMemo(
-    () => filterAlertsByPreferences(buildPadaAlerts(myGames, myEvents), notifications),
-    [myGames, myEvents, notifications],
+    () => filterAlertsByPreferences(buildPadaAlerts(myGames, registeredEvents), notifications),
+    [myGames, registeredEvents, notifications],
   );
 
   const urgentAlertCount = useMemo(
@@ -241,7 +242,7 @@ export default function HomeScreen() {
   }, [refetchGames, refetchEvents, refetchAnnouncements]);
 
   const isLoading = (gamesLoading || eventsLoading || announcementsLoading) &&
-    myGames.length === 0 && myEvents.length === 0;
+    myGames.length === 0 && registeredEvents.length === 0;
 
   const [activePanel, setActivePanel] = useState(0);
   const activePanelRef = useRef(0);
@@ -832,7 +833,7 @@ export default function HomeScreen() {
         <PagerDots count={3} active={activePanel} onSelect={goToPanel} />
       </View>
       <DonateFooter />
-      <LoaderBar visible={refreshing || (eventsLoading && myEvents.length > 0)} />
+      <LoaderBar visible={refreshing || (eventsLoading && registeredEvents.length > 0)} />
     </SafeAreaView>
   );
 }

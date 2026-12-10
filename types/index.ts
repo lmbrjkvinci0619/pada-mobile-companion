@@ -149,6 +149,8 @@ export interface Team {
   id: string;
   name: string;
   slug?: string;
+  /** TopScore event this team plays in (from `/api/teams` payloads). */
+  eventId?: string;
   registrationStatus?: string;
   division?: string;
   sport: string;
@@ -295,6 +297,11 @@ export interface Event {
   division?: string;
   /** Every division attached to the event; `division` holds the first one. */
   divisions?: string[];
+  /** Lowercased tag names from the embedded `Tags` field (e.g. "chester-county"). */
+  tags?: string[];
+  /** When registration opens/closes; null until PADA opens the window. */
+  registrationOpens?: string;
+  registrationCloses?: string;
   imageUrl?: string;
   homeTeamLogoUrl?: string;
   awayTeamLogoUrl?: string;

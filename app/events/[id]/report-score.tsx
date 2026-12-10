@@ -1,13 +1,19 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { View, TouchableOpacity, ScrollView, Alert } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
-import { useEvent, useTeam, useMyTeamRole } from "@/hooks/useApi";
+import { useEvent, useTeam, useMyTeamRole, useMyTeamRoles } from "@/hooks/useApi";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useQueryClient } from "@tanstack/react-query";
-import { reportScore, updateScore, fetchGames, canUserReportTeamScores } from "@/services/topscore";
+import {
+  reportScore,
+  updateScore,
+  fetchGames,
+  canUserReportTeamScores,
+  canUserReportScoresWithRole,
+} from "@/services/topscore";
 import { withTeamRole } from "@/lib/roles";
 import { invalidateCache } from "@/lib/apiClient";
 import { useColors } from "@/lib/tokens";
@@ -66,8 +72,11 @@ export default function ReportScoreScreen() {
   useAuthRedirect();
   const colors = useColors();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; game?: string }>();
   const id = params.id;
+  // `/events/<eventId>/report-score?game=<gameId>` arrives from a game detail
+  // page and should report that exact game, not the first open one.
+  const preselectedGameId = params.game ? String(params.game) : null;
   const { user } = useAuthStore();
   const {
     data: eventData,
@@ -79,6 +88,7 @@ export default function ReportScoreScreen() {
   const { data: team } = useTeam(eventTeamId ?? "");
   const myTeamRole = useMyTeamRole(eventTeamId);
   const authorizedTeam = team ? withTeamRole(team, myTeamRole) : team;
+  const { data: myRoles } = useMyTeamRoles(user?.id);
 
   const [homeScore, setHomeScore] = useState(0);
   const [awayScore, setAwayScore] = useState(0);
@@ -113,9 +123,16 @@ export default function ReportScoreScreen() {
         if (cancelled) return;
         const list = games.data ?? [];
         setEventGames(list);
-        // Default to the most recent not-yet-final game when there are several.
-        const open = list.find((g) => g.status !== "completed" && g.status !== "cancelled");
-        setGameId((open ?? list[0])?.id ?? null);
+        const preselect = preselectedGameId
+          ? list.find((g) => g.id === preselectedGameId)
+          : undefined;
+        if (preselect) {
+          setGameId(preselect.id);
+        } else {
+          // Default to the most recent not-yet-final game when there are several.
+          const open = list.find((g) => g.status !== "completed" && g.status !== "cancelled");
+          setGameId((open ?? list[0])?.id ?? null);
+        }
       } catch (err) {
         if (__DEV__) console.error("Failed to fetch game for score reporting:", err);
         if (!cancelled) setSubmissionError("Couldn't load the game for this event. Check your connection and try again.");
@@ -125,9 +142,32 @@ export default function ReportScoreScreen() {
     }
     loadGame();
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, preselectedGameId]);
 
-  const isAuthorized = canUserReportTeamScores(authorizedTeam, user);
+  const selectedGame = useMemo(
+    () => eventGames.find((g) => g.id === gameId) ?? null,
+    [eventGames, gameId],
+  );
+
+  useEffect(() => {
+    if (!selectedGame?.score) return;
+    setHomeScore(selectedGame.score.homeScore);
+    setAwayScore(selectedGame.score.awayScore);
+  }, [selectedGame]);
+
+  // A league event carries no team of its own, so authorize against the two
+  // teams actually playing the selected game (roles come from the Supabase
+  // mirror), falling back to the event-level team when present.
+  const isAuthorized =
+    canUserReportTeamScores(authorizedTeam, user) ||
+    canUserReportScoresWithRole(
+      selectedGame?.teamId ? myRoles?.[selectedGame.teamId] : undefined,
+      user,
+    ) ||
+    canUserReportScoresWithRole(
+      selectedGame?.opponentId ? myRoles?.[selectedGame.opponentId] : undefined,
+      user,
+    );
 
   const handleSubmit = async () => {
     if (!event || !gameId) return;
@@ -144,7 +184,8 @@ export default function ReportScoreScreen() {
     setSubmissionError(null);
     setSubmissionOk(false);
     try {
-      const result = event.score
+      const hasExistingScore = !!(selectedGame?.score ?? event.score);
+      const result = hasExistingScore
         ? await updateScore(gameId, homeScore, awayScore, false, status)
         : await reportScore(gameId, homeScore, awayScore, false, status);
       if (result?.success !== false) {

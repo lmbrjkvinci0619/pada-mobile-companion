@@ -160,6 +160,20 @@ export async function fetchEventDetailData(
 
 const SCORE_REPORTING_ROLES: import("@/types").TeamRole[] = ["captain"];
 
+/**
+ * Score-report permission from a bare role (Supabase `team_members` mirror),
+ * for when no full Team object is at hand — e.g. the two teams on a game.
+ */
+export function canUserReportScoresWithRole(
+  role: import("@/types").TeamRole | undefined,
+  user?: import("@/types").User | null
+): boolean {
+  if (user?.isScoreReporter || user?.isCoordinator || user?.isTrustedAdmin) {
+    return true;
+  }
+  return !!role && SCORE_REPORTING_ROLES.includes(role);
+}
+
 export function canUserCreateTeamAnnouncement(team: Team | undefined, user?: User | null): boolean {
   if (user?.isTrustedAdmin || user?.isLiteAdmin || user?.isCoordinator) {
     return true;

@@ -13,6 +13,7 @@ export const queryKeys = {
     fields: (eventId: string) => ["events", eventId, "fields"] as const,
     personGames: (personId: string, from?: string, to?: string) => ["events", "person-games", personId, from ?? "", to ?? ""] as const,
     byId: (id: string) => ["events", "id", id] as const,
+    description: (slug: string) => ["events", "page-description", slug] as const,
     standings: (eventId: string) => ["events", eventId, "standings"] as const,
     attendance: (eventId: string) => ["events", eventId, "attendance"] as const,
     attendanceSurvey: (eventId: string) => ["events", eventId, "attendance_survey"] as const,

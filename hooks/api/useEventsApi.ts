@@ -1,6 +1,7 @@
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
 import * as eventsApi from "@/services/api/events";
+import { fetchEventDescription } from "@/services/api/eventContent";
 import type { Event } from "@/types";
 import { STALE_TIME } from "@/constants/cache";
 
@@ -60,6 +61,26 @@ export function useEvent(eventId: string, options?: UseQueryOptions<Event | unde
     enabled: !!eventId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.eventDetail,
+    ...options,
+  });
+}
+
+/**
+ * The league description from the event's pada.org page.
+ *
+ * The TopScore API does not carry event prose, so this scrapes the public page
+ * best-effort and resolves to undefined whenever the page is unavailable.
+ */
+export function useEventDescription(
+  slug: string | undefined,
+  options?: UseQueryOptions<string | undefined, Error>
+) {
+  return useQuery({
+    queryKey: queryKeys.events.description(slug ?? ""),
+    queryFn: ({ signal }) => fetchEventDescription(slug as string, signal),
+    enabled: !!slug,
+    retry: 0,
+    staleTime: 24 * 60 * 60 * 1000,
     ...options,
   });
 }

@@ -121,6 +121,11 @@ export interface ApiDivision {
   uses_teams?: boolean;
 }
 
+export interface ApiTag {
+  id?: number;
+  name?: string;
+}
+
 export interface ApiEvent {
   id: number;
   type?: string;
@@ -142,6 +147,11 @@ export interface ApiEvent {
   notes?: string;
   description?: string;
   summary?: string;
+  /** "YYYY-MM-DD HH:mm:ss"; null while registration has never been opened. */
+  reg_open?: string | null;
+  reg_open_timestamp?: number | null;
+  reg_close?: string | null;
+  reg_close_timestamp?: number | null;
   score?: ApiScore;
   attendance?: number;
   is_home?: boolean;
@@ -158,6 +168,9 @@ export interface ApiEvent {
    * be requested"), so this plural field is the only one that can be read.
    */
   Divisions?: ApiDivision[] | ApiDivision | null;
+  /** Embedded tags, requested with `fields[]=Tags` (also readable via /api/tags?event_id=). */
+  Tags?: ApiTag[] | ApiTag | null;
+  tag_ids?: number[];
   images?: Record<string, string>;
 }
 
