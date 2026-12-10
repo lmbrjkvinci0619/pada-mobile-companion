@@ -49,8 +49,9 @@ This document defines the visual world for PadaHub, a React Native (Expo) mobile
 | `magenta` | `#D80073` | Optional highlight |
 | `purple` | `#A200FF` | Optional highlight |
 | `orange` | `#F09609` | Optional highlight |
+| `softGreen` | `#E4F2E6` (dark: `#1E3325`) | Home quick-action tiles — the one light accent; it carries dark text (`txt-primary`), not white |
 
-Accent tiles always carry white text. Tile flip (press) reveals a slightly darker shade of the same hue.
+Accent tiles always carry white text, except `softGreen`, which carries dark text. Tile flip (press) reveals a slightly darker shade of the same hue.
 
 ## Typography
 

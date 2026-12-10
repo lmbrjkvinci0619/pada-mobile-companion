@@ -33,6 +33,7 @@ export const palette = {
     tileMagenta: "#D80073",
     tilePurple: "#A200FF",
     tileBlack: "#000000",
+    tileSoftGreen: "#E4F2E6",
   },
   dark: {
     bg: "#000000",
@@ -64,6 +65,7 @@ export const palette = {
     tileMagenta: "#FF3399",
     tilePurple: "#C155FF",
     tileBlack: "#000000",
+    tileSoftGreen: "#1E3325",
   },
 } as const;
 

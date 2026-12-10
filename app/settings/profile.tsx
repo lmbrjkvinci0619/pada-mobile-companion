@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useUser } from "@/hooks/useApi";
 import { getUserPermissionLabel } from "@/lib/permissions";
+import { formatPlayerName } from "@/lib/roster";
 import { useColors } from "@/lib/tokens";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -66,7 +67,7 @@ export default function UserSettingsScreen() {
   }
 
   const fullName =
-    `${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim() || "PADA Member";
+    formatPlayerName(`${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim()) || "PADA Member";
   const locationText = [activeUser?.city, activeUser?.state].filter(Boolean).join(", ");
   const hasEmergencyContact = !!activeUser?.emergencyContact;
 
@@ -89,7 +90,7 @@ export default function UserSettingsScreen() {
             size="xl"
           />
 
-          <Title tone="primary" size="sm" className="text-[20px] mt-4">
+          <Title tone="primary" size="sm" className="text-[20px] mt-4" style={{ textTransform: "none" }}>
             {fullName}
           </Title>
 

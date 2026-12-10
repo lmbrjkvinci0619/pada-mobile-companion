@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, TouchableOpacity, ScrollView } from "react-native";
+import { View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useGameAppearances } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
@@ -11,6 +11,12 @@ import type { Event, TeamMember } from "@/types";
 
 const ATTENDANCE_WINDOW_DAYS = 45;
 
+/** Attendance is only tracked for games inside this window. */
+export function isWithinAttendanceWindow(game: { startDate?: string }): boolean {
+  const start = parseApiDate(game.startDate);
+  return !start || Date.now() - start.getTime() <= ATTENDANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+}
+
 type StatusKey = "attending" | "maybe" | "declined";
 
 const STATUS_META: Array<{ key: StatusKey; label: string; colorKey: "success" | "warning" | "danger" }> = [
@@ -21,7 +27,7 @@ const STATUS_META: Array<{ key: StatusKey; label: string; colorKey: "success" | 
 
 function shortName(member: TeamMember): string {
   const first = member.firstName?.trim() ?? "";
-  const lastInitial = member.lastName?.trim().charAt(0);
+  const lastInitial = member.lastName?.trim().charAt(0).toUpperCase();
   if (first && lastInitial) return `${first} ${lastInitial}.`;
   return first || memberDisplayName(member);
 }
@@ -29,18 +35,27 @@ function shortName(member: TeamMember): string {
 /**
  * Per-game attendance for the user's team.
  *
- * Collapsed, it shows only totals (going / maybe / out). Tapping expands a
- * horizontal strip per status listing the players signed up — scoped to the
- * team roster so opponent signups don't leak in. Attendance for games more
- * than 45 days in the past is not fetched; it renders nothing.
+ * Collapsed, it shows only totals (going / maybe / out). Tapping expands the
+ * player chips per status (wrapping onto multiple rows) — scoped to the team
+ * roster so opponent signups don't leak in. Attendance for games more than
+ * 45 days in the past is not fetched; it renders nothing.
  */
-export function GameAttendance({ game, roster }: { game: Event; roster: TeamMember[] }) {
+export function GameAttendance({
+  game,
+  roster,
+  className,
+  ignoreWindow = false,
+}: {
+  game: Event;
+  roster: TeamMember[];
+  className?: string;
+  /** Skip the 45-day fetch window (use on detail screens). */
+  ignoreWindow?: boolean;
+}) {
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
 
-  const start = parseApiDate(game.startDate);
-  const withinWindow =
-    !start || Date.now() - start.getTime() <= ATTENDANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const withinWindow = ignoreWindow || isWithinAttendanceWindow(game);
 
   const { data: appearances = [], isLoading } = useGameAppearances(
     withinWindow ? game.id : undefined,
@@ -74,16 +89,18 @@ export function GameAttendance({ game, roster }: { game: Event; roster: TeamMemb
 
   if (!withinWindow || roster.length === 0) return null;
 
+  const outerClass = className ?? "mt-2 pt-2 border-t border-surface-border";
+
   if (isLoading) {
     return (
-      <View className="mt-2 pt-2 border-t border-surface-border">
+      <View className={outerClass}>
         <EyebrowTight tone="muted">attendance…</EyebrowTight>
       </View>
     );
   }
 
   return (
-    <View className="mt-2 pt-2 border-t border-surface-border">
+    <View className={outerClass}>
       <TouchableOpacity
         onPress={() => setExpanded((prev) => !prev)}
         activeOpacity={0.7}
@@ -126,11 +143,7 @@ export function GameAttendance({ game, roster }: { game: Event; roster: TeamMemb
                 <EyebrowTight tone="muted" className="mb-1" style={{ color: colors[colorKey] }}>
                   {label} · {members.length}
                 </EyebrowTight>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerClassName="flex-row gap-2"
-                >
+                <View className="flex-row flex-wrap gap-2">
                   {members.map((member) => (
                     <View
                       key={member.personId}
@@ -142,7 +155,7 @@ export function GameAttendance({ game, roster }: { game: Event; roster: TeamMemb
                       </Body>
                     </View>
                   ))}
-                </ScrollView>
+                </View>
               </View>
             );
           })}

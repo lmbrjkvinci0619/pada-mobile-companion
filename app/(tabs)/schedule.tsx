@@ -241,6 +241,10 @@ export default function ScheduleScreen() {
     setAnchor((current) => addWeeks(current, direction));
   }, []);
 
+  const shiftMonth = useCallback((direction: 1 | -1) => {
+    setAnchor((current) => addMonths(current, direction));
+  }, []);
+
   const goToToday = useCallback(() => {
     const today = new Date();
     setAnchor(today);
@@ -347,6 +351,20 @@ export default function ScheduleScreen() {
                 </View>
               )}
 
+              {view === "month" && (
+                <View className="flex-row items-center justify-between px-3 pt-3">
+                  <TouchableOpacity onPress={() => shiftMonth(-1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="previous month">
+                    <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
+                  </TouchableOpacity>
+                  <EyebrowTight tone="primary" className="tracking-[0.14em]">
+                    {format(anchor, "MMMM yyyy")}
+                  </EyebrowTight>
+                  <TouchableOpacity onPress={() => shiftMonth(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next month">
+                    <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {view === "week" ? (
                 <View className="flex-row px-2 pb-3 pt-1">
                   {weekDays.map((day) => {
@@ -408,6 +426,7 @@ export default function ScheduleScreen() {
                   markingType="custom"
                   markedDates={markedDates}
                   onDayPress={handleDayPress}
+                  enableSwipeMonths
                   onMonthChange={(month: DateData) => setAnchor(parseApiDate(month.dateString) ?? new Date())}
                 />
               )}

@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from "react";
 import { View, TouchableOpacity, FlatList } from "react-native";
-import { Image } from "expo-image";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +8,7 @@ import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useColors } from "@/lib/tokens";
 import { memberDisplayName, rosterGender } from "@/lib/roster";
+import { fieldMapFor, type FieldMap } from "@/lib/fields";
 import {
   resolveGameLocation,
   formatLocationAddress,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/maps";
 import type { TeamMember, Event } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { GameAttendance } from "@/components/GameAttendance";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -32,6 +33,45 @@ type TeamTab = "roster" | "schedule";
 type RosterRow =
   | { kind: "section"; key: string; title: string; count: number }
   | { kind: "row"; key: string; members: TeamMember[] };
+
+function FieldMapDisclosure({ fieldMap }: { fieldMap: FieldMap }) {
+  const colors = useColors();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View className="mb-3 border border-surface-border">
+      <TouchableOpacity
+        onPress={(e) => {
+          e.stopPropagation();
+          setExpanded((prev) => !prev);
+        }}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={expanded ? "Hide field map" : `Show field map: ${fieldMap.label}`}
+        className="flex-row items-center gap-2 px-3 py-2"
+      >
+        <Ionicons
+          name={expanded ? "chevron-down" : "chevron-forward"}
+          size={14}
+          color={colors.txtSecondary}
+        />
+        <EyebrowTight tone="secondary">field map</EyebrowTight>
+        <View className="flex-1" />
+        <EyebrowTight tone="muted">{fieldMap.label}</EyebrowTight>
+      </TouchableOpacity>
+      {expanded && (
+        <RemoteImage
+          uri={fieldMap.imageUrl}
+          style={{ width: "100%", height: 220 }}
+          contentFit="contain"
+          fallbackIcon="map-outline"
+          fallbackIconSize={36}
+          accessibilityLabel={fieldMap.label}
+        />
+      )}
+    </View>
+  );
+}
 
 export default function TeamDetailScreen() {
   useAuthRedirect();
@@ -198,11 +238,12 @@ export default function TeamDetailScreen() {
         back={() => router.back()}
         left={
           team.logoUrl ? (
-            <Image
-              source={{ uri: team.logoUrl }}
-              style={{ width: 40, height: 40, backgroundColor: colors.surfaceRaised }}
+            <RemoteImage
+              uri={team.logoUrl}
+              style={{ width: 40, height: 40 }}
               contentFit="contain"
-              transition={200}
+              fallbackIcon="shield-outline"
+              accessibilityLabel={team.name}
             />
           ) : (
             <Avatar name={team.name} size="md" border={false} />
@@ -316,6 +357,7 @@ export default function TeamDetailScreen() {
                 fieldAddress ||
                 fieldLabel
               );
+              const fieldMap = fieldMapFor(fieldLabel);
               return (
                 <TouchableOpacity
                   className="mb-3"
@@ -359,6 +401,8 @@ export default function TeamDetailScreen() {
                           )}
                         </View>
                       )}
+
+                      {fieldMap && <FieldMapDisclosure fieldMap={fieldMap} />}
 
                       {ev.score && (() => {
                         const { isHomeUserTeam, isAwayUserTeam, homeScoreTone, awayScoreTone } =

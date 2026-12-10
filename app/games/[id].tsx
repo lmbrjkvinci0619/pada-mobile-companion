@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { View, ScrollView, TouchableOpacity } from "react-native";
-import { Image } from "expo-image";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { formatApiDate } from "@/lib/dateUtils";
-import { useGameById, useEvent, useEventFields, useGameAppearances, useTeamRoster, useUserTeamIds, useTeam, useMyTeamRole } from "@/hooks/useApi";
+import { useGameById, useEvent, useEventFields, useTeamRoster, useUserTeamIds, useTeam, useMyTeamRole } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import { canUserReportTeamScores } from "@/services/topscore";
 import { withTeamRole } from "@/lib/roles";
@@ -19,10 +18,11 @@ import {
   hasAddressDetails,
   openGoogleMapsDirections,
 } from "@/lib/maps";
-import { memberDisplayName } from "@/lib/roster";
+import { GameAttendance } from "@/components/GameAttendance";
 import type { TeamMember } from "@/types";
 import { Card } from "@/components/ui/Card";
 import { Avatar } from "@/components/ui/Avatar";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, Eyebrow, Body, EyebrowTight, Subtitle, Score, TileTitle } from "@/components/ui";
@@ -62,39 +62,6 @@ function ScoreRow({
   );
 }
 
-function AttendanceCard({ member }: { member: TeamMember }) {
-  const displayName = memberDisplayName(member);
-  return (
-    <View style={{ width: "25%" }} className="p-1">
-      <View className="bg-surface-raised border border-surface-border p-2 items-center">
-        <Avatar
-          name={displayName}
-          uri={member.avatarUrl}
-          size="sm"
-          border={false}
-        />
-        <Subtitle
-          tone="primary"
-          className="text-[11px] leading-[14px] text-center mt-1.5"
-          numberOfLines={2}
-        >
-          {displayName}
-        </Subtitle>
-      </View>
-    </View>
-  );
-}
-
-function AttendanceGrid({ members }: { members: TeamMember[] }) {
-  return (
-    <View className="flex-row flex-wrap -mx-1 mt-1.5">
-      {members.map((member) => (
-        <AttendanceCard key={member.personId} member={member} />
-      ))}
-    </View>
-  );
-}
-
 export default function GameDetailScreen() {
   useAuthRedirect();
   const colors = useColors();
@@ -104,7 +71,6 @@ export default function GameDetailScreen() {
   const { data: event } = useEvent(game?.eventId ?? "");
   const { data: eventFields = [] } = useEventFields(game?.eventId);
 
-  const { data: appearances = [] } = useGameAppearances(id);
   const { data: homeRoster = [] } = useTeamRoster(game?.teamId ?? "", { eventId: game?.eventId });
   const { data: awayRoster = [] } = useTeamRoster(game?.opponentId ?? "", { eventId: game?.eventId });
 
@@ -122,32 +88,16 @@ export default function GameDetailScreen() {
     (canUserReportTeamScores(homeTeam ? withTeamRole(homeTeam, homeTeamRole) : undefined, user) ||
       canUserReportTeamScores(awayTeam ? withTeamRole(awayTeam, awayTeamRole) : undefined, user));
 
-  const rosterByPerson = useMemo(() => {
-    const map = new Map<string, TeamMember>();
-    const activeRosters: TeamMember[] = [];
-    if (isHomeUserTeam) activeRosters.push(...homeRoster);
-    if (isAwayUserTeam) activeRosters.push(...awayRoster);
-    for (const member of activeRosters) {
-      map.set(member.personId, member);
-    }
-    return map;
+  // Attendance is shown for the teams the viewer belongs to, joined onto the
+  // same rosters as the rest of the app (team schedule, roster screen).
+  const attendanceRoster = useMemo(() => {
+    const list: TeamMember[] = [];
+    if (isHomeUserTeam) list.push(...homeRoster);
+    if (isAwayUserTeam) list.push(...awayRoster);
+    return list;
   }, [homeRoster, awayRoster, isHomeUserTeam, isAwayUserTeam]);
 
   const [isMapExpanded, setIsMapExpanded] = useState(false);
-
-  const { attending, maybe, notAttending } = useMemo(() => {
-    const yes: TeamMember[] = [];
-    const m: TeamMember[] = [];
-    const no: TeamMember[] = [];
-    for (const appearance of appearances) {
-      const member = rosterByPerson.get(appearance.personId);
-      if (!member) continue;
-      if (appearance.status === "attending") yes.push(member);
-      else if (appearance.status === "maybe") m.push(member);
-      else no.push(member);
-    }
-    return { attending: yes, maybe: m, notAttending: no };
-  }, [appearances, rosterByPerson]);
 
   if (isLoading) {
     return (
@@ -291,15 +241,13 @@ export default function GameDetailScreen() {
                 accessibilityLabel={isMapExpanded ? "Collapse field map" : "Expand field map"}
               >
                 <View className="relative">
-                  <Image
-                    source={{ uri: fieldMap.imageUrl }}
-                    style={{
-                      width: "100%",
-                      height: isMapExpanded ? 420 : 180,
-                      backgroundColor: colors.surfaceOverlay,
-                    }}
+                  <RemoteImage
+                    uri={fieldMap.imageUrl}
+                    style={{ width: "100%", height: isMapExpanded ? 420 : 180 }}
                     contentFit="contain"
-                    transition={200}
+                    fallbackIcon="map-outline"
+                    fallbackIconSize={36}
+                    accessibilityLabel={fieldMap.label}
                   />
                   <View
                     className="absolute right-2.5 top-2.5 w-8 h-8 items-center justify-center border border-surface-border"
@@ -321,36 +269,12 @@ export default function GameDetailScreen() {
           </View>
         )}
 
-        {(isHomeUserTeam || isAwayUserTeam) &&
-          (attending.length > 0 || maybe.length > 0 || notAttending.length > 0) && (
+        {attendanceRoster.length > 0 && (
           <View className="mt-4">
             <SectionLabel>attendance</SectionLabel>
             <Card>
-              <Card.Content className="gap-3">
-                <View>
-                  <EyebrowTight tone="success">attending · {attending.length}</EyebrowTight>
-                  {attending.length === 0 ? (
-                    <Subtitle tone="muted" className="mt-1">
-                      Nobody has signed up yet.
-                    </Subtitle>
-                  ) : (
-                    <AttendanceGrid members={attending} />
-                  )}
-                </View>
-
-                {maybe.length > 0 && (
-                  <View className="border-t border-surface-border pt-3">
-                    <EyebrowTight tone="warning">maybe · {maybe.length}</EyebrowTight>
-                    <AttendanceGrid members={maybe} />
-                  </View>
-                )}
-
-                {notAttending.length > 0 && (
-                  <View className="border-t border-surface-border pt-3">
-                    <EyebrowTight tone="muted">not attending · {notAttending.length}</EyebrowTight>
-                    <AttendanceGrid members={notAttending} />
-                  </View>
-                )}
+              <Card.Content>
+                <GameAttendance game={game} roster={attendanceRoster} className="mt-0" ignoreWindow />
               </Card.Content>
             </Card>
           </View>

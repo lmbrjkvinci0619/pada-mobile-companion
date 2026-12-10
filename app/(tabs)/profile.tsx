@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useTeams, useUser } from "@/hooks/useApi";
 import { getUserPermissionLabel } from "@/lib/permissions";
+import { formatPlayerName } from "@/lib/roster";
 import { useColors } from "@/lib/tokens";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -53,7 +54,8 @@ export default function ProfileScreen() {
     return enabled.length > 0 ? enabled.join(", ") : "All disabled";
   };
 
-  const fullName = `${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim() || "player";
+  const fullName =
+    formatPlayerName(`${activeUser?.firstName ?? ""} ${activeUser?.lastName ?? ""}`.trim()) || "Player";
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
@@ -68,8 +70,8 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity onPress={() => router.push("/settings/profile")} className="mt-4 items-center" accessibilityRole="button" accessibilityLabel="view profile details">
-            <TeamName numberOfLines={1}>
-              {fullName.toLowerCase()}
+            <TeamName numberOfLines={1} style={{ textTransform: "none" }}>
+              {fullName}
             </TeamName>
             <Body tone="secondary" className="text-sm mt-1">{activeUser?.email}</Body>
           </TouchableOpacity>

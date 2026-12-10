@@ -12,6 +12,7 @@ export { OfflineBanner } from "./OfflineBanner";
 export { PagerDots } from "./PagerDots";
 export { PageHeader, Divider, IconChip, SectionLabel } from "./Page";
 export { Pivot, PivotContent, PivotPanorama } from "./Pivot";
+export { RemoteImage } from "./RemoteImage";
 export { ReadOnlyBanner } from "./ReadOnlyBanner";
 export { Segmented } from "./SegmentedControl";
 export { Tile, TileGrid, TileCell } from "./Tile";

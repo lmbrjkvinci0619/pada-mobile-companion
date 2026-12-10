@@ -11,9 +11,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { format, isToday, isTomorrow, addMonths } from "date-fns";
 import { parseApiDate, formatApiDate } from "@/lib/dateUtils";
+import { formatPlayerName } from "@/lib/roster";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements, useEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
@@ -21,6 +21,7 @@ import { isRegistrationOpen } from "@/lib/eventRegistration";
 import { useColors } from "@/lib/tokens";
 import { APP_NAME } from "@/constants/config";
 import { Avatar } from "@/components/ui/Avatar";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Tile, TileGrid, TileCell } from "@/components/ui/Tile";
@@ -121,24 +122,13 @@ const RegisteredEventCard = React.memo(function RegisteredEventCard({
       accessibilityLabel={event.title}
     >
       <View className="flex-1 border border-surface-border bg-surface" style={{ borderColor: colors.surfaceBorder }}>
-        {event.imageUrl ? (
-          <Image
-            source={{ uri: event.imageUrl }}
-            style={{ width: "100%", height: 92, backgroundColor: colors.surfaceOverlay }}
-            contentFit="cover"
-            transition={200}
-            onError={() => {
-              if (__DEV__) console.warn("event image failed:", event.imageUrl);
-            }}
-          />
-        ) : (
-          <View
-            className="items-center justify-center"
-            style={{ width: "100%", height: 92, backgroundColor: colors.surfaceOverlay }}
-          >
-            <Ionicons name="trophy-outline" size={22} color={colors.txtMuted} />
-          </View>
-        )}
+        <RemoteImage
+          uri={event.imageUrl}
+          style={{ width: "100%", height: 92 }}
+          contentFit="cover"
+          accessibilityLabel={event.title}
+          fallbackIconSize={22}
+        />
         <View className="flex-1 justify-between p-3">
           <View>
             <View className="flex-row items-center justify-between gap-2">
@@ -296,7 +286,7 @@ export default function HomeScreen() {
     [panelWidth],
   );
 
-  const greeting = isAuthenticated ? (user?.firstName ?? "player").toLowerCase() : "guest";
+  const greeting = isAuthenticated ? formatPlayerName(user?.firstName ?? "") || "player" : "guest";
 
   const colors = useColors();
 
@@ -392,7 +382,7 @@ export default function HomeScreen() {
           <TouchableOpacity onPress={() => router.push("/(tabs)/profile")} activeOpacity={0.85}>
             <Avatar
               uri={user?.avatarUrl}
-              name={user ? `${user.firstName} ${user.lastName}` : "Guest"}
+              name={user ? formatPlayerName(`${user.firstName} ${user.lastName}`) : "Guest"}
               size="md"
             />
           </TouchableOpacity>
@@ -421,7 +411,9 @@ export default function HomeScreen() {
             }
           >
             <View className="mb-4">
-              <Greeting numberOfLines={1}>hello, {greeting}</Greeting>
+              <Greeting numberOfLines={1} style={{ textTransform: "none" }}>
+                hello, {greeting}
+              </Greeting>
             </View>
 
             {!isAuthenticated && (
@@ -464,50 +456,50 @@ export default function HomeScreen() {
                   />
                 </TileCell>
               )}
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="black"
+                  accent="softGreen"
                   title="Schedule"
                   onPress={() => router.push("/(tabs)/schedule")}
                 />
               </TileCell>
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="black"
+                  accent="softGreen"
                   title="My Teams"
                   onPress={() => router.push("/(tabs)/teams")}
                 />
               </TileCell>
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="black"
+                  accent="softGreen"
                   title="Alerts"
                   onPress={() => goToPanel(1)}
                 />
               </TileCell>
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="success"
+                  accent="softGreen"
                   title="Profile"
                   onPress={() => router.push("/(tabs)/profile")}
                 />
               </TileCell>
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="success"
+                  accent="softGreen"
                   title="Settings"
                   onPress={() => router.push("/settings/profile")}
                 />
               </TileCell>
-              <TileCell basis="1/3">
+              <TileCell basis="1/2">
                 <Tile
                   size="small"
-                  accent="success"
+                  accent="softGreen"
                   title="PADA.org"
                   onPress={() => router.push("/p")}
                 />

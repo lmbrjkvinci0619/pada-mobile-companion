@@ -2,8 +2,7 @@ import React, { useMemo, useState, useCallback } from "react";
 import { View, FlatList, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { formatApiDate, toLocalDateKey } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
 import { useEvents, useRegisteredEventIds } from "@/hooks/useApi";
@@ -109,24 +108,12 @@ const EventRow = React.memo(function EventRow({
       style={{ borderColor: colors.surfaceBorder }}
     >
       <View className="flex-row">
-        {event.imageUrl ? (
-          <Image
-            source={{ uri: event.imageUrl }}
-            style={{ width: 88, height: 88, backgroundColor: colors.surfaceOverlay }}
-            contentFit="cover"
-            transition={200}
-            onError={() => {
-              if (__DEV__) console.warn("event image failed:", event.imageUrl);
-            }}
-          />
-        ) : (
-          <View
-            className="items-center justify-center"
-            style={{ width: 88, height: 88, backgroundColor: colors.surfaceOverlay }}
-          >
-            <Ionicons name="trophy-outline" size={24} color={colors.txtMuted} />
-          </View>
-        )}
+        <RemoteImage
+          uri={event.imageUrl}
+          style={{ width: 88, height: 88 }}
+          contentFit="cover"
+          accessibilityLabel={event.title}
+        />
         <View className="flex-1 p-3 justify-between">
           <View className="flex-row items-center justify-between gap-2">
             <EyebrowTight tone="primaryAccent" className="tracking-[0.14em]">

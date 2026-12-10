@@ -35,11 +35,12 @@ const EDGELY_SUFFIX = /edgely[^a-z0-9]*([a-z0-9]+)/;
 
 /**
  * The map that covers a given field, or undefined when the field has no
- * published diagram.
+ * published diagram. Accepts both spellings seen in the wild ("Edgely" and
+ * "Edgley").
  */
 export function fieldMapFor(fieldName: string | null | undefined): FieldMap | undefined {
   if (!fieldName) return undefined;
-  const normalized = fieldName.toLowerCase().trim();
+  const normalized = fieldName.toLowerCase().trim().replace(/edgley/g, "edgely");
   if (!normalized.includes("edgely")) return undefined;
 
   const suffix = EDGELY_SUFFIX.exec(normalized)?.[1];

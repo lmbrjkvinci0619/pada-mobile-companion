@@ -8,11 +8,11 @@ import {
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Image } from "expo-image";
 import { useEvent, useTeam, useTeams, useGames, useEventFields, useEventDescription, useUserTeamIds, useMyTeamRole } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
 import EventMap from "@/components/ui/EventMap";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { useScheduleExport } from "@/hooks/useApi";
 import { canUserReportTeamScores } from "@/services/topscore";
 import { withTeamRole } from "@/lib/roles";
@@ -201,16 +201,11 @@ export default function EventDetailScreen() {
         </View>
 
         {event.imageUrl && (
-          <Image
-            source={{ uri: event.imageUrl }}
-            style={{ width: "100%", height: 180, backgroundColor: colors.surfaceOverlay }}
+          <RemoteImage
+            uri={event.imageUrl}
+            style={{ width: "100%", height: 180 }}
             contentFit="contain"
-            transition={200}
-            accessibilityRole="image"
             accessibilityLabel={`${event.title} photo`}
-            onError={() => {
-              if (__DEV__) console.warn("event image failed:", event.imageUrl);
-            }}
           />
         )}
 
