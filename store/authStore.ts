@@ -13,6 +13,7 @@ import {
 import { fetchCurrentUser } from "@/services/topscore";
 import { fetchUserCapabilities, applyCapabilitiesToUser, fetchResolvedTeamRoles } from "@/services/capabilities";
 import { queryClient } from "@/lib/queryClient";
+import { clearPersistedQueries } from "@/lib/queryPersister";
 import { clearCache as clearApiCache, setCacheUserContext } from "@/lib/apiClient";
 import { ApiError, isAuthError } from "@/lib/errors";
 import { clearLoginRateLimit } from "@/lib/validation";
@@ -67,6 +68,7 @@ async function teardownSession(): Promise<void> {
   await clearTokens();
   await clearCredentialEnvelope();
   await queryClient.clear();
+  await clearPersistedQueries();
   clearApiCache();
   setCacheUserContext(null);
   useSettingsStore.getState().resetSettings();

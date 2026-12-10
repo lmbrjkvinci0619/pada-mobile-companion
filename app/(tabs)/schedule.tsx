@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from "react";
-import { View, ScrollView, RefreshControl, TouchableOpacity } from "react-native";
+import { View, FlatList, RefreshControl, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Calendar, DateData } from "react-native-calendars";
 import {
@@ -104,7 +104,7 @@ const GameCard = React.memo(function GameCard({
             </View>
           </View>
           <EyebrowTight tone="secondary" className="mt-2" numberOfLines={1}>
-            {[game.eventName, game.fieldName].filter(Boolean).join(" · ") || "PADA.org"}
+            {[game.eventName, game.fieldName].filter(Boolean).join(" Â· ") || "PADA.org"}
           </EyebrowTight>
         </View>
         <View className="pr-4 self-center">
@@ -233,7 +233,7 @@ export default function ScheduleScreen() {
   }, [anchor]);
 
   const weekLabel = useMemo(
-    () => `${format(weekDays[0], "MMM d")} – ${format(weekDays[6], "MMM d, yyyy")}`,
+    () => `${format(weekDays[0], "MMM d")} â€“ ${format(weekDays[6], "MMM d, yyyy")}`,
     [weekDays],
   );
 
@@ -311,137 +311,146 @@ export default function ScheduleScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
+      <FlatList
         className="flex-1"
+        data={recentFirst}
+        keyExtractor={(game) => game.id}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-      >
-        <View className="mx-4 mt-3 border border-surface-border bg-surface">
-          {view === "week" && (
-            <View className="flex-row items-center justify-between px-3 pt-3">
-              <TouchableOpacity onPress={() => shiftWeek(-1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="previous week">
-                <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
-              </TouchableOpacity>
-              <EyebrowTight tone="primary" className="tracking-[0.14em]">
-                {weekLabel}
-              </EyebrowTight>
-              <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next week">
-                <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {view === "week" ? (
-            <View className="flex-row px-2 pb-3 pt-1">
-              {weekDays.map((day) => {
-                const key = format(day, "yyyy-MM-dd");
-                const isSelected = key === selectedDate;
-                const isToday = isSameDay(day, new Date());
-                const hasGames = gamesByDay.has(key);
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    onPress={() => handleDayPress({ dateString: key, day: day.getDate(), month: day.getMonth() + 1, year: day.getFullYear(), timestamp: day.getTime() })}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={hasGames ? `${format(day, "EEEE, MMMM d")}, game scheduled` : format(day, "EEEE, MMMM d")}
-                    className={cn(
-                      "flex-1 items-center py-2 mx-0.5 border",
-                      isSelected || hasGames ? "border-primary" : "border-transparent",
-                    )}
-                    style={
-                      isSelected
-                        ? { backgroundColor: colors.primary }
-                        : hasGames
-                          ? { backgroundColor: colors.primary50 }
-                          : undefined
-                    }
-                  >
-                    <EyebrowTight
-                      tone="secondary"
-                      style={isSelected ? { color: colors.txtInverse } : undefined}
-                    >
-                      {format(day, "EEE")}
-                    </EyebrowTight>
-                    <Body
-                      tone={isSelected ? "inverse" : isToday ? "primary" : "secondary"}
-                      className={cn("text-base mt-0.5", isToday && !isSelected ? "font-semibold" : "")}
-                    >
-                      {format(day, "d")}
-                    </Body>
-                    <View
-                      className="w-2 h-2 rounded-full mt-1"
-                      style={{
-                        backgroundColor: hasGames
-                          ? isSelected
-                            ? colors.txtInverse
-                            : colors.primary
-                          : "transparent",
-                      }}
-                    />
+        contentContainerStyle={{ paddingBottom: 32 }}
+        renderItem={({ item }) => (
+          <View className="px-5">
+            <GameCard
+              game={item}
+              userTeamIds={userTeamIds}
+              onPress={() => router.push(`/games/${item.id}`)}
+            />
+          </View>
+        )}
+        ListHeaderComponent={
+          <>
+            <View className="mx-4 mt-3 border border-surface-border bg-surface">
+              {view === "week" && (
+                <View className="flex-row items-center justify-between px-3 pt-3">
+                  <TouchableOpacity onPress={() => shiftWeek(-1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="previous week">
+                    <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
                   </TouchableOpacity>
-                );
-              })}
+                  <EyebrowTight tone="primary" className="tracking-[0.14em]">
+                    {weekLabel}
+                  </EyebrowTight>
+                  <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next week">
+                    <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {view === "week" ? (
+                <View className="flex-row px-2 pb-3 pt-1">
+                  {weekDays.map((day) => {
+                    const key = format(day, "yyyy-MM-dd");
+                    const isSelected = key === selectedDate;
+                    const isToday = isSameDay(day, new Date());
+                    const hasGames = gamesByDay.has(key);
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        onPress={() => handleDayPress({ dateString: key, day: day.getDate(), month: day.getMonth() + 1, year: day.getFullYear(), timestamp: day.getTime() })}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={hasGames ? `${format(day, "EEEE, MMMM d")}, game scheduled` : format(day, "EEEE, MMMM d")}
+                        className={cn(
+                          "flex-1 items-center py-2 mx-0.5 border",
+                          isSelected || hasGames ? "border-primary" : "border-transparent",
+                        )}
+                        style={
+                          isSelected
+                            ? { backgroundColor: colors.primary }
+                            : hasGames
+                              ? { backgroundColor: colors.primary50 }
+                              : undefined
+                        }
+                      >
+                        <EyebrowTight
+                          tone="secondary"
+                          style={isSelected ? { color: colors.txtInverse } : undefined}
+                        >
+                          {format(day, "EEE")}
+                        </EyebrowTight>
+                        <Body
+                          tone={isSelected ? "inverse" : isToday ? "primary" : "secondary"}
+                          className={cn("text-base mt-0.5", isToday && !isSelected ? "font-semibold" : "")}
+                        >
+                          {format(day, "d")}
+                        </Body>
+                        <View
+                          className="w-2 h-2 rounded-full mt-1"
+                          style={{
+                            backgroundColor: hasGames
+                              ? isSelected
+                                ? colors.txtInverse
+                                : colors.primary
+                              : "transparent",
+                          }}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Calendar
+                  key={format(anchor, "yyyy-MM")}
+                  current={format(anchor, "yyyy-MM-dd")}
+                  theme={calendarTheme}
+                  markingType="custom"
+                  markedDates={markedDates}
+                  onDayPress={handleDayPress}
+                  onMonthChange={(month: DateData) => setAnchor(parseApiDate(month.dateString) ?? new Date())}
+                />
+              )}
             </View>
-          ) : (
-            <Calendar
-              key={format(anchor, "yyyy-MM")}
-              current={format(anchor, "yyyy-MM-dd")}
-              theme={calendarTheme}
-              markingType="custom"
-              markedDates={markedDates}
-              onDayPress={handleDayPress}
-              onMonthChange={(month: DateData) => setAnchor(parseApiDate(month.dateString) ?? new Date())}
-            />
-          )}
-        </View>
 
-        <View className="px-5 py-4">
-          <SectionLabel>
-            {format(parseApiDate(selectedDate) ?? new Date(), "EEEE, MMMM d").toLowerCase()}
-          </SectionLabel>
+            <View className="px-5 py-4">
+              <SectionLabel>
+                {format(parseApiDate(selectedDate) ?? new Date(), "EEEE, MMMM d").toLowerCase()}
+              </SectionLabel>
 
-          {selectedGames.length === 0 ? (
-            <EmptyState
-              icon="calendar-outline"
-              title="no games on this day"
-              subtitle="Pick another day, or expand to month view to find your games."
-              accent="muted"
-            />
-          ) : (
-            selectedGames.map((game) => (
-              <GameCard
-                key={game.id}
-                game={game}
-                userTeamIds={userTeamIds}
-                onPress={() => router.push(`/games/${game.id}`)}
-              />
-            ))
-          )}
-        </View>
+              {selectedGames.length === 0 ? (
+                <EmptyState
+                  icon="calendar-outline"
+                  title="no games on this day"
+                  subtitle="Pick another day, or expand to month view to find your games."
+                  accent="muted"
+                />
+              ) : (
+                selectedGames.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    userTeamIds={userTeamIds}
+                    onPress={() => router.push(`/games/${game.id}`)}
+                  />
+                ))
+              )}
+            </View>
 
-        <View className="px-5 pb-8">
-          <SectionLabel>all games</SectionLabel>
-          {recentFirst.length === 0 ? (
-            <EmptyState
-              icon="calendar-outline"
-              title="no games yet"
-              subtitle="Games appear here once your team's schedule is posted on PADA.org."
-              accent="muted"
-            />
-          ) : (
-            recentFirst.map((game) => (
-              <GameCard
-                key={game.id}
-                game={game}
-                userTeamIds={userTeamIds}
-                onPress={() => router.push(`/games/${game.id}`)}
-              />
-            ))
-          )}
-        </View>
-      </ScrollView>
+            <View className="px-5 pb-4">
+              <SectionLabel>all games</SectionLabel>
+              {recentFirst.length === 0 ? (
+                <EmptyState
+                  icon="calendar-outline"
+                  title="no games yet"
+                  subtitle="Games appear here once your team's schedule is posted on PADA.org."
+                  accent="muted"
+                />
+              ) : null}
+            </View>
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }
