@@ -16,7 +16,8 @@ import { format, isToday, isTomorrow, addMonths } from "date-fns";
 import { parseApiDate, formatApiDate } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useAnnouncements, useEvents, usePersonGames, useRegisteredEventIds, useUserTeamIds } from "@/hooks/useApi";
+import { useAnnouncements, useEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
+import { isRegistrationOpen } from "@/lib/eventRegistration";
 import { useColors } from "@/lib/tokens";
 import { APP_NAME } from "@/constants/config";
 import { Avatar } from "@/components/ui/Avatar";
@@ -126,7 +127,9 @@ const RegisteredEventCard = React.memo(function RegisteredEventCard({
             style={{ width: "100%", height: 92, backgroundColor: colors.surfaceOverlay }}
             contentFit="cover"
             transition={200}
-            cachePolicy="disk"
+            onError={() => {
+              if (__DEV__) console.warn("event image failed:", event.imageUrl);
+            }}
           />
         ) : (
           <View
@@ -138,9 +141,12 @@ const RegisteredEventCard = React.memo(function RegisteredEventCard({
         )}
         <View className="flex-1 justify-between p-3">
           <View>
-            <Eyebrow tone="secondary" className="tracking-[0.14em]">
-              {typeLabel}
-            </Eyebrow>
+            <View className="flex-row items-center justify-between gap-2">
+              <Eyebrow tone="secondary" className="tracking-[0.14em]">
+                {typeLabel}
+              </Eyebrow>
+              {isRegistrationOpen(event) && <Badge label="reg open" variant="success" />}
+            </View>
             <Subtitle tone="primary" className="mt-1" numberOfLines={2}>
               {event.title}
             </Subtitle>
@@ -173,10 +179,19 @@ export default function HomeScreen() {
   } = usePersonGames(user?.id, gamesRange);
   const {
     data: currentEvents = [],
-    isLoading: eventsLoading,
-    refetch: refetchEvents,
+    isLoading: currentEventsLoading,
+    refetch: refetchCurrentEvents,
   } = useEvents({ start: "current", orderBy: "start_date_asc", perPage: 50 });
-  const registeredIds = useRegisteredEventIds(user?.id);
+  const {
+    data: futureEvents = [],
+    isLoading: futureEventsLoading,
+    refetch: refetchFutureEvents,
+  } = useEvents({ start: "future", orderBy: "start_date_asc", perPage: 50 });
+  const eventsLoading = currentEventsLoading || futureEventsLoading;
+  const refetchEvents = useCallback(
+    () => Promise.all([refetchCurrentEvents(), refetchFutureEvents()]).then(() => undefined),
+    [refetchCurrentEvents, refetchFutureEvents],
+  );
   // Notification preferences control pushes, never feed visibility. A user who
   // mutes league pushes still needs to see league announcements in the app.
   const { data: announcements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
@@ -204,14 +219,20 @@ export default function HomeScreen() {
     [myGames, todayKey],
   );
 
-  const registeredEvents = useMemo(
-    () =>
-      currentEvents
-        .filter((e) => e.type !== "game" && registeredIds.has(e.id))
-        .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
-        .slice(0, 8),
-    [currentEvents, registeredIds],
-  );
+  // What PADA is offering right now: events open for registration first,
+  // then everything else upcoming, earliest first.
+  const upcomingEvents = useMemo(() => {
+    const byId = new Map<string, Event>();
+    for (const ev of [...currentEvents, ...futureEvents]) {
+      if (ev.type !== "game") byId.set(ev.id, ev);
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      const aOpen = isRegistrationOpen(a) ? 0 : 1;
+      const bOpen = isRegistrationOpen(b) ? 0 : 1;
+      if (aOpen !== bOpen) return aOpen - bOpen;
+      return (a.startDate ?? "").localeCompare(b.startDate ?? "");
+    }).slice(0, 8);
+  }, [currentEvents, futureEvents]);
 
   const myNextGame = upcomingGames[0] ?? null;
 
@@ -221,8 +242,8 @@ export default function HomeScreen() {
   );
 
   const padaAlerts = useMemo(
-    () => filterAlertsByPreferences(buildPadaAlerts(myGames, registeredEvents), notifications),
-    [myGames, registeredEvents, notifications],
+    () => filterAlertsByPreferences(buildPadaAlerts(myGames, upcomingEvents), notifications),
+    [myGames, upcomingEvents, notifications],
   );
 
   const urgentAlertCount = useMemo(
@@ -242,7 +263,7 @@ export default function HomeScreen() {
   }, [refetchGames, refetchEvents, refetchAnnouncements]);
 
   const isLoading = (gamesLoading || eventsLoading || announcementsLoading) &&
-    myGames.length === 0 && registeredEvents.length === 0;
+    myGames.length === 0 && upcomingEvents.length === 0;
 
   const [activePanel, setActivePanel] = useState(0);
   const activePanelRef = useRef(0);
@@ -505,17 +526,17 @@ export default function HomeScreen() {
               PADA Events
             </SectionLabel>
 
-            {registeredEvents.length === 0 ? (
+            {upcomingEvents.length === 0 ? (
               <EmptyState
                 icon="trophy-outline"
-                title="no registered events"
-                subtitle="Leagues and tournaments you join on PADA.org show up here."
+                title="no open events"
+                subtitle="Leagues and tournaments open for registration or starting soon will show up here."
                 accent="muted"
               />
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
                 <View className="flex-row px-1">
-                  {registeredEvents.map((ev) => (
+                  {upcomingEvents.map((ev) => (
                     <RegisteredEventCard key={ev.id} event={ev} />
                   ))}
                 </View>
@@ -833,7 +854,7 @@ export default function HomeScreen() {
         <PagerDots count={3} active={activePanel} onSelect={goToPanel} />
       </View>
       <DonateFooter />
-      <LoaderBar visible={refreshing || (eventsLoading && registeredEvents.length > 0)} />
+      <LoaderBar visible={refreshing || (eventsLoading && upcomingEvents.length > 0)} />
     </SafeAreaView>
   );
 }
