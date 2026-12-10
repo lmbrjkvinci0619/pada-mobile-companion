@@ -204,11 +204,13 @@ export default function EventDetailScreen() {
           <Image
             source={{ uri: event.imageUrl }}
             style={{ width: "100%", height: 180, backgroundColor: colors.surfaceOverlay }}
-            contentFit="cover"
+            contentFit="contain"
             transition={200}
-            cachePolicy="disk"
             accessibilityRole="image"
             accessibilityLabel={`${event.title} photo`}
+            onError={() => {
+              if (__DEV__) console.warn("event image failed:", event.imageUrl);
+            }}
           />
         )}
 

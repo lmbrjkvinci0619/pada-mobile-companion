@@ -78,7 +78,6 @@ export const Avatar = React.memo(function Avatar({
         style={borderStyle}
         transition={200}
         contentFit="cover"
-        cachePolicy="disk"
         placeholder={{ blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" }}
         onError={() => {
           if (__DEV__) console.warn("Failed to load avatar image");

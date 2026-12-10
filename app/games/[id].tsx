@@ -300,7 +300,6 @@ export default function GameDetailScreen() {
                     }}
                     contentFit="contain"
                     transition={200}
-                    cachePolicy="disk"
                   />
                   <View
                     className="absolute right-2.5 top-2.5 w-8 h-8 items-center justify-center border border-surface-border"

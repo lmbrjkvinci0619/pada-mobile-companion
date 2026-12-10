@@ -115,7 +115,9 @@ const EventRow = React.memo(function EventRow({
             style={{ width: 88, height: 88, backgroundColor: colors.surfaceOverlay }}
             contentFit="cover"
             transition={200}
-            cachePolicy="disk"
+            onError={() => {
+              if (__DEV__) console.warn("event image failed:", event.imageUrl);
+            }}
           />
         ) : (
           <View
