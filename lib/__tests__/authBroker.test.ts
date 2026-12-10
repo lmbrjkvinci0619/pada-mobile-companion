@@ -204,7 +204,7 @@ describe("token broker client", () => {
     mockSecureStore.set(
       "padahub_tokens",
       JSON.stringify({
-        accessToken: "access-token",
+        accessToken: "fake-access-token",
         expiresAt: Date.now() - 60_000,
         scope: "user",
       }),
