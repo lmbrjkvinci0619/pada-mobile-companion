@@ -15,6 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createAnnouncement } from "@/services/announcements";
 import { fetchTeams, fetchEvents, fetchPersonEvents, fetchMyTeamRoles } from "@/services/topscore";
 import { withTeamRoles } from "@/lib/roles";
+import { formatPlayerName } from "@/lib/roster";
 import {
   canCreateAnnouncement,
   canManageLeagueOrEvent,
@@ -232,7 +233,7 @@ export default function CreateAnnouncementScreen() {
     const finalTargetId = targetType === "league" ? (targetId || PADA_GLOBAL_TARGET_ID) : targetId;
     const success = await createAnnouncement({
       authorId: user.id,
-      authorName: `${user.firstName} ${user.lastName}`,
+      authorName: formatPlayerName(`${user.firstName} ${user.lastName}`),
       authorRole: isLeagueAdmin ? "league_admin" : "team_captain",
       targetType,
       targetId: finalTargetId,

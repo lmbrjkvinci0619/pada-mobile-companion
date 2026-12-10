@@ -12,7 +12,8 @@ type Accent =
   | "danger"
   | "magenta"
   | "purple"
-  | "black";
+  | "black"
+  | "softGreen";
 
 const TILE_KEY: Record<Accent, ColorKey> = {
   primary:   "tilePrimary",
@@ -23,7 +24,11 @@ const TILE_KEY: Record<Accent, ColorKey> = {
   magenta:   "tileMagenta",
   purple:    "tilePurple",
   black:     "tileBlack",
+  softGreen: "tileSoftGreen",
 };
+
+/** Accents whose fill is light, so they need dark foreground text. */
+const DARK_TEXT_ACCENTS = new Set<Accent>(["softGreen"]);
 
 interface TileProps {
   title?: string;
@@ -62,6 +67,9 @@ export const Tile = React.memo(function Tile({
 }: TileProps) {
   const colors = useColors();
   const fill = colors[TILE_KEY[accent]];
+  const darkText = DARK_TEXT_ACCENTS.has(accent);
+  const eyebrowTone = darkText ? "secondary" : "inverse";
+  const titleTone = darkText ? "primary" : "inverse";
   const Wrapper: any = onPress ? TouchableOpacity : View;
   const badgeBg = colors.surfaceRaised;
   const badgeFg = colors.primary;
@@ -81,7 +89,7 @@ export const Tile = React.memo(function Tile({
       <View className="flex-row items-start justify-between">
         <View className="flex-1 pr-2">
           {eyebrow && (
-            <EyebrowTight tone="inverse" className="tracking-[0.18em]">
+            <EyebrowTight tone={eyebrowTone} className="tracking-[0.18em]">
               {eyebrow}
             </EyebrowTight>
           )}
@@ -99,17 +107,17 @@ export const Tile = React.memo(function Tile({
 
       <View>
         {title && (
-          <TileTitle tone="inverse" numberOfLines={1} style={{ textTransform: "none" }}>
+          <TileTitle tone={titleTone} numberOfLines={1} style={{ textTransform: "none" }}>
             {title}
           </TileTitle>
         )}
         {subtitle && (
-          <Subtitle tone="inverse" numberOfLines={1} className="mt-1">
+          <Subtitle tone={titleTone} numberOfLines={1} className="mt-1">
             {subtitle}
           </Subtitle>
         )}
         {meta && (
-          <Meta tone="inverse" numberOfLines={1} className="mt-2">
+          <Meta tone={eyebrowTone} numberOfLines={1} className="mt-2">
             {meta}
           </Meta>
         )}

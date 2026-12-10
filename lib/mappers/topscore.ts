@@ -53,6 +53,7 @@ import type {
   ApiTag,
 } from "@/types/api";
 import { normalizeUserRole, resolveTeamRole } from "@/lib/roles";
+import { formatPlayerName } from "@/lib/roster";
 
 /**
  * TopScore returns size-keyed image maps (`20`, `40`, `200`, `280`, `370`).
@@ -97,8 +98,8 @@ export function mapPerson(data: ApiPerson): User {
 
   return {
     id: String(data.person_id ?? data.id ?? ""),
-    firstName: data.first_name,
-    lastName: data.last_name,
+    firstName: formatPlayerName(data.first_name ?? ""),
+    lastName: formatPlayerName(data.last_name ?? ""),
     email: data.email ?? data.email_address ?? "",
     avatarUrl: data.avatar_url ?? data.profile_picture ?? pickImageUrl(data.images),
     role: normalizeUserRole(data.role) ?? "player",
@@ -488,8 +489,8 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
     return {
       id: String(rosterMember?.id ?? "unknown"),
       personId: "unknown",
-      firstName: person.first_name ?? "Unknown",
-      lastName: person.last_name ?? "Member",
+      firstName: formatPlayerName(person.first_name ?? "Unknown"),
+      lastName: formatPlayerName(person.last_name ?? "Member"),
       jerseyNumber: rosterMember?.jersey_number,
       position: rosterMember?.position,
       role: "player",
@@ -504,8 +505,8 @@ export function mapRosterMember(m: ApiRosterMember | ApiPerson): TeamMember {
   return {
     id: String(rosterMember?.id ?? personId),
     personId: String(personId),
-    firstName: person.first_name?.trim() ?? "",
-    lastName: person.last_name?.trim() ?? "",
+    firstName: formatPlayerName(person.first_name?.trim() ?? ""),
+    lastName: formatPlayerName(person.last_name?.trim() ?? ""),
     jerseyNumber: rosterMember?.jersey_number,
     position: rosterMember?.position,
     role,

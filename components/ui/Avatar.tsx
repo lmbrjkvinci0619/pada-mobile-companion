@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { Image } from "expo-image";
 import { cn } from "@/utils/cn";
 import { useColors } from "@/lib/tokens";
+import { useImageFallback } from "@/lib/imageFallback";
 import { Label } from "./Typography";
 
 interface AvatarProps {
@@ -62,6 +63,7 @@ export const Avatar = React.memo(function Avatar({
   const colors = useColors();
   const borderColor = colors.surfaceBorder;
   const borderStyle = border ? { borderColor, borderWidth: 2 } : undefined;
+  const { uri: currentUri, exhausted, onError } = useImageFallback(uri);
 
   const commonClasses = cn(
     container,
@@ -70,19 +72,20 @@ export const Avatar = React.memo(function Avatar({
     className,
   );
 
-  if (uri) {
+  if (uri && currentUri && !exhausted) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: currentUri }}
         className={commonClasses}
         style={borderStyle}
         transition={200}
         contentFit="cover"
         placeholder={{ blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" }}
         onError={() => {
-          if (__DEV__) console.warn("Failed to load avatar image");
+          if (__DEV__) console.warn("Failed to load avatar image:", currentUri);
+          onError();
         }}
-        recyclingKey={uri}
+        recyclingKey={currentUri}
       />
     );
   }

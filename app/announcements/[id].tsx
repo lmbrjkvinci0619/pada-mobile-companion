@@ -11,6 +11,7 @@ import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useAnnouncement, useMarkAnnouncementRead, useMyTeamRoles } from "@/hooks/useApi";
 import { canManageAnnouncement } from "@/lib/permissions";
 import { withTeamRoles } from "@/lib/roles";
+import { formatPlayerName } from "@/lib/roster";
 import { manageAnnouncement } from "@/services/announcements";
 import { queryKeys } from "@/lib/queryKeys";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
@@ -158,7 +159,7 @@ export default function AnnouncementDetail() {
             {announcement.title.toLowerCase()}
           </Title>
           <MetaSentence tone="secondary">
-            By {announcement.authorName} · {format(new Date(announcement.createdAt), "MMM d, yyyy 'at' h:mm a")}
+            By {formatPlayerName(announcement.authorName ?? "")} · {format(new Date(announcement.createdAt), "MMM d, yyyy 'at' h:mm a")}
           </MetaSentence>
         </View>
 

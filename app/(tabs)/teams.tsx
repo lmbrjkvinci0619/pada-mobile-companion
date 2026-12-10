@@ -1,6 +1,5 @@
 import React, { useState, useCallback } from "react";
 import { FlatList, View, TouchableOpacity, RefreshControl } from "react-native";
-import { Image } from "expo-image";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, Redirect } from "expo-router";
@@ -15,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { TeamName, Body, Eyebrow, Subtitle, EyebrowTight } from "@/components/ui";
 import { Segmented } from "@/components/ui/SegmentedControl";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import type { Team } from "@/types";
 
 const TEAM_ACCENT_KEYS = ["primary", "secondary", "success", "warning", "magenta", "purple"] as const;
@@ -35,11 +35,12 @@ const TeamCard = React.memo(function TeamCard({ team, onPress }: { team: Team; o
         <View style={{ backgroundColor: accent }}>
           <View className="p-4 flex-row items-start justify-between gap-3">
             {team.logoUrl && (
-              <Image
-                source={{ uri: team.logoUrl }}
-                style={{ width: 44, height: 44, backgroundColor: colors.surfaceRaised }}
+              <RemoteImage
+                uri={team.logoUrl}
+                style={{ width: 44, height: 44 }}
                 contentFit="contain"
-                transition={200}
+                fallbackIcon="shield-outline"
+                accessibilityLabel={team.name}
               />
             )}
             <View className="flex-1">
