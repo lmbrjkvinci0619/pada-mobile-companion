@@ -95,7 +95,9 @@ export function PivotPanorama({
                 accessibilityLabel={`${unread} unread`}
               />
             ) : null}
-            <Title numberOfLines={1}>{title}</Title>
+            <Title numberOfLines={1} style={{ textTransform: "none" }}>
+              {title}
+            </Title>
           </View>
           {subtitle && (
             <Eyebrow tone="secondary" className="mt-2">

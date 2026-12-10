@@ -18,6 +18,10 @@ import type { PaginatedResponse } from "@/types/api-response";
 // - `fields[]=Division` is rejected with 403 ("Division may not be requested").
 //   The readable spelling is the plural `fields[]=Divisions`, which returns an
 //   array of division objects.
+// - `fields[]=Tags` returns an array of `{ id, name }` tag objects.
+// - `fields[]=Location` is accepted on `/api/events` and `/api/games` but is
+//   REJECTED with 403 on `/api/games/show`, so single games are fetched via
+//   `/api/games?id=` instead of the `/games/show` path.
 
 export interface FetchEventsOptions {
   teamId?: string;
@@ -28,7 +32,7 @@ export interface FetchEventsOptions {
   perPage?: number;
 }
 
-const EVENT_FIELDS = ["Location", "Divisions"];
+const EVENT_FIELDS = ["Location", "Divisions", "Tags"];
 
 export async function fetchEvents(
   options: FetchEventsOptions = {},
@@ -195,7 +199,7 @@ export async function fetchGameById(
   try {
     const fieldsPart = buildFieldsParam(["Location"]);
     const data = await apiClient.get<ApiGame | ApiGame[]>(
-      `/api/games/show?id=${gameId}&${fieldsPart}`,
+      `/api/games?id=${gameId}&${fieldsPart}`,
       { signal }
     );
     const game = unwrapSingle(data);

@@ -5,8 +5,11 @@ import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { formatApiDate } from "@/lib/dateUtils";
-import { useGameById, useEvent, useEventFields, useGameAppearances, useTeamRoster, useUserTeamIds } from "@/hooks/useApi";
+import { useGameById, useEvent, useEventFields, useGameAppearances, useTeamRoster, useUserTeamIds, useTeam, useMyTeamRole } from "@/hooks/useApi";
 import { getGameScoreDisplay, type ScoreTone } from "@/lib/gameScore";
+import { canUserReportTeamScores } from "@/services/topscore";
+import { withTeamRole } from "@/lib/roles";
+import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useColors } from "@/lib/tokens";
 import { fieldMapFor } from "@/lib/fields";
@@ -107,6 +110,17 @@ export default function GameDetailScreen() {
 
   const isHomeUserTeam = !!(game?.teamId && userTeamIds.has(game.teamId));
   const isAwayUserTeam = !!(game?.opponentId && userTeamIds.has(game.opponentId));
+
+  const { user } = useAuthStore();
+  const { data: homeTeam } = useTeam(game?.teamId ?? "");
+  const { data: awayTeam } = useTeam(game?.opponentId ?? "");
+  const homeTeamRole = useMyTeamRole(game?.teamId);
+  const awayTeamRole = useMyTeamRole(game?.opponentId);
+  const canReportScore =
+    !!game &&
+    game.status !== "cancelled" &&
+    (canUserReportTeamScores(homeTeam ? withTeamRole(homeTeam, homeTeamRole) : undefined, user) ||
+      canUserReportTeamScores(awayTeam ? withTeamRole(awayTeam, awayTeamRole) : undefined, user));
 
   const rosterByPerson = useMemo(() => {
     const map = new Map<string, TeamMember>();
@@ -351,6 +365,22 @@ export default function GameDetailScreen() {
           >
             <Ionicons name="navigate" size={18} color={colors.txtInverse} />
             <EyebrowTight style={{ color: colors.txtInverse }}>Directions</EyebrowTight>
+          </TouchableOpacity>
+        )}
+
+        {canReportScore && game.eventId && (
+          <TouchableOpacity
+            className="mt-3 py-4 flex-row items-center justify-center gap-2"
+            style={{ backgroundColor: colors.primary }}
+            onPress={() => router.push(`/events/${game.eventId}/report-score?game=${game.id}`)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={game.score ? "update score" : "report score"}
+          >
+            <Ionicons name="football-outline" size={18} color={colors.txtInverse} />
+            <EyebrowTight style={{ color: colors.txtInverse }}>
+              {game.score ? "update score" : "report score"}
+            </EyebrowTight>
           </TouchableOpacity>
         )}
 

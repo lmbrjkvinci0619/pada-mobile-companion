@@ -50,6 +50,7 @@ import type {
   ApiLocation,
   ApiField,
   ApiDivision,
+  ApiTag,
 } from "@/types/api";
 import { normalizeUserRole, resolveTeamRole } from "@/lib/roles";
 
@@ -321,6 +322,18 @@ export function mapDivisionNames(
   return [];
 }
 
+export function mapTagNames(data: Pick<ApiEvent, "Tags">): string[] {
+  const embedded = data.Tags;
+  const tags: ApiTag[] = embedded
+    ? Array.isArray(embedded)
+      ? embedded
+      : [embedded]
+    : [];
+  return tags
+    .map((tag) => tag?.name?.trim().toLowerCase())
+    .filter((name): name is string => !!name);
+}
+
 export function mapEvent(data: ApiEvent): Event {
   const title = data.name ?? data.title;
   const fallbackTitle = data.team_name && data.opponent_name
@@ -363,6 +376,9 @@ export function mapEvent(data: ApiEvent): Event {
     gameNumber: data.game_number,
     division: divisions[0],
     divisions,
+    tags: mapTagNames(data),
+    registrationOpens: toLocalTimestamp(data.reg_open ?? undefined),
+    registrationCloses: toLocalTimestamp(data.reg_close ?? undefined),
     imageUrl: pickImageUrl(data.images),
   };
 }
@@ -507,6 +523,7 @@ export function mapTeam(data: ApiTeam): Team {
     name: data.name,
     slug: data.slug,
     registrationStatus: data.status,
+    eventId: data.event_id != null ? String(data.event_id) : undefined,
     division: data.division_name ?? data.division,
     sport: data.sport ?? "Ultimate Frisbee",
     season: data.season,

@@ -117,6 +117,28 @@ export function useUserTeamIds(): ReadonlySet<string> {
 }
 
 /**
+ * TopScore event ids the person is provably registered for.
+ *
+ * `/api/events?person_id=` is not a reliable registration signal (it has been
+ * observed returning the full event catalog, which made every event look
+ * "registered"). Teams from `/api/teams?person_id=` only exist when the person
+ * actually joined, and each carries its `event_id`, so registration is derived
+ * from those instead. Team-less signups (e.g. pickup lists) are not covered.
+ */
+export function useRegisteredEventIds(personId: string | undefined): ReadonlySet<string> {
+  const { data: teams = [] } = useTeams({ personId, perPage: 100 });
+  return useMemo(
+    () =>
+      new Set(
+        teams
+          .map((team) => team.eventId)
+          .filter((eventId): eventId is string => !!eventId),
+      ),
+    [teams],
+  );
+}
+
+/**
  * Team roles from the Supabase `team_members` mirror, keyed by TopScore team id.
  *
  * TopScore exposes no user role, so this is what lets captains/coaches manage

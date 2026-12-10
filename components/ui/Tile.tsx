@@ -99,7 +99,7 @@ export const Tile = React.memo(function Tile({
 
       <View>
         {title && (
-          <TileTitle tone="inverse" numberOfLines={2} style={{ textTransform: "none" }}>
+          <TileTitle tone="inverse" numberOfLines={1} style={{ textTransform: "none" }}>
             {title}
           </TileTitle>
         )}

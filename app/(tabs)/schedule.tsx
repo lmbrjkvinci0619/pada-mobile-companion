@@ -104,7 +104,7 @@ const GameCard = React.memo(function GameCard({
             </View>
           </View>
           <EyebrowTight tone="secondary" className="mt-2" numberOfLines={1}>
-            {[game.eventName, game.fieldName].filter(Boolean).join(" Â· ") || "PADA.org"}
+            {[game.eventName, game.fieldName].filter(Boolean).join(" · ") || "PADA.org"}
           </EyebrowTight>
         </View>
         <View className="pr-4 self-center">
@@ -233,7 +233,7 @@ export default function ScheduleScreen() {
   }, [anchor]);
 
   const weekLabel = useMemo(
-    () => `${format(weekDays[0], "MMM d")} â€“ ${format(weekDays[6], "MMM d, yyyy")}`,
+    () => `${format(weekDays[0], "MMM d")} – ${format(weekDays[6], "MMM d, yyyy")}`,
     [weekDays],
   );
 

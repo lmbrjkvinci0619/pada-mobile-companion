@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { formatApiDate, toLocalDateKey } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
-import { useEvents, usePersonEvents } from "@/hooks/useApi";
+import { useEvents, useRegisteredEventIds } from "@/hooks/useApi";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useColors } from "@/lib/tokens";
 import { PageHeader } from "@/components/ui/Page";
@@ -22,6 +22,42 @@ function eventTypeLabel(event: Event): string {
   if (raw === "other") return "event";
   return raw;
 }
+
+/**
+ * Region quick filters. Tag data comes from the embedded `Tags` field; state
+ * and city come from the embedded `Location`. Name matching catches leagues
+ * PADA titles by area ("Philly Winter Open League") but tags sparsely.
+ */
+const AREA_FILTERS: Array<{ key: string; label: string; matches: (event: Event) => boolean }> = [
+  {
+    key: "philadelphia",
+    label: "Philadelphia",
+    matches: (event) =>
+      !!event.tags?.includes("philly") ||
+      /\bphilly\b|\bphly\b/i.test(event.title) ||
+      event.location?.city?.trim().toLowerCase() === "philadelphia",
+  },
+  {
+    key: "delaware",
+    label: "Delaware",
+    matches: (event) =>
+      event.location?.state?.trim().toUpperCase() === "DE" || !!event.tags?.includes("delaware"),
+  },
+  {
+    key: "south-jersey",
+    label: "South Jersey",
+    matches: (event) =>
+      event.location?.state?.trim().toUpperCase() === "NJ" ||
+      !!event.tags?.some((tag) => tag === "south-jersey" || tag === "sj" || tag === "regional"),
+  },
+  {
+    key: "chester-county",
+    label: "Chester County",
+    matches: (event) =>
+      !!event.tags?.some((tag) => tag === "chester-county" || tag === "ccu") ||
+      /\bchester\b/i.test(event.title),
+  },
+];
 
 function FilterChip({
   label,
@@ -118,7 +154,9 @@ export default function EventsScreen() {
   // "Registered only" defaults off — a brand-new account has no registrations,
   // and defaulting it on showed an empty list with no obvious explanation.
   const [filterRegistered, setFilterRegistered] = useState(false);
-  const [selectedType, setSelectedType] = useState<string>("all");
+  // Leagues are what most people come here for, so default to them.
+  const [selectedType, setSelectedType] = useState<string>("league");
+  const [selectedArea, setSelectedArea] = useState<string>("all");
   const [refreshing, setRefreshing] = useState(false);
 
   const {
@@ -127,26 +165,17 @@ export default function EventsScreen() {
     refetch: refetchAll,
   } = useEvents({ start: "all", orderBy: "date_desc", perPage: 100 });
 
-  const {
-    data: myEvents = [],
-    isLoading: myLoading,
-    refetch: refetchMy,
-  } = usePersonEvents(user?.id, { start: "all", orderBy: "date_desc", perPage: 100 });
-
-  const registeredIds = useMemo(() => new Set(myEvents.map((e) => e.id)), [myEvents]);
+  const registeredIds = useRegisteredEventIds(user?.id);
 
   const combinedEvents = useMemo(() => {
     const byId = new Map<string, Event>();
     for (const ev of allEvents) {
       if (ev.type !== "game") byId.set(ev.id, ev);
     }
-    for (const ev of myEvents) {
-      if (ev.type !== "game" && !byId.has(ev.id)) byId.set(ev.id, ev);
-    }
     return Array.from(byId.values()).sort((a, b) =>
       (b.startDate ?? "").localeCompare(a.startDate ?? ""),
     );
-  }, [allEvents, myEvents]);
+  }, [allEvents]);
 
   const availableTypes = useMemo(() => {
     const set = new Set<string>();
@@ -159,8 +188,10 @@ export default function EventsScreen() {
   const todayKey = toLocalDateKey();
 
   const filteredEvents = useMemo(() => {
+    const areaFilter = AREA_FILTERS.find((area) => area.key === selectedArea);
     return combinedEvents.filter((ev) => {
       if (filterRegistered && !registeredIds.has(ev.id)) return false;
+      if (areaFilter && !areaFilter.matches(ev)) return false;
       if (filterUpcoming) {
         const compareDate = (ev.endDate ?? ev.startDate ?? "").slice(0, 10);
         if (compareDate) {
@@ -172,16 +203,16 @@ export default function EventsScreen() {
       if (selectedType !== "all" && eventTypeLabel(ev) !== selectedType) return false;
       return true;
     });
-  }, [combinedEvents, filterRegistered, filterUpcoming, registeredIds, selectedType, todayKey]);
+  }, [combinedEvents, filterRegistered, filterUpcoming, registeredIds, selectedArea, selectedType, todayKey]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchAll(), refetchMy()]);
+    await refetchAll();
     setRefreshing(false);
-  }, [refetchAll, refetchMy]);
+  }, [refetchAll]);
 
   const isAllScope = !filterUpcoming && !filterRegistered;
-  const isLoading = (allLoading || myLoading) && combinedEvents.length === 0;
+  const isLoading = allLoading && combinedEvents.length === 0;
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
@@ -229,6 +260,24 @@ export default function EventsScreen() {
             </View>
           </ScrollView>
         )}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View className="flex-row gap-2 pb-1">
+            <FilterChip
+              label="all areas"
+              active={selectedArea === "all"}
+              onPress={() => setSelectedArea("all")}
+            />
+            {AREA_FILTERS.map((area) => (
+              <FilterChip
+                key={area.key}
+                label={area.label}
+                active={selectedArea === area.key}
+                onPress={() => setSelectedArea(area.key)}
+              />
+            ))}
+          </View>
+        </ScrollView>
       </View>
 
       <FlatList
