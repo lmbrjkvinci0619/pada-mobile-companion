@@ -5,18 +5,17 @@ import { Meta, Label } from "./Typography";
 
 export const DonateFooter = React.memo(function DonateFooter() {
   return (
-    <View className="items-center gap-1 py-4 bg-bg border-t border-surface-border">
+    <View className="flex-row items-center justify-center gap-2 py-2 bg-bg border-t border-surface-border">
       <Meta tone="secondary">toss a coin to your developer</Meta>
-      <View className="flex-row items-center gap-4 mt-1">
-        <TouchableOpacity
-          onPress={() => openUrl(EXTERNAL_URLS.devDonateKofi)}
-          activeOpacity={0.7}
-          accessibilityRole="link"
-          accessibilityLabel="tip the developer on Ko-fi"
-        >
-          <Label tone="primaryAccent">ko-fi</Label>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        onPress={() => openUrl(EXTERNAL_URLS.devDonateKofi)}
+        activeOpacity={0.7}
+        accessibilityRole="link"
+        accessibilityLabel="tip the developer on Ko-fi"
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Label tone="primaryAccent">ko-fi</Label>
+      </TouchableOpacity>
     </View>
   );
 });
