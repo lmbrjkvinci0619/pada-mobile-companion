@@ -9,6 +9,12 @@ import {
   setDeviceIdentifier,
   getDeviceFingerprint,
 } from "@/lib/securityAudit";
+import {
+  saveCredentialEnvelope,
+  loadCredentialEnvelope,
+  clearCredentialEnvelope,
+  saveLastEmail,
+} from "@/services/sessionCredentials";
 
 /**
  * TopScore OAuth2 Authentication
@@ -38,6 +44,18 @@ let lastRefreshFailure: number | null = null;
 // started before logout can detect the session was torn down and must not
 // persist new tokens.
 let authGeneration = 0;
+
+/**
+ * Why the last renewal attempt failed:
+ *   - "transient": network/server problem — keep the session and retry later.
+ *   - "invalid":   credentials/grants rejected — the user must sign in again.
+ */
+export type AuthFailureReason = "none" | "transient" | "invalid";
+let lastAuthFailure: AuthFailureReason = "none";
+
+export function getLastAuthFailure(): AuthFailureReason {
+  return lastAuthFailure;
+}
 
 interface BrokerRequestBody {
   grant_type: "password" | "refresh_token";
@@ -132,6 +150,7 @@ export async function clearTokens(): Promise<void> {
   memoryTokens = null;
   memoryOnlySession = false;
   lastRefreshFailure = null;
+  lastAuthFailure = "none";
   if (refreshLock) {
     refreshLock = null;
   }
@@ -140,6 +159,7 @@ export async function clearTokens(): Promise<void> {
   await deleteStoredItem(USER_KEY);
   await deleteStoredItem(SESSION_KEY);
   await deleteStoredItem(DEVICE_FP_KEY);
+  await clearCredentialEnvelope();
   currentSessionId = null;
 }
 
@@ -266,6 +286,9 @@ export async function loginWithCredentials(
       const status = res.status;
       if (__DEV__) console.warn("[auth] password grant rejected:", status, String(res.data?.error ?? "").slice(0, 100));
 
+      lastAuthFailure =
+        status === 0 || status === 429 || status >= 500 ? "transient" : "invalid";
+
       if (status === 429) {
         return {
           success: false,
@@ -326,12 +349,18 @@ export async function loginWithCredentials(
     };
 
     await saveDeviceFingerprint();
+    lastAuthFailure = "none";
+    await saveLastEmail(identifier);
 
     if (rememberMe) {
       await saveTokens(tokens);
+      // Strategy A: keep a biometric-gated credential envelope so the session
+      // can be silently renewed when the 1h access token expires.
+      await saveCredentialEnvelope(identifier, passwordPlain);
     } else {
       memoryTokens = tokens;
       memoryOnlySession = true;
+      await clearCredentialEnvelope();
     }
 
     return { success: true };
@@ -348,21 +377,78 @@ export function isTokenExpired(tokens: AuthTokens): boolean {
   return Date.now() >= tokens.expiresAt - EXPIRY_BUFFER_MS;
 }
 
-export async function getValidAccessToken(options?: { forceRefresh?: boolean }): Promise<string | null> {
-  const tokens = await loadTokens();
-  if (!tokens) return null;
-  if (!options?.forceRefresh && !isTokenExpired(tokens)) return tokens.accessToken;
+/**
+ * Strategy A renewal: replay the password grant with the biometric-gated
+ * credential envelope. Returns the new access token, or null when renewal is
+ * unavailable. Classifies the failure so callers can tell a transient network
+ * problem from credentials that are genuinely rejected.
+ */
+async function silentReauthenticate(): Promise<string | null> {
+  const stored = await loadCredentialEnvelope();
+  if (stored.state === "denied") {
+    // The user cancelled the biometric prompt or the OS refused the read.
+    // Keep the session so they can try again instead of forcing a re-login.
+    lastAuthFailure = "transient";
+    return null;
+  }
+  if (stored.state === "missing") {
+    lastAuthFailure = "invalid";
+    return null;
+  }
+  const envelope = stored.credentials;
 
-  if (lastRefreshFailure !== null && Date.now() - lastRefreshFailure < REFRESH_COOLDOWN_MS) {
+  const res = await requestBrokerToken({
+    grant_type: "password",
+    username: envelope.email,
+    password: envelope.password,
+  });
+
+  if (!res.ok) {
+    if (res.status === 0 || res.status === 429 || res.status >= 500) {
+      lastAuthFailure = "transient";
+      if (__DEV__) console.warn("[auth] silent renewal temporarily failed:", res.status);
+      return null;
+    }
+    // 400/401/403: the stored credentials are no longer valid. Drop the
+    // envelope so we do not keep prompting for biometrics on every request.
+    lastAuthFailure = "invalid";
+    await clearCredentialEnvelope();
+    if (__DEV__) console.warn("[auth] silent renewal rejected stored credentials:", res.status);
     return null;
   }
 
-  if (!tokens.refreshToken) {
-    // A token with no refresh token cannot be renewed, and minting a
-    // client-credentials token here would silently replace the user's identity
-    // with the OAuth key owner. Force a real sign-in instead.
-    if (__DEV__) console.warn("Session cannot be refreshed - clearing credentials");
-    await clearTokens();
+  try {
+    const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
+    const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
+    const newTokens: AuthTokens = {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: expiry,
+      scope: "user",
+    };
+    await saveTokens(newTokens);
+    await saveLastEmail(envelope.email);
+    lastAuthFailure = "none";
+    logSecurityEvent(SecurityEventType.LOGIN_SUCCESS, {
+      userId: envelope.email,
+      metadata: { silentRenewal: true },
+    });
+    return tokenData.access_token;
+  } catch {
+    lastAuthFailure = "invalid";
+    return null;
+  }
+}
+
+export async function getValidAccessToken(options?: { forceRefresh?: boolean }): Promise<string | null> {
+  const tokens = await loadTokens();
+  if (!tokens) return null;
+  if (!options?.forceRefresh && !isTokenExpired(tokens)) {
+    lastAuthFailure = "none";
+    return tokens.accessToken;
+  }
+
+  if (lastRefreshFailure !== null && Date.now() - lastRefreshFailure < REFRESH_COOLDOWN_MS) {
     return null;
   }
 
@@ -372,74 +458,91 @@ export async function getValidAccessToken(options?: { forceRefresh?: boolean }):
 
   const generationAtStart = authGeneration;
 
+
   refreshLock = (async () => {
     try {
       const currentTokens = await loadTokens();
-      if (!currentTokens || !currentTokens.refreshToken) {
-        return null;
-      }
+      if (!currentTokens) return null;
 
-      const res = await requestBrokerToken({
-        grant_type: "refresh_token",
-        refresh_token: currentTokens.refreshToken,
-      });
+      // 1. Legacy refresh-token grant. Kept for any token set that carries a
+      // refresh token; TopScore currently issues none.
+      if (currentTokens.refreshToken) {
+        const refreshRes = await requestBrokerToken({
+          grant_type: "refresh_token",
+          refresh_token: currentTokens.refreshToken,
+        });
 
-      // Bail out if the session was torn down while the request was in flight.
-      if (generationAtStart !== authGeneration) {
-        return null;
-      }
+        if (generationAtStart !== authGeneration) return null;
 
-      if (res.ok) {
-        lastRefreshFailure = null;
-        logSecurityEvent(SecurityEventType.TOKEN_REFRESH_SUCCESS);
-        const tokenData = unwrapOAuthResponse(res.data as unknown as OAuthResponse);
-        const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
-        const newTokens: AuthTokens = {
-          accessToken: tokenData.access_token,
-          refreshToken: tokenData.refresh_token ?? currentTokens.refreshToken,
-          expiresAt: expiry,
-          scope: currentTokens.scope ?? "user",
-        };
-        if (memoryOnlySession) {
-          memoryTokens = newTokens;
-        } else {
-          await saveTokens(newTokens);
+        if (refreshRes.ok) {
+          lastRefreshFailure = null;
+          lastAuthFailure = "none";
+          logSecurityEvent(SecurityEventType.TOKEN_REFRESH_SUCCESS);
+          const tokenData = unwrapOAuthResponse(refreshRes.data as unknown as OAuthResponse);
+          const expiry = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
+          const newTokens: AuthTokens = {
+            accessToken: tokenData.access_token,
+            refreshToken: tokenData.refresh_token ?? currentTokens.refreshToken,
+            expiresAt: expiry,
+            scope: currentTokens.scope ?? "user",
+          };
+          if (memoryOnlySession) {
+            memoryTokens = newTokens;
+          } else {
+            await saveTokens(newTokens);
+          }
+          return tokenData.access_token;
         }
-        return tokenData.access_token;
+
+        const error = refreshRes.data.error as string | undefined;
+        if (refreshRes.status === 0 || refreshRes.status === 429 || refreshRes.status >= 500) {
+          // Transient: keep the session and retry on the next call.
+          lastAuthFailure = "transient";
+          lastRefreshFailure = Date.now();
+          return null;
+        }
+
+        logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
+          metadata: {
+            status: refreshRes.status,
+            reason: error ?? "refresh_failed",
+          },
+        });
+        // Terminal refresh failure: fall through to Strategy A renewal.
       }
 
-      if (res.status === 401 || res.status === 403) {
-        logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
-          metadata: { reason: "refresh_token_invalid" },
-        });
-        if (__DEV__) console.warn("Refresh token rejected (401/403) - clearing credentials. User must re-authenticate.");
-        await clearTokens();
+      if (generationAtStart !== authGeneration) return null;
+
+      // 2. Strategy A: replay the password grant with the biometric-gated
+      // credential envelope.
+      if (__DEV__) console.warn("[auth] Access token expired; attempting silent renewal");
+      const renewed = await silentReauthenticate();
+
+      if (generationAtStart !== authGeneration) return null;
+
+      if (renewed) {
+        lastRefreshFailure = null;
+        return renewed;
+      }
+
+      if (lastAuthFailure === "transient") {
+        lastRefreshFailure = Date.now();
         return null;
       }
 
-      const error = res.data.error as string | undefined;
-      const errorMsg = (res.data.error_description as string) || error || `HTTP ${res.status}`;
-
-      if (error === "unsupported_grant_type") {
-        logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
-          metadata: { reason: "unsupported_grant_type" },
-        });
-        if (__DEV__) console.warn(`Refresh token grant not supported by server (${errorMsg}). Please sign in again.`);
-        await clearTokens();
-        return null;
-      }
-
-      logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
-        metadata: { status: res.status, reason: errorMsg },
-      });
-      if (__DEV__) console.warn(`Token refresh failed (${res.status}): ${errorMsg}. Will retry on next call.`);
-      lastRefreshFailure = Date.now();
+      // No envelope or rejected credentials: end the session.
+      if (__DEV__) console.warn("Session cannot be renewed - clearing credentials");
+      await clearTokens();
+      // clearTokens() resets the reason; keep it "invalid" so callers know this
+      // was a rejected session rather than a transient outage.
+      lastAuthFailure = "invalid";
       return null;
     } catch (error) {
       logSecurityEvent(SecurityEventType.TOKEN_REFRESH_FAILURE, {
         metadata: { reason: error instanceof Error ? error.message : "unknown" },
       });
-      if (__DEV__) console.warn("Token refresh error (network/server issue). Will retry on next call:", error instanceof Error ? error.message : "Unknown error");
+      if (__DEV__) console.warn("Token renewal error (network/server issue). Will retry on next call:", error instanceof Error ? error.message : "Unknown error");
+      lastAuthFailure = "transient";
       lastRefreshFailure = Date.now();
       return null;
     }
@@ -448,4 +551,13 @@ export async function getValidAccessToken(options?: { forceRefresh?: boolean }):
   const result = await refreshLock;
   refreshLock = null;
   return result;
+}
+
+/**
+ * Renew the session if the access token is close to expiring. Returns true when
+ * a usable access token exists afterwards.
+ */
+export async function ensureFreshSession(): Promise<boolean> {
+  const token = await getValidAccessToken();
+  return token !== null;
 }

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   TextInput,
@@ -16,31 +16,49 @@ import { APP_NAME } from "@/constants/config";
 import { useColors } from "@/lib/tokens";
 import { Button } from "@/components/ui/Button";
 import { Title, Eyebrow, Body, Label } from "@/components/ui";
-import { isValidEmail } from "@/lib/validation";
+import { isValidLoginIdentifier } from "@/lib/validation";
+import { loadLastEmail } from "@/services/sessionCredentials";
 import { openUrl } from "@/lib/urlUtils";
 
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { login, isLoading, error } = useAuthStore();
+  const { login, isLoading, error, pendingProfileEmail, retryPendingProfile } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRemember] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadLastEmail()
+      .then((stored) => {
+        if (!cancelled && stored) setEmail((current) => current || stored);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleLogin = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setValidationError("Please enter both email and password.");
+      setValidationError("Please enter both your PADA email/username and password.");
       return;
     }
-    if (!isValidEmail(trimmedEmail)) {
-      setValidationError("Please enter a valid email address.");
+    if (!isValidLoginIdentifier(trimmedEmail)) {
+      setValidationError("Please enter a valid PADA email or username.");
       return;
     }
     setValidationError(null);
     const ok = await login(trimmedEmail, password, rememberMe);
+    if (ok) router.replace("/(tabs)");
+  };
+
+  const handleRetryProfile = async () => {
+    const ok = await retryPendingProfile();
     if (ok) router.replace("/(tabs)");
   };
 
@@ -105,12 +123,12 @@ export default function LoginScreen() {
           )}
 
           <View className="gap-2">
-            <Eyebrow tone="secondary" className="tracking-[0.18em]">email</Eyebrow>
+            <Eyebrow tone="secondary" className="tracking-[0.18em]">email or username</Eyebrow>
             <View className="flex-row items-center bg-surface-raised border border-surface-border px-4 py-3 gap-3">
-              <Ionicons name="mail-outline" size={18} color={colors.txtSecondary} />
+              <Ionicons name="person-outline" size={18} color={colors.txtSecondary} />
               <TextInput
                 className="flex-1 text-txt-primary text-sm"
-                placeholder="your@email.com"
+                placeholder="you@example.com or username"
                 placeholderTextColor={colors.txtMuted}
                 value={email}
                 onChangeText={(text) => { setEmail(text); setValidationError(null); }}
@@ -179,6 +197,16 @@ export default function LoginScreen() {
             disabled={!email || !password}
             className="mt-1"
           />
+
+          {pendingProfileEmail && (
+            <Button
+              label={isLoading ? "" : "Retry profile"}
+              loading={isLoading}
+              onPress={handleRetryProfile}
+              variant="secondary"
+              className="mt-1"
+            />
+          )}
 
           <TouchableOpacity
             className="items-center py-2"

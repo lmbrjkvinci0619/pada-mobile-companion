@@ -272,6 +272,14 @@ curl "https://pada.usetopscore.com/api/oauth/server" \
 }
 ```
 
+**No refresh token (verified 2026-12-10).** The password grant returns only
+`access_token`, `token_type` and `expires_in`; there is no `refresh_token`, and
+posting `grant_type=refresh_token` to the OAuth server fails upstream with 401
+`api_oauth_server`. A user session therefore cannot be renewed with OAuth — it
+must replay the password grant. The app does this with a biometric-gated
+credential envelope (`services/sessionCredentials.ts`); see
+`services/auth.ts#silentReauthenticate`.
+
 #### Step 3: Use the Access Token
 
 Pass the access token in the `Authorization` header on all subsequent requests:

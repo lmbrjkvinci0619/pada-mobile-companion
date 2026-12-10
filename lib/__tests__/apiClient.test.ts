@@ -6,10 +6,11 @@
 
 jest.mock("@/services/auth", () => ({
   getValidAccessToken: jest.fn(async () => "test-access-token"),
+  getLastAuthFailure: jest.fn(() => "none"),
 }));
 
-import { apiClient, clearCache } from "../apiClient";
-import { getValidAccessToken } from "@/services/auth";
+import { apiClient, clearCache, setAuthExpiredHandler } from "../apiClient";
+import { getValidAccessToken, getLastAuthFailure } from "@/services/auth";
 
 global.fetch = jest.fn();
 const fetchMock = global.fetch as jest.Mock;
@@ -32,6 +33,7 @@ beforeEach(() => {
   clearCache();
   fetchMock.mockReset();
   jest.clearAllMocks();
+  setAuthExpiredHandler(null);
 });
 
 describe("apiClient", () => {
@@ -83,6 +85,34 @@ describe("apiClient", () => {
     expect(result).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(getValidAccessToken).toHaveBeenCalledWith({ forceRefresh: true });
+  });
+
+  it("notifies the app when the session can no longer be renewed", async () => {
+    const onExpired = jest.fn();
+    setAuthExpiredHandler(onExpired);
+    (getValidAccessToken as jest.Mock)
+      .mockResolvedValueOnce("test-access-token")
+      .mockResolvedValueOnce(null);
+    (getLastAuthFailure as jest.Mock).mockReturnValueOnce("invalid");
+    mockFetchResponse({ errors: [{ message: "expired" }] }, 401);
+
+    await expect(apiClient.get("/api/teams")).rejects.toThrow("Session expired");
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sign the user out when renewal fails transiently", async () => {
+    const onExpired = jest.fn();
+    setAuthExpiredHandler(onExpired);
+    (getValidAccessToken as jest.Mock)
+      .mockResolvedValueOnce("test-access-token")
+      .mockResolvedValueOnce(null);
+    (getLastAuthFailure as jest.Mock).mockReturnValueOnce("transient");
+    mockFetchResponse({ errors: [{ message: "expired" }] }, 401);
+
+    await expect(apiClient.get("/api/teams")).rejects.toThrow(
+      "Your session needs to be refreshed",
+    );
+    expect(onExpired).not.toHaveBeenCalled();
   });
 
   it("keeps raw and unwrapped responses in separate cache entries", async () => {

@@ -1,9 +1,28 @@
 import { APP_USER_AGENT } from "@/constants/config";
-import { getValidAccessToken } from "@/services/auth";
+import { getValidAccessToken, getLastAuthFailure } from "@/services/auth";
 import { ApiError, AuthError, NetworkError } from "./errors";
 import { CacheManager } from "./api/cache";
 import { RetryPolicy, DEFAULT_RETRY_CONFIG, sleep } from "./api/retry";
 import { normalizeTopScoreBaseUrl } from "./urlUtils";
+
+type AuthExpiredHandler = () => void | Promise<void>;
+
+let authExpiredHandler: AuthExpiredHandler | null = null;
+
+/**
+ * Registers the app-wide reaction to a terminal 401. The auth store uses this
+ * to clear every user-scoped cache and send the user back to the login gate.
+ * Without it the app would keep rendering empty screens with a dead token.
+ */
+export function setAuthExpiredHandler(handler: AuthExpiredHandler | null): void {
+  authExpiredHandler = handler;
+}
+
+function notifyAuthExpired(): void {
+  const handler = authExpiredHandler;
+  if (!handler) return;
+  Promise.resolve(handler()).catch(() => {});
+}
 
 const DEFAULT_TIMEOUT = 15000;
 const MIN_TIMEOUT = 5000;
@@ -227,6 +246,14 @@ async function request<T>(
         if (refreshed) {
           ({ res } = await doSingleAttempt(true));
         } else {
+          // Distinguish a dead session from a transient renewal failure: a
+          // network blip must not sign the user out.
+          if (getLastAuthFailure() === "transient") {
+            throw new NetworkError(
+              "Your session needs to be refreshed. Please try again.",
+            );
+          }
+          notifyAuthExpired();
           throw new AuthError("Session expired");
         }
       }
@@ -253,7 +280,7 @@ async function request<T>(
 
       return await handleResponse(res);
     } catch (error) {
-      if (error instanceof AuthError || error instanceof ApiError) {
+      if (error instanceof AuthError || error instanceof ApiError || error instanceof NetworkError) {
         throw error;
       }
 

@@ -9,6 +9,19 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(trimmed);
 }
 
+/**
+ * TopScore accepts either an email address or a site username. Validate that
+ * the value is a single, non-empty token rather than forcing an email shape,
+ * which would lock out accounts that sign in with a username.
+ */
+export function isValidLoginIdentifier(value: string): boolean {
+  if (!value || typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_EMAIL_LENGTH) return false;
+  if (/\s/.test(trimmed)) return false;
+  return isValidEmail(trimmed) || /^[^\s@]+$/.test(trimmed);
+}
+
 export function sanitizeString(input: unknown): string {
   if (typeof input !== "string") return "";
   return input
