@@ -18,6 +18,8 @@ changing the area they cover.
 | TopScore calls and mappers | `services/topscore.ts`, `lib/mappers/topscore.ts` |
 | Auth broker | `supabase/functions/topscore-token/index.ts` |
 | Server-side announcement checks | `supabase/functions/create-announcement/index.ts` |
+| Audience-scoped announcement reads | `supabase/functions/list-announcements/index.ts` |
+| Capability + team-role resolution | `supabase/functions/user-capabilities/index.ts`, `supabase/functions/sync-team-members/index.ts` |
 | Database schema and RLS | `supabase/schema.sql` |
 | Research notes (unverified background) | `docs/memory_bank.md`, `docs/api_spec.txt` |
 
@@ -32,8 +34,13 @@ changing the area they cover.
   `/api/persons/me` returns an object; error responses add `is_auth`/`action`.
 - **TopScore returns no user role.** Roles exist only as filters and on
   `/api/registrations` (coordinator-only). Team roles come from Supabase
-  `team_members`; site capability comes from `is_desktop_edit_enabled` /
-  `is_mobile_edit_enabled`. See `docs/topscore_roles.md`.
+  `team_members`; org-admin/coordinator authority comes from the
+  service-role-only `app_roles` table; site capability comes from
+  `is_desktop_edit_enabled` / `is_mobile_edit_enabled` (never coordinator
+  authority). See `docs/topscore_roles.md`.
+- **Announcements are audience-scoped server-side.** The `announcements` table
+  has no anon `SELECT` policy; reads go through `list-announcements`, and
+  realtime broadcasts only the content-free `announcement_signals` table.
 - Roles on the wire use spaces (`"assistant coach"`); normalize through
   `lib/roles.ts`.
 - Server-side permission checks are authoritative; client checks are UX.
