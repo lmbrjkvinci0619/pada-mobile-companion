@@ -178,10 +178,13 @@ DROP POLICY IF EXISTS "Anyone can read announcements" ON announcements;
 DROP POLICY IF EXISTS "No direct inserts for announcements" ON announcements;
 DROP POLICY IF EXISTS "Read non-expired announcements" ON announcements;
 
--- Expired announcements are not visible to anonymous readers; the edge
--- functions (service role) still see everything.
-CREATE POLICY "Read non-expired announcements" ON announcements
-  FOR SELECT USING (expires_at IS NULL OR expires_at > now());
+-- Announcements are NOT directly readable with the anon key: their audience
+-- (league / division / team) cannot be expressed as a row-level policy because
+-- the app carries no Supabase JWT. Reads go through the `list-announcements`
+-- edge function, which authenticates the TopScore token, resolves the caller's
+-- audience server-side, and uses the service role. Without a SELECT policy the
+-- anon key can read nothing.
+DROP POLICY IF EXISTS "Read non-expired announcements" ON announcements;
 CREATE POLICY "No direct inserts for announcements" ON announcements FOR INSERT WITH CHECK (false);
 
 -- Indexes for announcements
@@ -244,9 +247,9 @@ CREATE POLICY "No direct reads of feedback" ON feedback
 
 -- 9. League structure tables (teams / team_members / divisions).
 -- These mirror public-ish TopScore data and are read by the app with the anon
--- key to resolve announcement audiences. Read-only for anon; ALL writes go
--- through the service role (sync jobs / edge functions). Without these
--- policies the tables are wide open to the public anon key.
+-- key to show team divisions and the caller's mirrored team role. Read-only
+-- for anon; ALL writes go through the service role (sync jobs / edge
+-- functions). Announcement audience resolution happens server-side.
 ALTER TABLE teams ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access to teams" ON teams;
 CREATE POLICY "Public read access to teams" ON teams
@@ -268,22 +271,14 @@ ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_timezone TEXT;
 
 -- Note: the app never holds a Supabase JWT (identity is the TopScore OAuth
 -- token), so RLS policies must not depend on request.jwt.claims. Privileged
--- access goes through edge functions (service role); the anon key can read
--- non-expired announcements and the league-structure tables, insert
--- announcement_reads, and submit feedback. Everything else is denied.
+-- access goes through edge functions (service role); the anon key can read the
+-- league-structure mirror, insert announcement_reads, and submit feedback.
+-- Announcements and their audiences are not readable with the anon key: reads
+-- go through `list-announcements`, which filters by the caller's audience.
 
--- Enable realtime for announcements so supabase.channel('postgres_changes')
--- subscriptions in the app actually fire. Idempotent.
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
-     AND NOT EXISTS (
-       SELECT 1 FROM pg_publication_tables
-       WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'announcements'
-     ) THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE announcements;
-  END IF;
-END $$;
+-- Realtime publication membership is configured at the end of this file, after
+-- `announcement_signals` exists. Announcement rows themselves are never
+-- broadcast (see the table definition below).
 
 -- Add indexes for announcement reads (user + announcement lookups)
 CREATE INDEX IF NOT EXISTS idx_announcement_reads_user_id ON announcement_reads(user_id);
@@ -301,15 +296,17 @@ BEGIN
     ALTER TABLE announcements ADD CONSTRAINT announcements_target_type_check
       CHECK (target_type IN ('league', 'division', 'team')) NOT VALID;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_title_length') THEN
-    ALTER TABLE announcements ADD CONSTRAINT announcements_title_length
-      CHECK (char_length(title) BETWEEN 1 AND 200) NOT VALID;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_content_length') THEN
-    ALTER TABLE announcements ADD CONSTRAINT announcements_content_length
-      CHECK (char_length(content) BETWEEN 1 AND 5000) NOT VALID;
-  END IF;
 END $$;
+
+-- Keep the database limits identical to the composer (see
+-- app/announcements/create.tsx). Recreated unconditionally so older databases
+-- that allowed 200/5000 are tightened as well.
+ALTER TABLE announcements DROP CONSTRAINT IF EXISTS announcements_title_length;
+ALTER TABLE announcements DROP CONSTRAINT IF EXISTS announcements_content_length;
+ALTER TABLE announcements ADD CONSTRAINT announcements_title_length
+  CHECK (char_length(title) BETWEEN 1 AND 100) NOT VALID;
+ALTER TABLE announcements ADD CONSTRAINT announcements_content_length
+  CHECK (char_length(content) BETWEEN 1 AND 2000) NOT VALID;
 
 -- Index for user push tokens
 CREATE INDEX IF NOT EXISTS idx_user_push_tokens_person_id ON user_push_tokens(topscore_person_id);
@@ -325,3 +322,160 @@ CREATE INDEX IF NOT EXISTS idx_team_members_person_id ON team_members(topscore_p
 -- Indexes for teams
 CREATE INDEX IF NOT EXISTS idx_teams_topscore_id ON teams(topscore_id);
 CREATE INDEX IF NOT EXISTS idx_teams_division ON teams(division);
+
+-- ── Staff role allowlist ─────────────────────────────────────────────────────
+-- TopScore exposes no role or permission names through its API
+-- (`/api/persons/me` carries no `role`/`is_admin`/`site_permissions`), so
+-- org-admin and coordinator membership cannot be derived from a bearer token.
+-- They are stored explicitly here. Service-role only: writes are done by an
+-- operator (SQL editor) or a trusted backend job, reads by `user-capabilities`.
+CREATE TABLE IF NOT EXISTS app_roles (
+  topscore_person_id TEXT PRIMARY KEY,
+  is_org_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  is_coordinator BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE app_roles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "No direct access to app_roles" ON app_roles;
+
+-- ── Announcement audience index ──────────────────────────────────────────────
+-- One row per audience key an announcement targets. Lets `list-announcements`
+-- resolve a caller's audience with a single indexed lookup instead of growing
+-- a PostgREST `.or()` expression with every event the person has ever played.
+CREATE TABLE IF NOT EXISTS announcement_audiences (
+  announcement_id UUID NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+  audience_key TEXT NOT NULL,
+  PRIMARY KEY (announcement_id, audience_key)
+);
+
+ALTER TABLE announcement_audiences ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "No direct access to announcement_audiences" ON announcement_audiences;
+CREATE INDEX IF NOT EXISTS idx_announcement_audiences_key ON announcement_audiences(audience_key);
+
+-- Backfill audiences for announcements created before this table existed.
+INSERT INTO announcement_audiences (announcement_id, audience_key)
+SELECT id, target_id FROM announcements WHERE target_id IS NOT NULL AND target_id <> ''
+ON CONFLICT DO NOTHING;
+
+-- ── Realtime signals ─────────────────────────────────────────────────────────
+-- Payload-free notification that an announcement changed. Clients read these
+-- with the anon key (id + kind only), then refetch through `list-announcements`
+-- so content is never broadcast to subscribers outside the audience.
+CREATE TABLE IF NOT EXISTS announcement_signals (
+  id BIGSERIAL PRIMARY KEY,
+  announcement_id UUID REFERENCES announcements(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL DEFAULT 'created' CHECK (kind IN ('created', 'updated', 'deleted')),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE announcement_signals ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Anyone can read announcement signals" ON announcement_signals;
+DROP POLICY IF EXISTS "No direct inserts for announcement signals" ON announcement_signals;
+CREATE POLICY "Anyone can read announcement signals" ON announcement_signals FOR SELECT USING (true);
+CREATE POLICY "No direct inserts for announcement signals" ON announcement_signals FOR INSERT WITH CHECK (false);
+CREATE INDEX IF NOT EXISTS idx_announcement_signals_created_at ON announcement_signals(created_at DESC);
+
+-- ── Audience-scoped reads ────────────────────────────────────────────────────
+-- These functions are the only way to read announcements. They are executable
+-- by the service role only (the `list-announcements` edge function), never by
+-- the anon key: accepting caller-supplied audience keys from the public would
+-- recreate the exposure the RLS lockdown removes.
+CREATE OR REPLACE FUNCTION list_announcements_for_audience(
+  audience_keys TEXT[],
+  person_id TEXT,
+  page_offset INT DEFAULT 0,
+  page_limit INT DEFAULT 50
+)
+RETURNS TABLE (
+  id UUID,
+  author_id TEXT,
+  author_name TEXT,
+  author_role TEXT,
+  announcement_type TEXT,
+  target_type TEXT,
+  target_id TEXT,
+  title TEXT,
+  content TEXT,
+  is_urgent BOOLEAN,
+  created_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
+  total_count BIGINT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH matched AS (
+    SELECT a.*
+    FROM announcements a
+    WHERE (a.expires_at IS NULL OR a.expires_at > now())
+      AND (
+        a.author_id = person_id
+        OR EXISTS (
+          SELECT 1 FROM announcement_audiences aa
+          WHERE aa.announcement_id = a.id
+            AND aa.audience_key = ANY(audience_keys)
+        )
+      )
+  )
+  SELECT
+    m.id, m.author_id, m.author_name, m.author_role, m.announcement_type,
+    m.target_type, m.target_id, m.title, m.content, m.is_urgent,
+    m.created_at, m.expires_at, count(*) OVER() AS total_count
+  FROM matched m
+  ORDER BY m.created_at DESC
+  OFFSET GREATEST(page_offset, 0)
+  LIMIT LEAST(GREATEST(page_limit, 1), 100);
+$$;
+
+CREATE OR REPLACE FUNCTION get_announcement_for_audience(
+  announcement_id UUID,
+  audience_keys TEXT[],
+  person_id TEXT
+)
+RETURNS SETOF announcements
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT a.*
+  FROM announcements a
+  WHERE a.id = announcement_id
+    AND (
+      a.author_id = person_id
+      OR EXISTS (
+        SELECT 1 FROM announcement_audiences aa
+        WHERE aa.announcement_id = a.id
+          AND aa.audience_key = ANY(audience_keys)
+      )
+    )
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION list_announcements_for_audience(TEXT[], TEXT, INT, INT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION get_announcement_for_audience(UUID, TEXT[], TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION list_announcements_for_audience(TEXT[], TEXT, INT, INT) TO service_role;
+GRANT EXECUTE ON FUNCTION get_announcement_for_audience(UUID, TEXT[], TEXT) TO service_role;
+
+-- Realtime must never broadcast announcement rows: postgres_changes payloads
+-- bypass the edge function's audience filter, so every subscriber would receive
+-- every announcement. Clients subscribe to `announcement_signals` instead,
+-- which carries only an id and then refetches through `list-announcements`.
+-- Idempotent; removing a table that is not in the publication is a no-op.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'announcements'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime DROP TABLE announcements;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'announcement_signals'
+     ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE announcement_signals;
+  END IF;
+END $$;

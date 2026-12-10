@@ -133,10 +133,26 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
   };
 }
 
+let lastHandledResponseId: string | null = null;
+
 export function setupNotificationListeners(
   onNotificationReceived?: (notification: Notifications.Notification) => void,
   onNotificationTapped?: (notification: Notifications.Notification, data?: Record<string, unknown>) => void
 ): () => void {
+  const handleTap = (notification: Notifications.Notification) => {
+    const identifier = notification.request.identifier;
+    // A cold-start response can surface through both paths on some platforms.
+    if (identifier && identifier === lastHandledResponseId) return;
+    if (identifier) lastHandledResponseId = identifier;
+
+    const data = notification.request.content.data as Record<string, unknown> | undefined;
+    onNotificationTapped?.(notification, data);
+
+    // Clear the stored response so a later normal launch does not replay the
+    // same navigation.
+    void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+  };
+
   const notificationSubscription = Notifications.addNotificationReceivedListener(
     (notification) => {
       if (__DEV__) console.log("Notification received:", notification.request.identifier);
@@ -146,10 +162,17 @@ export function setupNotificationListeners(
 
   const notificationResponseSubscription = Notifications.addNotificationResponseReceivedListener(
     (response) => {
-      const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-      onNotificationTapped?.(response.notification, data);
+      handleTap(response.notification);
     }
   );
+
+  // A tap that launched the app from a killed state is not delivered to the
+  // response listener above; Expo keeps it as the "last response".
+  void Notifications.getLastNotificationResponseAsync()
+    .then((response) => {
+      if (response) handleTap(response.notification);
+    })
+    .catch(() => {});
 
   return () => {
     notificationSubscription.remove();

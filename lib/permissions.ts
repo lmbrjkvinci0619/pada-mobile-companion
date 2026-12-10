@@ -9,9 +9,14 @@ import { isTeamAdminRole } from "@/lib/roles";
  * (verified 2026-12-09). What the API does expose:
  *
  *  - Site capability: `is_desktop_edit_enabled` / `is_mobile_edit_enabled`,
- *    mapped to `User.isSiteEditor` / `isCoordinator` in `mapPerson`.
+ *    mapped to `User.isSiteEditor` in `mapPerson`. This means "may edit site
+ *    content" and is NOT coordinator authority.
  *  - Nothing at team level. Team roles come from the Supabase `team_members`
  *    mirror (`fetchMyTeamRoles` + `withTeamRoles`), cached by React Query.
+ *
+ * Org-admin and coordinator flags are resolved by the `user-capabilities` edge
+ * function from the service-role-only `app_roles` table and merged onto the
+ * cached profile by the auth store.
  *
  * The server-side check in `supabase/functions/create-announcement` is
  * authoritative; the helpers below only decide which UI a user sees.

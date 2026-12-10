@@ -65,6 +65,13 @@ export interface AuthTokens {
   accessToken: string;
   refreshToken?: string;
   expiresAt: number; // unix timestamp
+  /**
+   * `user` tokens come from a password/refresh grant and identify a person.
+   * `app` tokens come from the client-credentials grant and identify the OAuth
+   * key owner, not the device user. Writes and authenticated screens must
+   * never treat an `app` token as a user session.
+   */
+  scope?: "app" | "user";
 }
 
 export interface Family {

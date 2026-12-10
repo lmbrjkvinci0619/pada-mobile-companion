@@ -74,23 +74,9 @@ serve(async (req) => {
       result?: {
         id?: number | string;
         person_id?: number | string;
-        role?: string;
-        is_admin?: boolean;
-        is_desktop_edit_enabled?: boolean;
-        is_mobile_edit_enabled?: boolean;
-        site_permission?: string;
-        site_permissions?: string[];
-        org_permissions?: string[];
       } | Array<{
         id?: number | string;
         person_id?: number | string;
-        role?: string;
-        is_admin?: boolean;
-        is_desktop_edit_enabled?: boolean;
-        is_mobile_edit_enabled?: boolean;
-        site_permission?: string;
-        site_permissions?: string[];
-        org_permissions?: string[];
       }>;
     };
     const rawPerson = tsData.result;
@@ -105,27 +91,6 @@ serve(async (req) => {
     }
 
     const personId = String(rawPersonId);
-    const sitePermissions = [
-      ...(Array.isArray(person?.site_permissions) ? person.site_permissions : []),
-      ...(person?.site_permission ? [person.site_permission] : []),
-    ];
-    const orgPermissions = Array.isArray(person?.org_permissions) ? person.org_permissions : [];
-    const isOrgAdmin =
-      person?.is_admin === true ||
-      sitePermissions.includes("admin") ||
-      sitePermissions.includes("trusted_admin") ||
-      sitePermissions.includes("lite_admin") ||
-      orgPermissions.includes("admin") ||
-      orgPermissions.includes("trusted_admin");
-    // TopScore does not expose a coordinator permission through the API, but
-    // it does expose whether the person may use the site's editing features.
-    const canEditSite =
-      person?.is_desktop_edit_enabled === true || person?.is_mobile_edit_enabled === true;
-    const isCoordinator =
-      sitePermissions.includes("coordinator") ||
-      sitePermissions.includes("editor") ||
-      canEditSite ||
-      person?.role === "league_admin";
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       return new Response(JSON.stringify({ error: "Function is not configured" }), {
@@ -134,6 +99,16 @@ serve(async (req) => {
       });
     }
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    // Authority is explicit: org-admin/coordinator in `app_roles`, team
+    // authority in the `team_members` mirror. TopScore cannot supply roles.
+    const { data: roleRow } = await supabase
+      .from("app_roles")
+      .select("is_org_admin, is_coordinator")
+      .eq("topscore_person_id", personId)
+      .maybeSingle();
+    const isOrgAdmin = roleRow?.is_org_admin === true;
+    const isCoordinator = roleRow?.is_coordinator === true;
 
     const { data: announcement, error: fetchError } = await supabase
       .from("announcements")
@@ -154,21 +129,16 @@ serve(async (req) => {
       (isCoordinator && announcement.announcement_type !== "pada_org");
 
     if (!canManage && announcement.target_type === "team") {
-      const teamsRes = await fetch(`${TOPSCORE_BASE_URL}/api/teams?person_id=${personId}&per_page=100`, {
-        headers: { Authorization: `Bearer ${topscoreToken}` },
-      });
-      if (teamsRes.ok) {
-        const teamsJson = await teamsRes.json() as {
-          result?: Array<{ id?: number | string; captain_id?: number | string; my_membership?: { role?: string } }>;
-        };
-        const matched = (teamsJson.result ?? []).find((t) => String(t.id) === String(announcement.target_id));
-        if (
-          matched &&
-          (String(matched.captain_id ?? "") === personId ||
-            TEAM_ADMIN_ROLES.has(normalizeTeamRole(matched.my_membership?.role)))
-        ) {
-          canManage = true;
-        }
+      // `/api/teams` carries no `captain_id` or `my_membership` (verified), so
+      // the live API cannot prove team authority. Only the mirror can.
+      const { data: membership } = await supabase
+        .from("team_members")
+        .select("role, teams!inner(topscore_id)")
+        .eq("topscore_person_id", personId)
+        .eq("teams.topscore_id", announcement.target_id)
+        .maybeSingle();
+      if (membership && TEAM_ADMIN_ROLES.has(normalizeTeamRole(membership.role))) {
+        canManage = true;
       }
     }
 
@@ -180,6 +150,9 @@ serve(async (req) => {
     }
 
     if (action === "delete") {
+      // Emit the signal before deleting; the signal keeps its row because the
+      // foreign key is ON DELETE SET NULL.
+      await supabase.from("announcement_signals").insert({ announcement_id: announcementId, kind: "deleted" });
       const { error } = await supabase.from("announcements").delete().eq("id", announcementId);
       if (error) throw error;
     } else if (action === "expire") {
@@ -188,12 +161,14 @@ serve(async (req) => {
         .update({ expires_at: new Date().toISOString() })
         .eq("id", announcementId);
       if (error) throw error;
+      await supabase.from("announcement_signals").insert({ announcement_id: announcementId, kind: "updated" });
     } else if (action === "toggle_urgent") {
       const { error } = await supabase
         .from("announcements")
-        .update({ is_urgent: Boolean(isUrgent) })
+        .update({ is_urgent: isUrgent === true || isUrgent === "true" })
         .eq("id", announcementId);
       if (error) throw error;
+      await supabase.from("announcement_signals").insert({ announcement_id: announcementId, kind: "updated" });
     } else {
       return new Response(JSON.stringify({ error: "Unsupported action" }), {
         status: 400,

@@ -21,10 +21,16 @@ jest.mock("@/constants/config", () => ({
   SUPABASE_ANON_KEY: "anon-key",
 }));
 
+const mockSecureStore = new Map<string, string>();
+
 jest.mock("@/lib/secureStore", () => ({
-  getStoredItem: jest.fn(async () => null),
-  setStoredItem: jest.fn(async () => undefined),
-  deleteStoredItem: jest.fn(async () => undefined),
+  getStoredItem: jest.fn(async (key: string) => mockSecureStore.get(key) ?? null),
+  setStoredItem: jest.fn(async (key: string, value: string) => {
+    mockSecureStore.set(key, value);
+  }),
+  deleteStoredItem: jest.fn(async (key: string) => {
+    mockSecureStore.delete(key);
+  }),
 }));
 
 jest.mock("@/lib/securityAudit", () => ({
@@ -39,8 +45,8 @@ jest.mock("@/lib/securityAudit", () => ({
   },
 }));
 
-import { loginWithCredentials, clearTokens } from "@/services/auth";
-import { getStoredItem, setStoredItem } from "@/lib/secureStore";
+import { loginWithCredentials, clearTokens, getSessionScope, getValidAccessToken } from "@/services/auth";
+import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
 import { clearLoginRateLimit } from "@/lib/validation";
 
 global.fetch = jest.fn();
@@ -65,6 +71,7 @@ const TOKEN_PAYLOAD = {
 beforeEach(async () => {
   fetchMock.mockReset();
   jest.clearAllMocks();
+  mockSecureStore.clear();
   await clearTokens();
   clearLoginRateLimit("user@example.com");
 });
@@ -164,5 +171,47 @@ describe("token broker client", () => {
 
     const readKeys = (getStoredItem as jest.Mock).mock.calls.map(([key]) => key);
     expect(readKeys).not.toContain("padahub_tokens");
+  });
+
+  it("never asks the broker for a client-credentials token", async () => {
+    mockBrokerResponse(TOKEN_PAYLOAD);
+
+    await loginWithCredentials("user@example.com", "secret", false);
+
+    const bodies = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body as string));
+    expect(bodies.every((body) => body.grant_type !== "client_credentials")).toBe(true);
+  });
+
+  it("stores the session with a user scope", async () => {
+    mockBrokerResponse(TOKEN_PAYLOAD);
+
+    await loginWithCredentials("user@example.com", "secret", true);
+
+    const stored = (setStoredItem as jest.Mock).mock.calls.find(
+      ([key]) => key === "padahub_tokens"
+    );
+    expect(stored).toBeDefined();
+    const tokens = JSON.parse(stored[1] as string);
+    expect(tokens.scope).toBe("user");
+    await expect(getSessionScope()).resolves.toBe("user");
+  });
+
+  it("reports no scope when there is no session", async () => {
+    await expect(getSessionScope()).resolves.toBeNull();
+  });
+
+  it("clears a session that cannot be refreshed instead of borrowing another identity", async () => {
+    mockSecureStore.set(
+      "padahub_tokens",
+      JSON.stringify({
+        accessToken: "access-token",
+        expiresAt: Date.now() - 60_000,
+        scope: "user",
+      }),
+    );
+
+    await expect(getValidAccessToken()).resolves.toBeNull();
+    expect(deleteStoredItem).toHaveBeenCalledWith("padahub_tokens");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

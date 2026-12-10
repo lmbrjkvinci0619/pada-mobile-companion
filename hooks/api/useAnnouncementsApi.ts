@@ -23,7 +23,9 @@ export function useAnnouncementSubscription(userId: string | undefined) {
 export function useAnnouncements(userId: string, options?: UseQueryOptions<Announcement[], Error>) {
   return useQuery({
     queryKey: queryKeys.announcements.all(userId || "none"),
-    queryFn: () => announcementsApi.fetchAnnouncements(userId, { limit: 20 }).then((r) => r.data),
+    // The tab badge counts unread items from this list. 20 was too small once a
+    // person had more than a page of history, so use the server's maximum.
+    queryFn: () => announcementsApi.fetchAnnouncements(userId, { limit: 100 }).then((r) => r.data),
     enabled: !!userId,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.announcements,
@@ -45,10 +47,15 @@ export function useAnnouncementsInfinite(userId: string | undefined, pageSize = 
   });
 }
 
-export function useAnnouncement(announcementId: string, options?: UseQueryOptions<Announcement | null, Error>) {
+export function useAnnouncement(
+  announcementId: string,
+  userId?: string,
+  options?: UseQueryOptions<Announcement | null, Error>,
+) {
   return useQuery({
-    queryKey: queryKeys.announcements.byId(announcementId),
-    queryFn: () => announcementsApi.fetchAnnouncementById(announcementId),
+    // Read state is per-user local storage, so the user id belongs in the key.
+    queryKey: [...queryKeys.announcements.byId(announcementId), userId ?? "anonymous"],
+    queryFn: () => announcementsApi.fetchAnnouncementById(announcementId, userId),
     enabled: !!announcementId && announcementId.length > 0,
     retry: DEFAULT_RETRY,
     staleTime: STALE_TIME.announcements,

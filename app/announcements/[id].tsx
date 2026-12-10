@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Alert } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,8 +8,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
-import { useTeams, useAnnouncement, useMarkAnnouncementRead } from "@/hooks/useApi";
+import { useTeams, useAnnouncement, useMarkAnnouncementRead, useMyTeamRoles } from "@/hooks/useApi";
 import { canManageAnnouncement } from "@/lib/permissions";
+import { withTeamRoles } from "@/lib/roles";
 import { manageAnnouncement } from "@/services/announcements";
 import { queryKeys } from "@/lib/queryKeys";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
@@ -42,7 +43,10 @@ export default function AnnouncementDetail() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, perPage: 100, active: true });
-  const { data: announcement, isLoading, isError } = useAnnouncement(id ?? "");
+  const { data: teamRoles = {} } = useMyTeamRoles(user?.id);
+  // Team authority comes from the Supabase mirror, not from TopScore.
+  const teamsWithRoles = useMemo(() => withTeamRoles(myTeams, teamRoles), [myTeams, teamRoles]);
+  const { data: announcement, isLoading, isError } = useAnnouncement(id ?? "", user?.id);
   const markRead = useMarkAnnouncementRead(user?.id ?? "");
   const [isManaging, setIsManaging] = useState(false);
 
@@ -79,7 +83,7 @@ export default function AnnouncementDetail() {
   const accent = accentFor(announcement.announcementType, colors);
   const typeLabel = TYPE_LABEL[announcement.announcementType] ?? "League";
   const isExpired = announcement.expiresAt && isPast(new Date(announcement.expiresAt));
-  const canManage = canManageAnnouncement(announcement, user, myTeams);
+  const canManage = canManageAnnouncement(announcement, user, teamsWithRoles);
 
   const handleToggleUrgent = async () => {
     if (!user?.id) return;
@@ -88,7 +92,10 @@ export default function AnnouncementDetail() {
     const ok = await manageAnnouncement(announcement.id, "toggle_urgent", nextUrgent);
     setIsManaging(false);
     if (ok) {
-      queryClient.setQueryData(queryKeys.announcements.byId(announcement.id), { ...announcement, isUrgent: nextUrgent });
+      queryClient.setQueryData(
+        [...queryKeys.announcements.byId(announcement.id), user.id],
+        { ...announcement, isUrgent: nextUrgent },
+      );
       void queryClient.invalidateQueries({ queryKey: ["announcements"] });
     } else {
       Alert.alert("Error", "Unable to update announcement urgency.");

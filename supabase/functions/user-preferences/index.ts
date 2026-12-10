@@ -193,9 +193,23 @@ serve(async (req) => {
         return jsonResponse({ error: parsed.error }, 400);
       }
 
+      // A PostgREST upsert writes every column it receives and fills the rest
+      // with column defaults, so a partial update would silently reset the
+      // preferences the caller did not touch. Merge onto the stored row first.
+      const { data: existing, error: readError } = await supabase
+        .from("user_preferences")
+        .select("*")
+        .eq("topscore_person_id", topscore_person_id)
+        .maybeSingle();
+      if (readError) {
+        console.error("user-preferences read failed:", readError.message);
+        return jsonResponse({ error: "Failed to save preferences" }, 500);
+      }
+
       const upsertData = {
-        topscore_person_id,
+        ...(existing ?? {}),
         ...parsed.prefs,
+        topscore_person_id,
         updated_at: new Date().toISOString(),
       };
 

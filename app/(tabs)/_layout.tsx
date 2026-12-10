@@ -7,7 +7,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements, useAnnouncementSubscription } from "@/hooks/useApi";
-import { filterAnnouncementsByPreferences } from "@/lib/alerts";
 import {
   registerForPushNotificationsAsync,
   setupNotificationListeners,
@@ -95,13 +94,9 @@ export default function TabsLayout() {
     );
   }, [isAuthenticated, user?.id, queryClient]);
 
-  const visibleAnnouncements = useMemo(
-    () => filterAnnouncementsByPreferences(announcements, notifications),
-    [announcements, notifications],
-  );
   const unreadCount = useMemo(
-    () => visibleAnnouncements.filter((a) => !a.isRead).length,
-    [visibleAnnouncements],
+    () => announcements.filter((a) => !a.isRead).length,
+    [announcements],
   );
 
   const renderHomeIcon = useCallback(

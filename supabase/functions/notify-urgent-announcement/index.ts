@@ -83,17 +83,41 @@ async function getTopScoreToken(authorToken?: string): Promise<string | null> {
 }
 
 function extractPersonId(row: Record<string, unknown>): string | null {
+  // `/api/registrations` has not been observed with a live coordinator token,
+  // so accept the documented shapes only. `row.id` is the registration id, not
+  // a person id - using it would notify the wrong people.
+  const person = row.Person as Record<string, unknown> | undefined;
+  const nested = row.person as Record<string, unknown> | undefined;
+  const registration = row.registration as Record<string, unknown> | undefined;
   const candidates = [
     row.person_id,
-    (row.person as Record<string, unknown> | undefined)?.id,
-    (row.person as Record<string, unknown> | undefined)?.person_id,
-    (row.registration as Record<string, unknown> | undefined)?.person_id,
-    row.id,
+    person?.id,
+    person?.person_id,
+    nested?.id,
+    nested?.person_id,
+    registration?.person_id,
   ];
   for (const c of candidates) {
     if (c !== undefined && c !== null && String(c).length > 0) return String(c);
   }
   return null;
+}
+
+/** Announcement/push bodies are plain text; never forward markup tags. */
+function toPlainText(input: unknown): string {
+  if (typeof input !== "string") return "";
+  return input
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Registered person ids for an event (coordinator/admin token required). */
@@ -169,14 +193,22 @@ async function teamsForEvent(eventId: string, token: string): Promise<string[]> 
 }
 
 async function eventsForTeam(teamId: string, token: string): Promise<string[]> {
-  const data = await tsGet(`/api/games?team_id=${encodeURIComponent(teamId)}&per_page=100&order_by=start_date%20desc`, token);
-  const games = Array.isArray(data?.result) ? data.result : [];
-  // Most recent distinct event ids, newest first.
+  // Page through every game instead of taking the most recent N ordered by
+  // date. A busy team can have many games in one recent event, which used to
+  // crowd out its other active events and drop part of the audience.
   const seen = new Set<string>();
-  for (const g of games) {
-    const id = g?.event_id;
-    if (id !== undefined && id !== null) seen.add(String(id));
-    if (seen.size >= MAX_EVENTS_PER_RESOLUTION) break;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const data = await tsGet(
+      `/api/games?team_id=${encodeURIComponent(teamId)}&per_page=100&page=${page}`,
+      token,
+    );
+    const games = Array.isArray(data?.result) ? data.result : [];
+    for (const g of games) {
+      const id = g?.event_id;
+      if (id !== undefined && id !== null) seen.add(String(id));
+      if (seen.size >= MAX_EVENTS_PER_RESOLUTION) return [...seen];
+    }
+    if (games.length < 100) break;
   }
   return [...seen];
 }
@@ -271,15 +303,34 @@ async function resolveRecipientIds(
   // Primary source of truth: the live TopScore API (same data the app renders).
   // Falls back to the Supabase team_members mirror if TopScore is unreachable
   // or credentials are not configured.
+  let topScoreFailed = false;
   if (targetType !== "league" || targetId !== "pada-global") {
     try {
       const fromTopScore = await resolveViaTopScore(targetType, targetId, authorToken);
-      if (fromTopScore && fromTopScore.length > 0) return fromTopScore;
-      if (fromTopScore) console.warn(`TopScore resolution returned 0 recipients for ${targetType}:${targetId}; trying Supabase fallback`);
+      // An empty array is a real answer ("nobody is registered"), not a
+      // failure. Falling back to the mirror in that case notified every user
+      // in every team for a league/division post.
+      if (fromTopScore !== null) return fromTopScore;
+      topScoreFailed = true;
     } catch (err) {
+      topScoreFailed = true;
       console.error("TopScore recipient resolution failed, falling back to Supabase:", err);
     }
   }
+
+  if (targetType === "league" && targetId === "pada-global") {
+    // Org-wide announcement: every registered device.
+    const { data, error } = await supabase
+      .from("user_push_tokens")
+      .select("topscore_person_id");
+    if (error) throw new Error(`Failed to fetch recipients: ${error.message}`);
+    return [...new Set((data ?? []).map((m: { topscore_person_id: string }) => m.topscore_person_id))];
+  }
+
+  // Mirror fallbacks are safe only when the target itself scopes the rows.
+  // For a league event the mirror has no event linkage, and returning every
+  // team member would notify people outside the league.
+  if (!topScoreFailed) return [];
 
   if (targetType === "team" && targetId) {
     // target_id is the TopScore team id, stored on teams.topscore_id —
@@ -297,21 +348,6 @@ async function resolveRecipientIds(
       .select("topscore_person_id, teams!inner(division)")
       .eq("teams.division", targetId);
     if (error) throw new Error(`Failed to fetch division members: ${error.message}`);
-    return [...new Set((data ?? []).map((m: { topscore_person_id: string }) => m.topscore_person_id))];
-  }
-  if (targetType === "league") {
-    if (targetId === "pada-global") {
-      // Org-wide announcement: every registered device.
-      const { data, error } = await supabase
-        .from("user_push_tokens")
-        .select("topscore_person_id");
-      if (error) throw new Error(`Failed to fetch recipients: ${error.message}`);
-      return [...new Set((data ?? []).map((m: { topscore_person_id: string }) => m.topscore_person_id))];
-    }
-    const { data, error } = await supabase
-      .from("team_members")
-      .select("topscore_person_id");
-    if (error) throw new Error(`Failed to fetch league members: ${error.message}`);
     return [...new Set((data ?? []).map((m: { topscore_person_id: string }) => m.topscore_person_id))];
   }
   return [];
@@ -369,6 +405,15 @@ serve(async (req) => {
       });
     }
 
+    // Defense in depth: this function sends immediate pushes, and the app's
+    // composer promises that only urgent posts do that. Never push a normal
+    // announcement even if a caller invokes the function directly.
+    if (announcement.is_urgent !== true) {
+      return new Response(JSON.stringify({ message: "Not urgent, no push sent", notified: 0 }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     const targetType = announcement.target_type;
     const targetId = announcement.target_id;
     const announcementType = announcement.announcement_type;
@@ -407,7 +452,7 @@ serve(async (req) => {
     for (let i = 0; i < userIdsWithTokens.length; i += IN_CHUNK) {
       const { data, error: prefsError } = await supabase
         .from("user_preferences")
-        .select("topscore_person_id, push_enabled, quiet_hours_start, quiet_hours_end, quiet_hours_timezone, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
+        .select("topscore_person_id, push_enabled, announcements_enabled, notification_timing, quiet_hours_start, quiet_hours_end, quiet_hours_timezone, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
         .in("topscore_person_id", userIdsWithTokens.slice(i, i + IN_CHUNK));
       if (prefsError) {
         throw new Error(`Failed to fetch user preferences: ${prefsError.message}`);
@@ -440,6 +485,12 @@ serve(async (req) => {
 
       // No preferences row means the user never opted out — default to enabled.
       if (pref && pref.push_enabled === false) continue;
+      // `announcements_enabled` is the master switch the settings screen shows.
+      if (pref && pref.announcements_enabled === false) continue;
+      // Only immediate delivery is implemented. A user who selected batched or
+      // digest must not receive an immediate push; their feed still updates.
+      const timing = typeof pref?.notification_timing === "string" ? pref.notification_timing : "immediate";
+      if (timing !== "immediate") continue;
       if (announcementType === "game" && pref?.game_announcements_enabled === false) continue;
       if (announcementType === "league_longterm" && pref?.league_announcements_enabled === false) continue;
       if (announcementType === "pada_org" && pref?.pada_org_announcements_enabled === false) continue;
@@ -463,14 +514,15 @@ serve(async (req) => {
       });
     }
 
+    const plainBody = toPlainText(announcement.content);
     const messages = enabledTokens.map((t) => ({
       to: t.push_token,
       sound: "default",
-      title: announcement.is_urgent ? `🚨 ${announcement.title}` : announcement.title,
-      body: String(announcement.content ?? "").slice(0, 200),
+      title: `🚨 ${toPlainText(announcement.title)}`,
+      body: plainBody.slice(0, 200),
       data: { announcementId: announcement.id, type: announcementType },
-      channelId: announcement.is_urgent ? "urgent" : "default",
-      priority: announcement.is_urgent ? "high" : "default",
+      channelId: "urgent",
+      priority: "high",
     }));
 
     if (!EXPO_ACCESS_TOKEN) {

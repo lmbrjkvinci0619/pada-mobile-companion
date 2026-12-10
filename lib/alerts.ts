@@ -1,6 +1,6 @@
 import { format, differenceInCalendarDays } from "date-fns";
 import type { Href } from "expo-router";
-import type { Announcement, Event, NotificationPreferences } from "@/types";
+import type { Event, NotificationPreferences } from "@/types";
 import { parseApiDate } from "@/lib/dateUtils";
 
 export interface PadaAlert {
@@ -95,25 +95,6 @@ export function buildPadaAlerts(
   return alerts.sort((a, b) => {
     if (a.isUrgent !== b.isUrgent) return a.isUrgent ? -1 : 1;
     return (b.timestamp ?? "").localeCompare(a.timestamp ?? "");
-  });
-}
-
-export function filterAnnouncementsByPreferences(
-  announcements: Announcement[],
-  prefs: NotificationPreferences,
-): Announcement[] {
-  if (!prefs.announcementsEnabled) return [];
-  return announcements.filter((ann) => {
-    switch (ann.announcementType) {
-      case "league_longterm":
-        return prefs.leagueAnnouncementsEnabled;
-      case "game":
-        return prefs.gameAnnouncementsEnabled;
-      case "pada_org":
-        return prefs.padaOrgAnnouncementsEnabled;
-      default:
-        return true;
-    }
   });
 }
 

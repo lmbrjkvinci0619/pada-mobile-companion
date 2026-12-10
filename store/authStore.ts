@@ -9,6 +9,7 @@ import {
   loginWithCredentials,
 } from "@/services/auth";
 import { fetchCurrentUser } from "@/services/topscore";
+import { fetchUserCapabilities, applyCapabilitiesToUser, fetchResolvedTeamRoles } from "@/services/capabilities";
 import { queryClient } from "@/lib/queryClient";
 import { clearCache as clearApiCache, setCacheUserContext } from "@/lib/apiClient";
 import { clearLoginRateLimit } from "@/lib/validation";
@@ -42,6 +43,34 @@ interface AuthState {
 
 let initializeRunId = 0;
 
+/**
+ * Refresh server-derived capabilities (org admin, coordinator) and merge them
+ * onto the cached profile. The TopScore profile payload itself carries no
+ * permission names, so these flags can only come from the capability endpoint.
+ */
+async function refreshCapabilities(user: User): Promise<void> {
+  try {
+    const capabilities = await fetchUserCapabilities();
+    if (!capabilities) return;
+    const updated: User = {
+      ...user,
+      isAdmin: capabilities.isOrgAdmin || user.isAdmin,
+      isCoordinator: capabilities.isCoordinator || user.isCoordinator,
+    };
+    await saveUser(updated);
+    useAuthStore.setState((state) =>
+      state.user?.id === updated.id ? { user: updated } : {},
+    );
+    if (capabilities.isOrgAdmin || capabilities.isCoordinator) {
+      // Staff seed the team-role mirror on login so captains can post without
+      // needing coordinator API access of their own.
+      void fetchResolvedTeamRoles();
+    }
+  } catch {
+    // Capability refresh is best-effort; the server remains authoritative.
+  }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
@@ -71,6 +100,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (isStale()) return;
 
         if (tokens) {
+          if (tokens.scope === "app") {
+            // A client-credentials token identifies the OAuth key owner, not
+            // this device's user. Wipe it so no API call keeps running as the
+            // key owner, then leave the device signed out.
+            await clearTokens();
+            set({
+              user: null,
+              isAuthenticated: false,
+              isLoading: false,
+              biometricAvailable,
+              biometricEnabled,
+            });
+            return;
+          }
           if (cachedUser && cachedUser.id && cachedUser.id !== "undefined") {
             const previousContext = useAuthStore.getState().user?.id ?? null;
             if (previousContext && previousContext !== cachedUser.id) {
@@ -85,14 +128,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               biometricAvailable,
               biometricEnabled
             });
+            void refreshCapabilities(cachedUser);
           } else {
             try {
               const freshUser = await fetchCurrentUser();
               if (isStale()) return;
-              await saveUser(freshUser);
-              setCacheUserContext(freshUser.id);
+              const userWithCapabilities = await applyCapabilitiesToUser(freshUser);
+              await saveUser(userWithCapabilities);
+              setCacheUserContext(userWithCapabilities.id);
               set({
-                user: freshUser,
+                user: userWithCapabilities,
                 isAuthenticated: true,
                 isLoading: false,
                 biometricAvailable,
@@ -145,7 +190,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return false;
       }
 
-      const user = await fetchCurrentUser();
+      const user = await applyCapabilitiesToUser(await fetchCurrentUser());
       if (previousContext && previousContext !== user.id) {
         queryClient.clear();
         clearApiCache();
@@ -169,6 +214,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     const userId = get().user?.id;
     const userEmail = get().user?.email;
+    if (userId) {
+      // Unregister before the tokens are cleared: the edge function needs the
+      // caller's TopScore token to prove ownership of the push token.
+      await unregisterAllPushTokensForUser(userId).catch(() => {});
+    }
     await clearTokens();
     await queryClient.clear();
     clearApiCache();
@@ -178,16 +228,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (userEmail) {
       clearLoginRateLimit(userEmail.toLowerCase());
     }
-    if (userId) {
-      unregisterAllPushTokensForUser(userId).catch(() => {});
-    }
   },
 
   setError: (msg) => set({ error: msg }),
 
   refreshUser: async () => {
     try {
-      const user = await fetchCurrentUser();
+      const user = await applyCapabilitiesToUser(await fetchCurrentUser());
       await saveUser(user);
       set({ user });
     } catch {
