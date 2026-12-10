@@ -90,7 +90,7 @@ export function formatLocationAddress(loc?: Location | null): string {
   const parts: string[] = [];
 
   for (const raw of [loc.address, loc.city, loc.state, loc.zip]) {
-    const val = raw?.trim();
+    const val = raw == null ? "" : String(raw).trim();
     if (!val) continue;
     const key = val.toLowerCase();
     if (seen.has(key)) continue;

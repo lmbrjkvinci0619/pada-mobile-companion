@@ -145,7 +145,7 @@ export function mapLocation(data: ApiLocation | null | undefined): Location | un
     address: address || (data.formatted_address ?? ""),
     city: data.city ?? data.locality ?? "",
     state: data.state ?? data.region ?? undefined,
-    zip: data.zip ?? data.postal_code ?? undefined,
+    zip: toOptionalString(data.zip ?? data.postal_code),
     latitude: data.latitude,
     longitude: data.longitude,
     fieldCount: data.field_count,
@@ -158,6 +158,12 @@ function toFiniteNumber(val: number | string | null | undefined): number | undef
   if (val == null || val === "") return undefined;
   const num = typeof val === "number" ? val : Number(val);
   return Number.isFinite(num) ? num : undefined;
+}
+
+/** TopScore sends some location parts (e.g. postal_code) as numbers. */
+function toOptionalString(val: string | number | null | undefined): string | undefined {
+  if (val == null || val === "") return undefined;
+  return String(val);
 }
 
 export function mapFieldLocation(data: ApiField | null | undefined): Location | undefined {
@@ -178,7 +184,7 @@ export function mapFieldLocation(data: ApiField | null | undefined): Location | 
     address: directAddress || embedded?.address || data.formatted_address || "",
     city: data.city ?? data.locality ?? embedded?.city ?? "",
     state: data.state ?? data.region ?? embedded?.state ?? undefined,
-    zip: data.zip ?? data.postal_code ?? embedded?.zip ?? undefined,
+    zip: toOptionalString(data.zip ?? data.postal_code) ?? embedded?.zip,
     latitude,
     longitude,
     notes: data.notes ?? embedded?.notes,
