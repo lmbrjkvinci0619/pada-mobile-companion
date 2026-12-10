@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { setAuthExpiredHandler } from "@/lib/apiClient";
+import { reportError, initCrashReporting } from "@/lib/crashReporting";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
 import { LoaderBar } from "@/components/ui/LoaderBar";
@@ -51,7 +52,7 @@ function logErrorToStorage(error: Error, context?: string): void {
   };
   errorLog.push(entry);
   if (errorLog.length > 50) errorLog.shift();
-  if (__DEV__) console.error("Error logged:", entry);
+  reportError(error, context);
 }
 
 interface ErrorBoundaryState {
@@ -144,6 +145,21 @@ export default function RootLayout() {
   useEffect(() => {
     setAuthExpiredHandler(() => useAuthStore.getState().handleAuthExpired());
     return () => setAuthExpiredHandler(null);
+  }, []);
+
+  useEffect(() => {
+    void initCrashReporting();
+    // React Native installs this global hook itself; chaining keeps its default
+    // behaviour (and any tool already hooked) while journalling the error.
+    const errorUtils = (globalThis as { ErrorUtils?: { getGlobalHandler?: () => (e: Error, isFatal?: boolean) => void; setGlobalHandler?: (h: (e: Error, isFatal?: boolean) => void) => void } }).ErrorUtils;
+    const previous = errorUtils?.getGlobalHandler?.();
+    errorUtils?.setGlobalHandler?.((error, isFatal) => {
+      reportError(error, isFatal ? "fatal" : "uncaught");
+      previous?.(error, isFatal);
+    });
+    return () => {
+      if (previous) errorUtils?.setGlobalHandler?.(previous);
+    };
   }, []);
 
   useEffect(() => {
