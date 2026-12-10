@@ -194,7 +194,9 @@ export function handleErrorStrategy(error: unknown): void {
 
   switch (strategy) {
   case RecoveryStrategy.LOGOUT:
-    import("@/store/authStore").then(({ useAuthStore }) => useAuthStore.getState().logout()).catch(() => {});
+    import("@/store/authStore")
+      .then(({ useAuthStore }) => useAuthStore.getState().handleAuthExpired())
+      .catch(() => {});
     break;
   case RecoveryStrategy.REFRESH_TOKEN:
     break;

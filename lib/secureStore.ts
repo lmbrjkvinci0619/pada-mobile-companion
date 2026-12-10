@@ -10,6 +10,11 @@ import * as SecureStore from "expo-secure-store";
  * Keychain / Keystore backed store.
  */
 
+export type SecureStoreItemOptions = Pick<
+  SecureStore.SecureStoreOptions,
+  "requireAuthentication" | "authenticationPrompt"
+>;
+
 const memoryFallback = new Map<string, string>();
 
 function webStorage(): Storage | null {
@@ -22,8 +27,13 @@ function webStorage(): Storage | null {
   }
 }
 
-export async function getStoredItem(key: string): Promise<string | null> {
+export async function getStoredItem(
+  key: string,
+  options?: SecureStoreItemOptions,
+): Promise<string | null> {
   if (Platform.OS === "web") {
+    // Never read a biometric-gated secret from localStorage.
+    if (options?.requireAuthentication) return null;
     const storage = webStorage();
     if (!storage) return memoryFallback.get(key) ?? null;
     try {
@@ -32,11 +42,17 @@ export async function getStoredItem(key: string): Promise<string | null> {
       return memoryFallback.get(key) ?? null;
     }
   }
-  return SecureStore.getItemAsync(key);
+  return SecureStore.getItemAsync(key, options);
 }
 
-export async function setStoredItem(key: string, value: string): Promise<void> {
+export async function setStoredItem(
+  key: string,
+  value: string,
+  options?: SecureStoreItemOptions,
+): Promise<void> {
   if (Platform.OS === "web") {
+    // Never persist a biometric-gated secret in localStorage.
+    if (options?.requireAuthentication) return;
     const storage = webStorage();
     memoryFallback.set(key, value);
     try {
@@ -46,15 +62,14 @@ export async function setStoredItem(key: string, value: string): Promise<void> {
     }
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+  await SecureStore.setItemAsync(key, value, options);
 }
 
 export async function deleteStoredItem(key: string): Promise<void> {
   if (Platform.OS === "web") {
-    const storage = webStorage();
     memoryFallback.delete(key);
     try {
-      storage?.removeItem(key);
+      webStorage()?.removeItem(key);
     } catch {
       // Ignore — the item is already gone from the in-memory copy.
     }

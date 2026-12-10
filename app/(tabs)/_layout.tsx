@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements, useAnnouncementSubscription } from "@/hooks/useApi";
+import { useSessionRefresh } from "@/hooks/useSessionRefresh";
 import {
   registerForPushNotificationsAsync,
   setupNotificationListeners,
@@ -51,6 +52,7 @@ function iconColor(color: ColorValue): string | NativeColorValue | undefined {
 
 export default function TabsLayout() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
+  useSessionRefresh();
   const { notifications, loadPreferences } = useSettingsStore();
   const queryClient = useQueryClient();
   const { data: announcements = [] } = useAnnouncements(user?.id || "");

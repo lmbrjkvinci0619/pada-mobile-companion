@@ -10,7 +10,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "org.pada.padahub",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "PADA Buddy uses Face ID to keep you signed in without retyping your password.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,7 +27,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "PADA Buddy uses Face ID to keep you signed in without retyping your password."
+        }
+      ],
       "@react-native-async-storage/expo-with-async-storage",
       [
         "expo-splash-screen",

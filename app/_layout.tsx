@@ -8,6 +8,7 @@ import { View, TouchableOpacity, StatusBar, useColorScheme } from "react-native"
 import { useAuthStore } from "@/store/authStore";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
+import { setAuthExpiredHandler } from "@/lib/apiClient";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
 import { LoaderBar } from "@/components/ui/LoaderBar";
@@ -139,6 +140,11 @@ export default function RootLayout() {
 
   const { initialize, isLoading: authLoading } = useAuthStore();
   const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    setAuthExpiredHandler(() => useAuthStore.getState().handleAuthExpired());
+    return () => setAuthExpiredHandler(null);
+  }, []);
 
   useEffect(() => {
     if (!fontsSettled) return;
