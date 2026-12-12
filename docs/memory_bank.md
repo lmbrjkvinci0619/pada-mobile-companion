@@ -120,11 +120,7 @@ shipped in the app bundle.
 ---
 
 ## 10. Announcement Service (`services/announcements.ts`)
-- **Local hide state** stored in `AsyncStorage` (`hidden_announcements`). Functions: `hideAnnouncement`, `unhideAnnouncement`, `isAnnouncementHidden`, `clearHiddenAnnouncements`.
-- **Fetching** (`fetchAnnouncements(userId)`) queries the `announcements` table with:
-  - Visibility filter (`expires_at` null or future)
-  - Target filter (league/division/team based on the user’s teams)
-  - Excludes hidden IDs.
+- **Fetching** (`fetchAnnouncements(userId)`) goes through the `list-announcements` edge function, which applies the audience and expiry filters server-side.
   The read-receipt join was removed — `announcement_reads` has no world-readable RLS policy.
 - Returns pagination‑compatible object with `data` array and `pagination` meta.
 - **Mark read** – upserts a row in `announcement_reads`.
@@ -159,9 +155,9 @@ shipped in the app bundle.
 2. **notify-urgent-announcement** (`supabase/functions/notify-urgent-announcement/index.ts`)
    - Receives the newly created announcement record.
    - Resolves target users (team members, division members, league‑wide) via joins.
-   - Reads notification preferences & quiet‑hour settings.
+   - Reads notification preferences (push master switch and per-type toggles).
    - Sends push notifications via Expo push service using `EXPO_ACCESS_TOKEN`.
-   - Computes badge count based on unread announcements.
+   - Deduplicates device tokens and removes dead `DeviceNotRegistered` tokens.
 
 ---
 
@@ -296,7 +292,7 @@ shipped in the app bundle.
 | `lib/apiClient.ts` | HTTP client with caching, retry, token injection, mock‑mode guard. |
 | `hooks/useApi.ts` | TanStack Query hooks for all TopScore data queries. |
 | `hooks/useMutations.ts` | Mutations for announcements (create, mark read). |
-| `services/announcements.ts` | Announcement CRUD, hidden‑announcement handling, push token sync, preference sync. |
+| `services/announcements.ts` | Announcement CRUD, push token sync, preference sync. |
 | `services/notifications.ts` | Push permission flow, channel setup, token registration, local scheduling. |
 | `supabase/schema.sql` | Database tables & RLS policies for chat, announcements, preferences. |
 | `supabase/functions/create-announcement/index.ts` | Edge function to create announcements with auth checks. |

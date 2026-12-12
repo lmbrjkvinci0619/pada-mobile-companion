@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useTeams } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
+import { useMarkInteractive } from "@/lib/observability";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/Page";
@@ -104,6 +105,8 @@ export default function TeamsScreen() {
   });
   const [refreshing, setRefreshing] = useState(false);
   const colors = useColors();
+
+  useMarkInteractive(!isLoading);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

@@ -65,6 +65,38 @@ jest.mock('expo-router', () => ({
   Stack: ({ children }) => children,
 }));
 
+// Mock Expo Observe (native module + integrations)
+jest.mock('expo-observe', () => {
+  const Observe = {
+    configure: jest.fn(),
+    logEvent: jest.fn(),
+    reportError: jest.fn(),
+    dispatchEvents: jest.fn().mockResolvedValue(undefined),
+    setGlobalAttributes: jest.fn(),
+    markInteractive: jest.fn(),
+    clientId: null,
+  };
+  const ObserveRoot = function ({ children }) {
+    return children;
+  };
+  ObserveRoot.wrap = function (Component) {
+    return Component;
+  };
+  return {
+    Observe,
+    ObserveRoot,
+    ObserveErrorBoundary: function ({ children }) {
+      return children;
+    },
+    ObserveInteractiveMarker: function () {
+      return null;
+    },
+    useObserve: function () {
+      return { markInteractive: Observe.markInteractive };
+    },
+  };
+});
+
 // Mock Reanimated
 jest.mock('react-native-reanimated', () => {
   const Reanimated = require('react-native-reanimated/mock');

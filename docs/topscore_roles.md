@@ -1,6 +1,7 @@
 # TopScore roles and permissions
 
-Verified against the live API on **2026-12-09**; see
+Verified against the live API on **2026-12-09** and re-verified **2026-12-11**
+(unauthenticated re-probe; 140 documented endpoints, surface unchanged); see
 [`docs/api/`](./api/) for the raw probe and [`docs/topscore_api.md`](./topscore_api.md)
 for the endpoint reference.
 
@@ -54,6 +55,30 @@ Role groups (`lib/roles.ts`):
 `TEAM_ROLE_PRIORITY` ranks roles so a member with several roles resolves to the
 highest-authority one.
 
+## Team role groupings (TopScore's own definitions)
+
+From the TopScore admin UI copy (`TopScore API User Information and
+Role-Based Access Control.txt`, §"Role Descriptions"). These are product
+concepts; the API exposes the same names only as filter values. Eight
+participant roles:
+
+| Group | Roles | Meaning |
+|-------|-------|---------|
+| Team Admin | Captain, Coach, Assistant Coach, Admin | May edit the team and the team's registrations |
+| Playing | Player, Captain | Counted against roster limits |
+| Coach | Coach, Assistant Coach | Labelled "coach" on the roster list; not counted against roster limits |
+| No special permissions | Chaperone, Volunteer, Staff | No extra privileges on the website |
+
+Captain appears in both the team-admin and playing groups — captains manage
+the team and count toward the roster. The API filter vocabulary additionally
+accepts `coordinator`, `spirit captain`, and `sub`, which are not among the
+eight participant roles.
+
+TopScore also expects roles to be checked on app load rather than cached
+indefinitely ("roles can change quickly"). The app honors this by re-seeding
+`team_members` / `app_roles` from the caller's own API return at every login
+(`sync-my-roles`).
+
 ## What the API actually returns
 
 | Endpoint | Role? | Notes |
@@ -84,18 +109,22 @@ but must not be relied on.
 
 ## Site permission levels (TopScore UI concepts)
 
-The TopScore admin UI defines these levels. The API does not expose their
-names, so they are informational only:
+The TopScore admin UI defines these levels (detailed in `TopScore API User
+Information and Role-Based Access Control.txt`, §"Permission Levels"). The API
+does not expose their names, so they are informational only:
 
 | Level | Can do |
 |-------|--------|
-| Account Holder | billing and account ownership |
-| Editor | edit site content (maps to the edit flags) |
-| Score Reporter | report scores |
-| Coordinator | run leagues/events, read registrations |
-| Lite Admin | limited admin |
-| Admin | full site admin |
-| Trusted Admin | full admin including financials |
+| Account Holder | Email/password stored in the system; no special privileges (nearly everyone) |
+| Editor | Everything an Account Holder can do, plus editing site content (blog posts, pages, images). Cannot edit event pages unless marked Coordinator of that event |
+| Score Reporter | Can view and report game results as if they were an event coordinator |
+| Coordinator | Manage and edit all aspects of the events they are specified as Coordinator of; manage media they uploaded. Cannot edit financial transactions or issue refunds |
+| Lite Admin | Edit any content on pages, add/edit events, manage and view people, create mailing lists, nearly everything else on a site. Cannot edit financial transactions or issue refunds; barred from other sensitive financial actions |
+| Admin | Everything Lite Admins can, plus issue refunds. Cannot update the financial settings of a site |
+| Trusted Admin | Everything above, plus change/edit/view all financial transactions, issue refunds, and update the financial settings of a site |
+
+Organization-level permissions (Admin/Trusted Admin) can be assigned across all
+sites in an organization via Admin > Settings > Organization.
 
 ## How PadaHub decides who can post an announcement
 
@@ -175,29 +204,63 @@ CREATE TABLE team_members (
 - `role` is free text; normalize with `normalizeTeamRole` before comparing.
 - The default `'member'` is not a TopScore role and is ignored by role checks.
 - The table is publicly readable (RLS), writes happen through edge functions.
+- Each login self-seeds the caller's own rows via the `sync-my-roles` edge
+  function, so a user's own team roles are available without staff action.
+  `sync-team-members` remains for whole-org refreshes by staff.
 
 ## Staff role allowlist
 
-TopScore exposes no org-admin or coordinator name, so both are stored
-explicitly:
+TopScore exposes no org-admin or coordinator name, so both live in the
+service-role-only `app_roles` table. Every row carries a `source` column:
+
+- `source = 'manual'` (default) — written by an operator (SQL editor). The
+  self-seeder never modifies manual rows, in either direction.
+- `source = 'api-seed'` — written by the `sync-my-roles` edge function from the
+  caller's own API return at login; refreshed (and revoked) on every login.
 
 ```sql
 CREATE TABLE app_roles (
   topscore_person_id TEXT PRIMARY KEY,
   is_org_admin BOOLEAN NOT NULL DEFAULT FALSE,
   is_coordinator BOOLEAN NOT NULL DEFAULT FALSE,
+  source TEXT NOT NULL DEFAULT 'manual',
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```
 
-- Service-role only: no anon/authenticated policies. An operator seeds it (SQL
-  editor or a trusted job); clients only read it through edge functions.
+### How `sync-my-roles` derives roles (verified live 2026-12-10)
+
+- `GET /api/teams?person_id=<me>&registration_role=<role>` filters teams by the
+  caller's registration role for that team. The role is **not** a returned
+  field — you must probe per role with the TopScore role vocabulary
+  (`assistant coach` with a space). Verified against a live account: the filter
+  is enforced server-side (0 vs 23 rows for non-match vs match).
+- `/api/registrations` returns `403 Coordinators and admins only.` for regular
+  users (verified); a coordinator/admin token is expected to get 200. The
+  function uses one probe read as a weak oracle that can only *grant*
+  coordinator, never revoke it.
+- `/api/persons/me` returns no role or permission fields at all;
+  `is_desktop_edit_enabled` only means "may edit site content" and is ignored.
+
+Mapping:
+
+| Probe finds | Effect (on `api-seed` rows only) |
+|---|---|
+| `registration_role=coordinator` | `is_coordinator = true` |
+| `registration_role=admin` | `is_org_admin = true` **and** `is_coordinator = true`; also stored as a team role |
+| `registration_role=captain` / `coach` / `assistant coach` | rows in `team_members` for the caller (normalized `assistant_coach` etc.) |
+
+A person may hold several roles at once (e.g. coordinator for an event and
+captain of a team); each probe is independent, so all of them are picked up.
+Team-role rows the caller no longer holds are deleted, but only when every
+probe succeeded; on any probe failure nothing destructive runs. `teams` rows
+are also upserted from the caller's `/api/teams` response.
+
 - `user-capabilities` returns `is_org_admin`, `is_coordinator`, the site edit
   capability, and (on request) the caller's mirrored team roles.
-- `sync-team-members` refreshes `teams` / `team_members` from
-  `/api/registrations`. Only a coordinator/admin token can read registrations,
-  so a captain's own role is only available once a staff member has seeded the
-  mirror.
+- `sync-team-members` remains for whole-org refreshes from
+  `/api/registrations` (staff token required); regular users no longer depend
+  on it — their own rows self-seed at login.
 
 ## Verifying against a real user
 
@@ -231,3 +294,45 @@ logged-in user, so do not use it to infer end-user roles.
   `list_announcements_for_audience` / `get_announcement_for_audience`.
   Realtime broadcasts a content-free `announcement_signals` row; clients
   refetch after a signal.
+
+## Verification of the "TopScore API User Information and Role-Based Access Control" brief
+
+The repo-root file `TopScore API User Information and Role-Based Access
+Control.txt` mixes accurate TopScore product copy with speculative, invented
+API behaviour. Status as of 2026-12-11:
+
+**Accurate — folded into this document:**
+
+- The eight participant roles and their groupings (team admin / playing /
+  coach / no special permissions), see
+  [Team role groupings](#team-role-groupings-topscores-own-definitions).
+- The seven site permission levels, see
+  [Site permission levels](#site-permission-levels-topscore-ui-concepts).
+- "Roles can change quickly — check on app load." Implemented via login-time
+  self-seeding in `sync-my-roles`.
+
+**Inaccurate for this API — do not implement as written:**
+
+| Claim in the brief | Reality (verified) |
+|---|---|
+| `/api/persons/me` returns `role`, `roles`, `permissions`, `organization_id`, `status`, `created_at`, `last_login` | Returns a person object (23 fields) + embedded `teams`; **no role/permission fields at all**. Only capability signals: `is_desktop_edit_enabled`, `is_mobile_edit_enabled` |
+| `GET /api/teams?fields=my_membership` returns each caller's membership role | No such embed exists. `fields[]=Roster` → `403 Roster may not be requested.`; teams carry no `my_membership` and no `captain_id` |
+| Role hierarchy `player / coach / captain / team_admin / league_admin / site_admin` | No `team_admin`, `league_admin`, or `site_admin` anywhere in the API. The filter vocabulary is `admin | assistant coach | captain | chaperone | coach | coordinator | player | spirit captain | staff | sub | volunteer` |
+| `/api/registrations` exposes `league` / `team` objects with a `role` | Yes, but the whole endpoint is `403 Coordinators and admins only.` for regular users; there is no league-level role field |
+| RLS policies on `announcements` using `auth.jwt()->>'person_id'` and a `user_league_roles` table | Not how PadaHub implements it. Announcement reads go through `list-announcements` + `announcement_signals`; writes are authorized in `create-announcement` against `app_roles` / `team_members`. No `user_league_roles` table exists |
+| Permission strings like `registrations.view`, `chat.send`, `scores.report` | No such permission strings exist in the API |
+| `/api/help?model=person` documents the person model | `?model=` is ignored; it returns the full 140-endpoint list (re-verified 2026-12-11) |
+| Suggested role-detection flow (`/api/persons/me` → `/api/registrations` → `/api/teams`) | Cannot work for regular users as written: registrations are coordinator-only and teams carry no membership role. The implemented flow probes `/api/teams?registration_role=…` at login instead (`sync-my-roles`) |
+
+**Product questions from the brief** (not API facts, not yet implemented):
+live scoring should surface the score-reporting option only once a game is
+scheduled to start; only captains may change a team's score; scoring stays
+open for a while after the game ends. Treat these as feature requests, not
+verified platform behaviour.
+
+**`fields` parameter (accurate part of the brief):** embedding relations works
+as described — `fields[]=Person&fields[Event]=Location`-style nesting is valid
+TopScore syntax. In practice only a few embeds are accepted and they are
+case-sensitive (`Divisions`, `Location` on `/api/events`; `Transaction` /
+`Product` on registrations is unverified — coordinator-gated). See
+[`docs/topscore_api.md`](./topscore_api.md) §7.

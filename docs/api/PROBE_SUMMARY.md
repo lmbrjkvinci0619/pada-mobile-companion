@@ -1,6 +1,6 @@
 # TopScore API — live probe summary
 
-Generated: 2026-12-09T20:22:05.407Z
+Generated: 2026-12-11T01:43:56.195Z
 Base URL: `https://pada.usetopscore.com`
 Authenticated: no — public endpoints only
 
@@ -35,7 +35,7 @@ Documented endpoints: **140** (method + path pairs)
 | 23 | auth test (/api/me) | `GET /api/me` | 200 | 200 | 1 |
 | 24 | fields for event | `GET /api/fields?event_id=100000` | 200 | 200 | 2 |
 | 25 | subfields | `GET /api/subfields?field_id=1` | 400 | 400 | 0 |
-| 26 | tags | `GET /api/tags` | 200 | 200 | 12782 |
+| 26 | tags | `GET /api/tags` | 200 | 200 | 12783 |
 | 27 | schedule (expected 404) | `GET /api/schedule?event_id=100000` | 404 | 404 | 0 |
 | 28 | person by path (expected 404) | `GET /api/persons/1` | 404 | 404 | 0 |
 | 29 | team by path (expected 404) | `GET /api/teams/1` | 404 | 404 | 0 |

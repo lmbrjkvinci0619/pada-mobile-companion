@@ -21,11 +21,12 @@ changing the area they cover.
 | Global 401 handling / session teardown | `lib/apiClient.ts`, `store/authStore.ts` |
 | Offline query cache | `lib/queryPersister.ts` |
 | Local error journal | `lib/crashReporting.ts` |
+| Expo Observe (startup/route metrics, events, errors) | `lib/observability.ts`, `app/_layout.tsx`, `docs/observe.md` |
 | Server-side announcement checks | `supabase/functions/create-announcement/index.ts` |
 | Audience-scoped announcement reads | `supabase/functions/list-announcements/index.ts` |
-| Capability + team-role resolution | `supabase/functions/user-capabilities/index.ts`, `supabase/functions/sync-team-members/index.ts` |
+| Capability + team-role resolution | `supabase/functions/user-capabilities/index.ts`, `supabase/functions/sync-my-roles/index.ts`, `supabase/functions/sync-team-members/index.ts` |
 | Database schema and RLS | `supabase/schema.sql` |
-| Research notes (unverified background) | `docs/memory_bank.md`, `docs/api_spec.txt` |
+| Research notes (unverified background) | `docs/memory_bank.md`, `docs/api_spec.txt`, `TopScore API User Information and Role-Based Access Control.txt` (role brief; claims verified/rejected in `docs/topscore_roles.md`) |
 
 ## Non-negotiables
 
@@ -48,6 +49,10 @@ changing the area they cover.
 - Roles on the wire use spaces (`"assistant coach"`); normalize through
   `lib/roles.ts`.
 - Server-side permission checks are authoritative; client checks are UX.
+- **Observe must never carry PII.** Event names, attributes, and reported error
+  messages leave the device; keep emails, names, free text, and tokens out. Do
+  not double-report unhandled errors — `expo-observe` already records them.
+  Debug builds only dispatch when `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
 
 ## Conventions
 

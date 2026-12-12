@@ -19,6 +19,7 @@ import { Title, Eyebrow, Body, Label } from "@/components/ui";
 import { isValidLoginIdentifier } from "@/lib/validation";
 import { loadLastEmail } from "@/services/sessionCredentials";
 import { openUrl } from "@/lib/urlUtils";
+import { useMarkInteractive } from "@/lib/observability";
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -29,6 +30,8 @@ export default function LoginScreen() {
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRemember] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useMarkInteractive();
 
   useEffect(() => {
     let cancelled = false;

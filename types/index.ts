@@ -419,7 +419,6 @@ export interface Announcement {
   targetId: string;
   isUrgent: boolean;
   isRead?: boolean;
-  isHidden?: boolean;
   createdAt: string;
   expiresAt?: string;
 }
@@ -439,8 +438,6 @@ export interface NotificationPreferences {
   padaOrgAnnouncementsEnabled: boolean;
   scoreNotificationsEnabled: boolean;
   scheduleRemindersEnabled: boolean;
-  quietHoursStart?: string; // "HH:mm"
-  quietHoursEnd?: string;
 }
 
 export interface AppNotification {

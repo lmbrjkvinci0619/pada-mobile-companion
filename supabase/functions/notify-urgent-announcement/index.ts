@@ -452,7 +452,7 @@ serve(async (req) => {
     for (let i = 0; i < userIdsWithTokens.length; i += IN_CHUNK) {
       const { data, error: prefsError } = await supabase
         .from("user_preferences")
-        .select("topscore_person_id, push_enabled, announcements_enabled, notification_timing, quiet_hours_start, quiet_hours_end, quiet_hours_timezone, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
+        .select("topscore_person_id, push_enabled, announcements_enabled, league_announcements_enabled, game_announcements_enabled, pada_org_announcements_enabled")
         .in("topscore_person_id", userIdsWithTokens.slice(i, i + IN_CHUNK));
       if (prefsError) {
         throw new Error(`Failed to fetch user preferences: ${prefsError.message}`);
@@ -463,22 +463,9 @@ serve(async (req) => {
     const prefMap = new Map(preferences.map((p) => [p.topscore_person_id, p]));
 
     const enabledTokens: PushTokenRecord[] = [];
-    const now = new Date();
-    // Quiet hours are wall-clock times in the user's own timezone (IANA name
-    // stored with their preferences). Falls back to UTC when unset/invalid.
-    const timeInZone = (tz: unknown): string => {
-      const zone = typeof tz === "string" && tz ? tz : "UTC";
-      try {
-        return new Intl.DateTimeFormat("en-GB", {
-          timeZone: zone,
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }).format(now);
-      } catch {
-        return now.toISOString().slice(11, 16);
-      }
-    };
+    // A shared device can hold the same Expo token under more than one person
+    // id. Send at most one copy of the announcement per device.
+    const pushTokensSeen = new Set<string>();
 
     for (const token of tokens) {
       const pref = prefMap.get(token.topscore_person_id);
@@ -487,24 +474,15 @@ serve(async (req) => {
       if (pref && pref.push_enabled === false) continue;
       // `announcements_enabled` is the master switch the settings screen shows.
       if (pref && pref.announcements_enabled === false) continue;
-      // Only immediate delivery is implemented. A user who selected batched or
-      // digest must not receive an immediate push; their feed still updates.
-      const timing = typeof pref?.notification_timing === "string" ? pref.notification_timing : "immediate";
-      if (timing !== "immediate") continue;
+      // Urgent posts are the only ones that push and the app offers no
+      // batching/digest control, so a legacy `notification_timing` value must
+      // not suppress a real emergency.
       if (announcementType === "game" && pref?.game_announcements_enabled === false) continue;
       if (announcementType === "league_longterm" && pref?.league_announcements_enabled === false) continue;
       if (announcementType === "pada_org" && pref?.pada_org_announcements_enabled === false) continue;
 
-      if (pref?.quiet_hours_start && pref?.quiet_hours_end) {
-        const currentTime = timeInZone((pref as { quiet_hours_timezone?: string | null }).quiet_hours_timezone);
-        const start = String(pref.quiet_hours_start).slice(0, 5);
-        const end = String(pref.quiet_hours_end).slice(0, 5);
-        const inQuietHours = start <= end
-          ? currentTime >= start && currentTime <= end
-          : currentTime >= start || currentTime <= end; // overnight range, e.g. 22:00-07:00
-        if (inQuietHours) continue;
-      }
-
+      if (pushTokensSeen.has(token.push_token)) continue;
+      pushTokensSeen.add(token.push_token);
       enabledTokens.push({ topscore_person_id: token.topscore_person_id, push_token: token.push_token });
     }
 
@@ -561,12 +539,13 @@ serve(async (req) => {
       }
     }
 
-    // Clean up tokens for uninstalled apps so future sends stay lean.
-    if (staleTokens.length > 0) {
+    // Clean up tokens for uninstalled apps so future sends stay lean. Delete in
+    // chunks like the reads above; a large org can produce many stale tokens.
+    for (let i = 0; i < staleTokens.length; i += IN_CHUNK) {
       const { error: cleanupError } = await supabase
         .from("user_push_tokens")
         .delete()
-        .in("push_token", staleTokens);
+        .in("push_token", staleTokens.slice(i, i + IN_CHUNK));
       if (cleanupError) console.error("Failed to delete stale push tokens:", cleanupError.message);
     }
 

@@ -8,6 +8,7 @@ import { useTeams, useUser } from "@/hooks/useApi";
 import { getUserPermissionLabel } from "@/lib/permissions";
 import { formatPlayerName } from "@/lib/roster";
 import { useColors } from "@/lib/tokens";
+import { useMarkInteractive } from "@/lib/observability";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ListRow } from "@/components/ui/ListRow";
@@ -30,6 +31,8 @@ export default function ProfileScreen() {
   const router = useRouter();
   const lastLoadedUserId = useRef<string | null>(null);
   const colors = useColors();
+
+  useMarkInteractive();
 
   useEffect(() => {
     const userId = activeUser?.id;

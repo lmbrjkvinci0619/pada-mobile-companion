@@ -15,13 +15,22 @@ interface AvatarProps {
   accent?: string;
 }
 
-const sizeMap = {
-  xs: { container: "w-7 h-7",   text: "text-[10px]" },
-  sm: { container: "w-9 h-9",   text: "text-xs" },
-  md: { container: "w-12 h-12", text: "text-sm" },
-  lg: { container: "w-16 h-16", text: "text-lg" },
-  xl: { container: "w-24 h-24", text: "text-2xl" },
-};
+// Explicit pixel sizes — `className` does not reach expo-image reliably, so
+// sizes must ride on `style` or the avatar renders at zero size.
+const sizePx = {
+  xs: 28,
+  sm: 36,
+  md: 48,
+  lg: 64,
+  xl: 96,
+} as const;
+const sizeText = {
+  xs: "text-[10px]",
+  sm: "text-xs",
+  md: "text-sm",
+  lg: "text-lg",
+  xl: "text-2xl",
+} as const;
 
 function getInitials(name?: string): string {
   if (!name) return "?";
@@ -59,28 +68,21 @@ export const Avatar = React.memo(function Avatar({
   border = true,
   accent,
 }: AvatarProps) {
-  const { container, text } = sizeMap[size];
   const colors = useColors();
   const borderColor = colors.surfaceBorder;
   const borderStyle = border ? { borderColor, borderWidth: 2 } : undefined;
+  const px = sizePx[size];
+  const box = { width: px, height: px, borderRadius: px / 2 } as const;
   const { uri: currentUri, exhausted, onError } = useImageFallback(uri);
-
-  const commonClasses = cn(
-    container,
-    "overflow-hidden",
-    border && "border",
-    className,
-  );
 
   if (uri && currentUri && !exhausted) {
     return (
       <Image
         source={{ uri: currentUri }}
-        className={commonClasses}
-        style={borderStyle}
+        className={cn("overflow-hidden", className)}
+        style={[box, { backgroundColor: colors.surfaceOverlay }, borderStyle]}
         transition={200}
         contentFit="cover"
-        placeholder={{ blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" }}
         onError={() => {
           if (__DEV__) console.warn("Failed to load avatar image:", currentUri);
           onError();
@@ -95,10 +97,10 @@ export const Avatar = React.memo(function Avatar({
 
   return (
     <View
-      className={cn(commonClasses, "items-center justify-center")}
-      style={[{ backgroundColor: bg }, borderStyle]}
+      className={cn("overflow-hidden items-center justify-center", className)}
+      style={[box, { backgroundColor: bg }, borderStyle]}
     >
-      <Label tone="inverse" className={cn(text)}>
+      <Label tone="inverse" className={cn(sizeText[size])}>
         {getInitials(name)}
       </Label>
     </View>

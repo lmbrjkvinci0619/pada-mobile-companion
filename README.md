@@ -253,7 +253,7 @@ The deploy order matters: **schema → secrets → edge functions → app config
      topscore-token \
      create-announcement manage-announcement \
      user-preferences register-push-token \
-     notify-urgent-announcement
+     notify-urgent-announcement sync-my-roles
    ```
 4. Update `.env` with only the client-visible values matching `.env.example`:
    - `EXPO_PUBLIC_TOPSCORE_BASE_URL=https://pada.usetopscore.com`
@@ -262,6 +262,10 @@ The deploy order matters: **schema → secrets → edge functions → app config
 5. Make sure `EXPO_PUBLIC_USE_MOCK_DATA` is **NOT** set to `"true"` in `.env` (mock mode was removed; the app always uses live data).
 6. Configure push notifications using your Expo EAS account (`EXPO_PUBLIC_PROJECT_ID` is optional; the app also reads `extra.eas.projectId` from `app.json`).
 7. Run `npx expo prebuild` then `npx expo run:android` or `npx expo run:ios` to build.
+8. Production builds upload JS source maps and native debug symbols for Expo
+   Observe automatically (`eas.json`). See [`docs/observe.md`](docs/observe.md);
+   set `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1` only when testing telemetry in
+   a development build.
 
 ### Smoke checklist (device)
 
@@ -271,6 +275,15 @@ The deploy order matters: **schema → secrets → edge functions → app config
 4. Report a score as a captain; the score updates.
 5. Open an in-app page → only `https` allow-listed hosts render.
 6. Enable airplane mode → the offline banner appears and disappears on reconnect.
+
+### Performance monitoring (Expo Observe)
+
+Production builds report startup, per-route navigation, custom events, and
+errors to [Expo Observe](https://docs.expo.dev/eas/observe/introduction/).
+Instrumentation lives in `lib/observability.ts`; setup, event catalog, and the
+CLI queries are documented in [`docs/observe.md`](docs/observe.md). The native
+module needs a development or production build — Expo Go is not supported.
+Debug builds stay silent unless `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
 
 ## Testing
 
@@ -296,7 +309,7 @@ runs the typecheck, the unit tests, and a secret scan on every push and pull req
    ```bash
    npx supabase login
    npx supabase link --project-ref <your-project-ref>
-   npx supabase functions deploy topscore-token create-announcement manage-announcement list-announcements user-capabilities sync-team-members user-preferences register-push-token notify-urgent-announcement
+   npx supabase functions deploy topscore-token create-announcement manage-announcement list-announcements user-capabilities sync-team-members sync-my-roles user-preferences register-push-token notify-urgent-announcement
    npx supabase secrets set EXPO_ACCESS_TOKEN=<expo-access-token>
    ```
    `create-announcement` invokes `notify-urgent-announcement` internally (service-role authenticated) after each urgent insert, so no database webhook is required. If you also configure a Database Webhook for announcement inserts, protect it with the `x-notify-secret` header and set the same value as the `NOTIFY_FUNCTION_SECRET` secret, or pushes will be sent twice.
@@ -305,9 +318,9 @@ runs the typecheck, the unit tests, and a secret scan on every push and pull req
    - **League/event announcement** (target id is an event) -> `/api/registrations?event_id=` (uses the author's token - coordinators/admins only, may 403) -> falls back to per-team rosters via `/api/teams?event_id=` + `/api/persons`.
    - **Division announcement** (target id is a division name) -> events whose division matches -> per-event resolution as above. On TopScore installs without event division data this resolves nobody; it then falls back to the `team_members` table.
    - **pada-global** (PADA org-wide) -> every registered device.
-   The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant made with the `TOPSCORE_CLIENT_ID` / `TOPSCORE_CLIENT_SECRET` function secrets. Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled, per-type toggles, and quiet hours evaluated in the user's stored timezone) and sent via Expo Push. Dead tokens (`DeviceNotRegistered`) are deleted automatically.
+   The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant made with the `TOPSCORE_CLIENT_ID` / `TOPSCORE_CLIENT_SECRET` function secrets. Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled and per-type toggles; only urgent posts push), deduplicated per device token, and sent via Expo Push. Dead tokens (`DeviceNotRegistered`) are deleted automatically. Marking an existing announcement urgent in the app triggers the same push path.
 4. Clients read announcements through the `list-announcements` edge function (the caller's TopScore token proves identity; the function resolves their audience and reads via service-role-only SQL functions). Live updates arrive as content-free `announcement_signals` rows on the `supabase_realtime` publication; the client refetches through `list-announcements` when a signal lands.
 5. Read receipts sync to `announcement_reads` (insert-only policy); push tokens sync through the `register-push-token` edge function (direct table writes are blocked by RLS).
-6. Org-admin / coordinator authority lives in the service-role-only `app_roles` table. `user-capabilities` returns those flags plus the caller's mirrored team roles; `sync-team-members` refreshes the `teams` / `team_members` mirror from `/api/registrations` (a coordinator/admin token is required, so a staff member has to seed it once).
+6. Org-admin / coordinator authority lives in the service-role-only `app_roles` table. `user-capabilities` returns those flags plus the caller's mirrored team roles; Every login self-seeds the caller's own rows via `sync-my-roles`: it probes `/api/teams?person_id=me&registration_role=<role>` (a live role filter, verified 2026-12-10) for team roles, plus the `coordinator`/`admin` probes for the org-level flags and a registrations 403/200 oracle as a weak cross-check. Seeder rows carry `source='api-seed'` and are refreshed/revoked on each login; manually granted rows (`source='manual'`) are never modified. `sync-team-members` remains for whole-org refreshes from `/api/registrations` (coordinator/admin token required).
 
 > Roster visibility caveat: the TopScore API only exposes rosters event-scoped (`/api/persons?team_id=X&event_id=Y`). "Current roster" for a team notification is therefore resolved from the team's most recent/upcoming events (up to 5). This matches how the app displays rosters.

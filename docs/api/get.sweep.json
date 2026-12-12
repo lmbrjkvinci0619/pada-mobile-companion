@@ -154,7 +154,7 @@
   "/api/tags": {
     "status": 200,
     "api_status": 200,
-    "count": 12782,
+    "count": 12783,
     "errors": [],
     "keys": [
       "20",
@@ -198,7 +198,7 @@
   "/api/games": {
     "status": 200,
     "api_status": 200,
-    "count": 27407,
+    "count": 27404,
     "errors": [],
     "keys": [
       "20",
@@ -1019,7 +1019,7 @@
   "/api/baggage_groups": {
     "status": 200,
     "api_status": 200,
-    "count": 155721,
+    "count": 155785,
     "errors": [],
     "keys": [
       "action",

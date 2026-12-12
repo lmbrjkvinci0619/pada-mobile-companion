@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { format, formatDistanceToNow, isPast } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
+import { useMarkInteractive } from "@/lib/observability";
 import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useAnnouncement, useMarkAnnouncementRead, useMyTeamRoles } from "@/hooks/useApi";
@@ -48,6 +49,7 @@ export default function AnnouncementDetail() {
   // Team authority comes from the Supabase mirror, not from TopScore.
   const teamsWithRoles = useMemo(() => withTeamRoles(myTeams, teamRoles), [myTeams, teamRoles]);
   const { data: announcement, isLoading, isError } = useAnnouncement(id ?? "", user?.id);
+  useMarkInteractive(!isLoading);
   const markRead = useMarkAnnouncementRead(user?.id ?? "");
   const [isManaging, setIsManaging] = useState(false);
 

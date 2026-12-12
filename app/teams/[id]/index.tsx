@@ -7,6 +7,7 @@ import { useTeam, useTeamGames, useEventFields, useTeamRoster, useTeamCaptains, 
 import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useColors } from "@/lib/tokens";
+import { useMarkInteractive } from "@/lib/observability";
 import { memberDisplayName, rosterGender } from "@/lib/roster";
 import { fieldMapFor, type FieldMap } from "@/lib/fields";
 import {
@@ -78,6 +79,7 @@ export default function TeamDetailScreen() {
   const colors = useColors();
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { data: team, isLoading: teamLoading, refetch: refetchTeam } = useTeam(id);
+  useMarkInteractive(!teamLoading);
   const { data: games = [], refetch: refetchGames } = useTeamGames(id);
 
   const eventId = useMemo(() => {
@@ -452,7 +454,7 @@ export default function TeamDetailScreen() {
                           </View>
                         );
                       })()}
-                      <GameAttendance game={ev} roster={roster} />
+                      <GameAttendance game={ev} teamId={id} />
                     </View>
                   </Card>
                 </TouchableOpacity>

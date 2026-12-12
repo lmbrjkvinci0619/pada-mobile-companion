@@ -11,7 +11,6 @@ const corsHeaders = {
 };
 
 const VALID_TIMING = new Set(["immediate", "batched", "digest"]);
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_CATEGORIES = 20;
 const MAX_CATEGORY_LENGTH = 50;
 
@@ -20,21 +19,6 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-function isTimeOrNull(value: unknown): value is string | null {
-  if (value === null || value === undefined) return true;
-  return typeof value === "string" && TIME_RE.test(value);
-}
-
-function isValidTimezone(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 64) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 interface PreferencesPayload {
@@ -68,23 +52,6 @@ function sanitizePreferences(raw: Record<string, unknown> | undefined): { ok: tr
       return { ok: false, error: "notification_timing must be one of immediate|batched|digest" };
     }
     prefs.notification_timing = raw.notification_timing;
-  }
-
-  for (const key of ["quiet_hours_start", "quiet_hours_end"] as const) {
-    if (raw[key] !== undefined) {
-      if (!isTimeOrNull(raw[key])) return { ok: false, error: `${key} must be HH:MM or null` };
-      prefs[key] = raw[key] ?? null;
-    }
-  }
-
-  if (raw.quiet_hours_timezone !== undefined) {
-    if (raw.quiet_hours_timezone === null) {
-      prefs.quiet_hours_timezone = null;
-    } else if (!isValidTimezone(raw.quiet_hours_timezone)) {
-      return { ok: false, error: "quiet_hours_timezone must be a valid IANA timezone" };
-    } else {
-      prefs.quiet_hours_timezone = raw.quiet_hours_timezone;
-    }
   }
 
   if (raw.announcement_categories !== undefined) {

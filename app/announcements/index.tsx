@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { View, FlatList, TouchableOpacity, RefreshControl, Alert } from "react-native";
+import { View, FlatList, TouchableOpacity, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { format, formatDistanceToNow, isPast } from "date-fns";
-import { useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/lib/tokens";
 import { Badge } from "@/components/ui/Badge";
@@ -15,7 +14,6 @@ import { useAuthStore } from "@/store/authStore";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useTeams, useAnnouncementsInfinite, useMyTeamRoles } from "@/hooks/useApi";
 import { canCreateAnnouncement } from "@/lib/permissions";
-import { hideAnnouncement } from "@/services/announcements";
 import { withTeamRoles } from "@/lib/roles";
 import { PageHeader } from "@/components/ui/Page";
 import { Announcement, AnnouncementType } from "@/types";
@@ -47,45 +45,17 @@ function accentFor(type: AnnouncementType, colors: ReturnType<typeof useColors>)
 
 const AnnouncementItem = React.memo(function AnnouncementItem({
   item,
-  onDismiss,
 }: {
   item: Announcement;
-  onDismiss: (id: string) => void;
 }) {
   const colors = useColors();
   const accent = accentFor(item.announcementType, colors);
   const label = TYPE_LABEL[item.announcementType] ?? "League";
   const isExpired = item.expiresAt && isPast(new Date(item.expiresAt));
-  const [showDismiss, setShowDismiss] = useState(false);
-
-  const handleLongPress = () => setShowDismiss(true);
-
-  const handleDismiss = () => {
-    Alert.alert(
-      "Hide Announcement",
-      "This announcement will be hidden from your feed. You can unhide it from settings.",
-      [
-        { text: "Cancel", style: "cancel", onPress: () => setShowDismiss(false) },
-        {
-          text: "Hide",
-          style: "destructive",
-          onPress: () => {
-            onDismiss(item.id);
-            setShowDismiss(false);
-          },
-        },
-      ],
-    );
-  };
 
   return (
     <TouchableOpacity
-      onLongPress={handleLongPress}
-      onPress={() => {
-        if (showDismiss) setShowDismiss(false);
-        else router.push(`/announcements/${item.id}`);
-      }}
-      delayLongPress={300}
+      onPress={() => router.push(`/announcements/${item.id}`)}
       activeOpacity={0.85}
       className={isExpired ? "opacity-50" : undefined}
     >
@@ -115,18 +85,6 @@ const AnnouncementItem = React.memo(function AnnouncementItem({
                   </EyebrowTight>
                 </View>
               )}
-              {showDismiss && (
-                <TouchableOpacity
-                  onPress={handleDismiss}
-                  className="w-7 h-7 items-center justify-center"
-                  style={{ backgroundColor: colors.danger }}
-                  accessibilityRole="button"
-                  accessibilityLabel="hide announcement"
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons name="close" size={14} color={colors.txtInverse} />
-                </TouchableOpacity>
-              )}
             </View>
           </View>
           <TileTitle tone="primary">
@@ -144,7 +102,6 @@ const AnnouncementItem = React.memo(function AnnouncementItem({
 export default function AnnouncementsListScreen() {
   useAuthRedirect();
   const { user } = useAuthStore();
-  const queryClient = useQueryClient();
   const colors = useColors();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
   const { data: teamRoles = {} } = useMyTeamRoles(user?.id);
@@ -193,11 +150,6 @@ export default function AnnouncementsListScreen() {
     );
   };
 
-  const handleDismiss = async (id: string) => {
-    await hideAnnouncement(id);
-    await queryClient.invalidateQueries({ queryKey: ["announcements"] });
-  };
-
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <PageHeader
@@ -241,7 +193,7 @@ export default function AnnouncementsListScreen() {
           data={announcements}
           contentContainerClassName="px-5 py-4 gap-3"
           keyExtractor={keyExtractor}
-          renderItem={({ item }) => <AnnouncementItem item={item} onDismiss={handleDismiss} />}
+          renderItem={({ item }) => <AnnouncementItem item={item} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}

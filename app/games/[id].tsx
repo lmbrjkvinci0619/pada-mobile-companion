@@ -27,6 +27,7 @@ import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, Eyebrow, Body, EyebrowTight, Subtitle, Score, TileTitle } from "@/components/ui";
 import { EXTERNAL_URLS, openInApp } from "@/lib/urlUtils";
+import { useMarkInteractive } from "@/lib/observability";
 
 function ScoreRow({
   name,
@@ -67,6 +68,7 @@ export default function GameDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: game, isLoading } = useGameById(id);
+  useMarkInteractive(!isLoading);
   const userTeamIds = useUserTeamIds();
   const { data: event } = useEvent(game?.eventId ?? "");
   const { data: eventFields = [] } = useEventFields(game?.eventId);
@@ -274,7 +276,7 @@ export default function GameDetailScreen() {
             <SectionLabel>attendance</SectionLabel>
             <Card>
               <Card.Content>
-                <GameAttendance game={game} roster={attendanceRoster} className="mt-0" ignoreWindow />
+                <GameAttendance game={game} roster={attendanceRoster} className="mt-0" />
               </Card.Content>
             </Card>
           </View>

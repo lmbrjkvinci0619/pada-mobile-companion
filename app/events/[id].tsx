@@ -30,12 +30,14 @@ import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Title, Eyebrow, Body, EyebrowTight, Subtitle, Score, TileTitle } from "@/components/ui";
 import { openGoogleMapsDirections } from "@/lib/maps";
 import { openInApp, openUrl } from "@/lib/urlUtils";
+import { useMarkInteractive } from "@/lib/observability";
 
 export default function EventDetailScreen() {
   useAuthRedirect();
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: event, isLoading, isError: isEventError, refetch: refetchEvent } = useEvent(id ?? "");
+  useMarkInteractive(!isLoading);
   const { user } = useAuthStore();
   const eventTeamId = event?.teamId;
   const { data: team } = useTeam(eventTeamId ?? "");

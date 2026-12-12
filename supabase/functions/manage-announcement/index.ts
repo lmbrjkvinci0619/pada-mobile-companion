@@ -31,6 +31,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+/** Runs work after the response is sent (Supabase EdgeRuntime). */
+function runInBackground(work: Promise<unknown>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) {
+    runtime.waitUntil(work);
+    return;
+  }
+  void work.catch((err) => console.error("Background task failed:", err));
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -112,7 +122,7 @@ serve(async (req) => {
 
     const { data: announcement, error: fetchError } = await supabase
       .from("announcements")
-      .select("id, author_id, announcement_type, target_type, target_id")
+      .select("id, author_id, announcement_type, target_type, target_id, is_urgent, expires_at")
       .eq("id", announcementId)
       .single();
 
@@ -163,12 +173,36 @@ serve(async (req) => {
       if (error) throw error;
       await supabase.from("announcement_signals").insert({ announcement_id: announcementId, kind: "updated" });
     } else if (action === "toggle_urgent") {
+      const becomesUrgent = isUrgent === true || isUrgent === "true";
       const { error } = await supabase
         .from("announcements")
-        .update({ is_urgent: isUrgent === true || isUrgent === "true" })
+        .update({ is_urgent: becomesUrgent })
         .eq("id", announcementId);
       if (error) throw error;
       await supabase.from("announcement_signals").insert({ announcement_id: announcementId, kind: "updated" });
+
+      // Marking an existing post urgent is how a captain escalates a live
+      // update. It must push just like an urgent post created that way.
+      const isExpired = announcement.expires_at
+        ? Date.parse(announcement.expires_at) <= Date.now()
+        : false;
+      if (becomesUrgent && announcement.is_urgent !== true && !isExpired) {
+        const notifyWork = fetch(`${SUPABASE_URL}/functions/v1/notify-urgent-announcement`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+          body: JSON.stringify({ announcement_id: announcementId, topscoreToken }),
+        })
+          .then(async (res) => {
+            if (!res.ok) {
+              console.error("notify-urgent-announcement returned", res.status, await res.text());
+            }
+          })
+          .catch((err) => console.error("Failed to invoke notify-urgent-announcement:", err));
+        runInBackground(notifyWork);
+      }
     } else {
       return new Response(JSON.stringify({ error: "Unsupported action" }), {
         status: 400,

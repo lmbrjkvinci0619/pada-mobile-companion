@@ -109,8 +109,6 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   game_announcements_enabled BOOLEAN DEFAULT TRUE,
   pada_org_announcements_enabled BOOLEAN DEFAULT TRUE,
   schedule_reminders_enabled BOOLEAN DEFAULT TRUE,
-  quiet_hours_start TIME,
-  quiet_hours_end TIME,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -125,10 +123,14 @@ ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS league_announcements_enabl
 ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS game_announcements_enabled BOOLEAN DEFAULT TRUE;
 ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS pada_org_announcements_enabled BOOLEAN DEFAULT TRUE;
 ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS schedule_reminders_enabled BOOLEAN DEFAULT TRUE;
-ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_start TIME;
-ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_end TIME;
 ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Quiet hours were removed from the product. Drop the columns so stale values
+-- from earlier builds can never suppress a notification.
+ALTER TABLE user_preferences DROP COLUMN IF EXISTS quiet_hours_start;
+ALTER TABLE user_preferences DROP COLUMN IF EXISTS quiet_hours_end;
+ALTER TABLE user_preferences DROP COLUMN IF EXISTS quiet_hours_timezone;
 
 -- User push tokens for notifications
 CREATE TABLE IF NOT EXISTS user_push_tokens (
@@ -217,7 +219,7 @@ CREATE POLICY "Anyone can insert announcement reads" ON announcement_reads
 -- drop every write. All reads/writes go through the `user-preferences` edge
 -- function, which validates the caller's TopScore token and uses the service
 -- role (which bypasses RLS). No anon policies are granted on purpose:
--- preferences can contain quiet-hours / notification behavior per user.
+-- preferences hold per-user notification behavior.
 ALTER TABLE user_preferences ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can manage their own preferences" ON user_preferences;
 DROP POLICY IF EXISTS "Users manage own preferences" ON user_preferences;
@@ -265,10 +267,6 @@ DROP POLICY IF EXISTS "Public read access to divisions" ON divisions;
 CREATE POLICY "Public read access to divisions" ON divisions
   FOR SELECT USING (true);
 
--- Quiet hours need an IANA timezone to be meaningful; stored alongside the
--- wall-clock times. NULL means "UTC" (legacy behavior).
-ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS quiet_hours_timezone TEXT;
-
 -- Note: the app never holds a Supabase JWT (identity is the TopScore OAuth
 -- token), so RLS policies must not depend on request.jwt.claims. Privileged
 -- access goes through edge functions (service role); the anon key can read the
@@ -310,6 +308,7 @@ ALTER TABLE announcements ADD CONSTRAINT announcements_content_length
 
 -- Index for user push tokens
 CREATE INDEX IF NOT EXISTS idx_user_push_tokens_person_id ON user_push_tokens(topscore_person_id);
+CREATE INDEX IF NOT EXISTS idx_user_push_tokens_push_token ON user_push_tokens(push_token);
 
 -- Indexes for feedback
 CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at DESC);
@@ -325,16 +324,22 @@ CREATE INDEX IF NOT EXISTS idx_teams_division ON teams(division);
 
 -- ── Staff role allowlist ─────────────────────────────────────────────────────
 -- TopScore exposes no role or permission names through its API
--- (`/api/persons/me` carries no `role`/`is_admin`/`site_permissions`), so
--- org-admin and coordinator membership cannot be derived from a bearer token.
--- They are stored explicitly here. Service-role only: writes are done by an
--- operator (SQL editor) or a trusted backend job, reads by `user-capabilities`.
+-- (`/api/persons/me` carries no `role`/`is_admin`/`site_permissions`).
+-- `sync-my-roles` self-seeds rows from the caller's own `registration_role`
+-- probes and the registrations oracle (source = 'api-seed'); operators grant
+-- additional access manually (source = 'manual'). Manual rows are never
+-- modified by the seeder. Service-role only table; clients read via
+-- `user-capabilities`.
 CREATE TABLE IF NOT EXISTS app_roles (
   topscore_person_id TEXT PRIMARY KEY,
   is_org_admin BOOLEAN NOT NULL DEFAULT FALSE,
   is_coordinator BOOLEAN NOT NULL DEFAULT FALSE,
+  source TEXT NOT NULL DEFAULT 'manual',
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+-- Existing installs predate the `source` column; treat pre-existing rows as
+-- manually granted so the seeder never silently revokes them.
+ALTER TABLE app_roles ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual';
 
 ALTER TABLE app_roles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "No direct access to app_roles" ON app_roles;

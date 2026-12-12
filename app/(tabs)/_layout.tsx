@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { Tabs, Redirect, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { View, type ColorValue, type NativeColorValue } from "react-native";
+import { AppState, View, type ColorValue, type NativeColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
@@ -9,10 +9,12 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useAnnouncements, useAnnouncementSubscription } from "@/hooks/useApi";
 import { useSessionRefresh } from "@/hooks/useSessionRefresh";
 import {
+  addPushTokenRefreshListener,
   registerForPushNotificationsAsync,
   setupNotificationListeners,
 } from "@/services/notifications";
 import { useColors } from "@/lib/tokens";
+import { logObserveEvent } from "@/lib/observability";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight } from "@/components/ui";
 
@@ -53,7 +55,7 @@ function iconColor(color: ColorValue): string | NativeColorValue | undefined {
 export default function TabsLayout() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
   useSessionRefresh();
-  const { notifications, loadPreferences } = useSettingsStore();
+  const { notifications, loadPreferences, lastSyncTimestamp } = useSettingsStore();
   const queryClient = useQueryClient();
   const { data: announcements = [] } = useAnnouncements(user?.id || "");
   useAnnouncementSubscription(user?.id);
@@ -74,9 +76,34 @@ export default function TabsLayout() {
   }, [isAuthenticated, user?.id, loadPreferences]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id || !notifications.pushEnabled) return;
-    void registerForPushNotificationsAsync(user.id).catch(() => {});
-  }, [isAuthenticated, user?.id, notifications.pushEnabled]);
+    // Wait for stored preferences before registering: the default state is
+    // "push enabled", which would otherwise register a device for a user who
+    // explicitly turned notifications off.
+    if (
+      !isAuthenticated ||
+      !user?.id ||
+      !notifications.pushEnabled ||
+      lastSyncTimestamp === null
+    ) {
+      return;
+    }
+    const register = () => {
+      void registerForPushNotificationsAsync(user.id).catch(() => {});
+    };
+    register();
+
+    // A launch without connectivity fails registration silently; retry when the
+    // app returns to the foreground instead of waiting for the next cold start.
+    // Also re-checks permission after the user changes it in system settings.
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") register();
+    });
+    const removeTokenListener = addPushTokenRefreshListener(user.id);
+    return () => {
+      appStateSubscription.remove();
+      removeTokenListener();
+    };
+  }, [isAuthenticated, user?.id, notifications.pushEnabled, lastSyncTimestamp]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
@@ -85,6 +112,14 @@ export default function TabsLayout() {
         void queryClient.invalidateQueries({ queryKey: ["announcements"] });
       },
       (_notification, data) => {
+        const target = data?.announcementId
+          ? "announcement"
+          : data?.gameId
+            ? "game"
+            : data?.eventId
+              ? "event"
+              : "none";
+        logObserveEvent("notification.opened", { attributes: { target } });
         if (typeof data?.announcementId === "string" && data.announcementId) {
           router.push(`/announcements/${data.announcementId}`);
         } else if (typeof data?.gameId === "string" && data.gameId) {

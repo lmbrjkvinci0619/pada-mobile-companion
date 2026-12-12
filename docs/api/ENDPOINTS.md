@@ -1,6 +1,6 @@
 # TopScore API — endpoint map
 
-Generated: 2026-12-09T20:22:05.411Z
+Generated: 2026-12-11T01:43:56.199Z
 
 Every endpoint in `GET /api/help` (140 method/path pairs).
 “Anonymous” is the status of a bare `GET` with no token or parameters —

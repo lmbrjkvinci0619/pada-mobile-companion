@@ -11,7 +11,7 @@ import {
   getLastAuthFailure,
 } from "@/services/auth";
 import { fetchCurrentUser } from "@/services/topscore";
-import { fetchUserCapabilities, applyCapabilitiesToUser, fetchResolvedTeamRoles } from "@/services/capabilities";
+import { fetchUserCapabilities, applyCapabilitiesToUser, fetchResolvedTeamRoles, syncMyRoles } from "@/services/capabilities";
 import { queryClient } from "@/lib/queryClient";
 import { clearPersistedQueries } from "@/lib/queryPersister";
 import { clearCache as clearApiCache, setCacheUserContext } from "@/lib/apiClient";
@@ -20,6 +20,7 @@ import { clearLoginRateLimit } from "@/lib/validation";
 import { unregisterAllPushTokensForUser } from "@/services/announcements";
 import { useSettingsStore } from "@/store/settingsStore";
 import { clearCredentialEnvelope } from "@/services/sessionCredentials";
+import { logObserveEvent, reportObserveError } from "@/lib/observability";
 import {
   isBiometricEnabled,
   setBiometricEnabled as setBiometricEnabledSetting,
@@ -81,6 +82,10 @@ async function teardownSession(): Promise<void> {
  */
 async function refreshCapabilities(user: User): Promise<void> {
   try {
+    // Self-seed this caller's team/coordinator rows from their own TopScore
+    // token before reading capabilities, so a fresh login reflects current
+    // roles. Best effort; failures leave the existing mirror in place.
+    await syncMyRoles();
     const capabilities = await fetchUserCapabilities();
     if (!capabilities) return;
     const updated: User = {
@@ -93,8 +98,8 @@ async function refreshCapabilities(user: User): Promise<void> {
       state.user?.id === updated.id ? { user: updated } : {},
     );
     if (capabilities.isOrgAdmin || capabilities.isCoordinator) {
-      // Staff seed the team-role mirror on login so captains can post without
-      // needing coordinator API access of their own.
+      // Staff additionally refresh the whole team-role mirror (all teams, not
+      // just their own) so captains who have not opened the app yet are seeded.
       void fetchResolvedTeamRoles();
     }
   } catch {
@@ -265,6 +270,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // sees their own data and access level.
       const result = await loginWithCredentials(email, password, rememberMe);
       if (!result.success) {
+        logObserveEvent("auth.sign_in_failed", {
+          severity: "warn",
+          attributes: { reason: "credentials_rejected" },
+        });
         set({ error: result.error ?? "Login failed", isLoading: false });
         return false;
       }
@@ -280,11 +289,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
         setCacheUserContext(user.id);
         set({ user, isAuthenticated: true, isLoading: false, pendingProfileEmail: null });
+        logObserveEvent("auth.signed_in", { attributes: { remember_me: rememberMe } });
         return true;
       } catch (profileError) {
         // The credentials produced a valid token; only the profile lookup
         // failed. Keep the tokens so a retry can succeed instead of forcing a
         // fresh sign-in (and never wipe a session that is actually valid).
+        reportObserveError(profileError, { "error.origin": "auth.profile_load" });
+        logObserveEvent("auth.sign_in_failed", {
+          severity: "warn",
+          attributes: {
+            reason: isSessionRejected(profileError) ? "session_rejected" : "profile_load_failed",
+          },
+        });
         if (isSessionRejected(profileError)) {
           await clearTokens();
           set({
@@ -309,6 +326,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (e) {
       await clearTokens();
       const message = e instanceof Error ? e.message : "Unexpected error";
+      reportObserveError(e, { "error.origin": "auth.login" });
+      logObserveEvent("auth.sign_in_failed", {
+        severity: "error",
+        attributes: { reason: "unexpected" },
+      });
       set({ error: message, isLoading: false });
       return false;
     }
@@ -324,6 +346,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     await teardownSession();
     set({ user: null, isAuthenticated: false, error: null, pendingProfileEmail: null });
+    logObserveEvent("auth.signed_out");
     if (userEmail) {
       clearLoginRateLimit(userEmail.toLowerCase());
     }
@@ -331,9 +354,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   handleAuthExpired: async () => {
     if (teardownInFlight) return teardownInFlight;
+    const userId = get().user?.id;
     const userEmail = get().user?.email;
     teardownInFlight = (async () => {
       try {
+        // Best effort: stop pushes for the expired session before its tokens
+        // are wiped. The registration path also detaches the device from any
+        // previous account, so a retry here is not load-bearing.
+        if (userId) {
+          await unregisterAllPushTokensForUser(userId).catch(() => {});
+        }
         await teardownSession();
       } finally {
         set({
@@ -343,6 +373,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           error: "Your session expired. Please sign in again.",
           pendingProfileEmail: null,
         });
+        logObserveEvent("auth.session_expired", { severity: "warn" });
         if (userEmail) clearLoginRateLimit(userEmail.toLowerCase());
         teardownInFlight = null;
       }

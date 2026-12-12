@@ -1,10 +1,11 @@
 # TopScore API Documentation & Developer Guide
 
 **For use with pada.org**  
-Version 1.1 | December 2026
+Version 1.2 | December 2026
 
-> Verified against the live API on 2026-12-09 with `scripts/probe-api.js`
-> (140 documented endpoints). Raw probe output lives in [`docs/api/`](./api/):
+> Verified against the live API on 2026-12-09 and re-verified 2026-12-11 with
+> `scripts/probe-api.js` (140 documented endpoints; surface unchanged between
+> runs — only record counts drift). Raw probe output lives in [`docs/api/`](./api/):
 > endpoint list, request parameters, observed response shapes, and a summary.
 > Role-specific guidance lives in [`docs/topscore_roles.md`](./topscore_roles.md).
 
@@ -441,7 +442,7 @@ fields[]=Person&fields[]=Team&fields[Event]=Location&fields[Purchase][]=Transact
 
 Use the `/api/help` endpoint to see the request parameters each endpoint accepts.
 
-Verified on 2026-12-09:
+Verified on 2026-12-09 and re-verified 2026-12-11:
 
 | Embed | Works on | Notes |
 |-------|----------|-------|
@@ -466,7 +467,8 @@ GET /api/help
 ```
 
 Returns documentation for all available endpoints. No authentication is
-required: the live listing returned **140 method/path pairs** on 2026-12-09.
+required: the live listing returned **140 method/path pairs** on 2026-12-09
+(re-verified 2026-12-11, unchanged).
 
 ### Single Endpoint Documentation
 
@@ -475,6 +477,11 @@ GET /api/help?endpoint=/api/events
 ```
 
 Returns the request parameters the endpoint accepts.
+
+The committed raw listing lives at [`docs/api/endpoints.help.json`](./api/endpoints.help.json)
+(raw) and [`docs/api/ENDPOINTS.md`](./api/ENDPOINTS.md) (human-readable map of
+all 140 method/path pairs with parameters and anonymous status). The
+per-endpoint `fields` specs are in [`docs/api/endpoint.schemas.json`](./api/endpoint.schemas.json).
 
 ### Documentation Response Example (verified shape)
 
@@ -501,12 +508,16 @@ Returns the request parameters the endpoint accepts.
 
 Important limits of `/api/help`:
 
-- The `fields` key describes **request parameters**, not response fields.
+- The `fields` key describes **request parameters only** — never the response
+  body or embeddable relations. Example: `/api/teams` documents the full
+  `registration_role` filter vocabulary
+  (`admin|assistant coach|captain|chaperone|coach|coordinator|player|spirit captain|staff|sub|volunteer`,
+  case-sensitive) but says nothing about the (nonexistent) `my_membership` embed.
 - It does **not** list embeddable relations; the working embeds were found by
   probing (`fields[]=Divisions`, `fields[]=Location`).
 - `/api/help?endpoint=/api/persons/me` returns `"fields": "not available"`,
   so the self-doc cannot describe the current-user payload.
-- `?model=person` is ignored and returns the full 140-endpoint list.
+- `?model=person` is ignored and returns the full 140-endpoint list (re-verified 2026-12-11).
 
 **Always use `/api/help` as your primary reference when building against the API.** Endpoint capabilities change over time; the self-doc endpoint always reflects the current state.
 
@@ -846,6 +857,7 @@ Every user — players, coaches, parents, administrators — is a **Person** rec
 - **Event-Only Teams** — temporary teams created for a specific event, not intended for recurring participation
 
 Team member roles include: Player, Captain, Coach, Assistant Coach, Admin, Chaperone, Volunteer, Staff.
+TopScore groups them into team-admin roles (Captain, Coach, Assistant Coach, Admin — may edit the team), playing roles (Player, Captain — count toward roster limits), coach roles (Coach, Assistant Coach), and no-permission roles (Chaperone, Volunteer, Staff). See [`docs/topscore_roles.md`](./topscore_roles.md).
 
 ### 12.4 Events
 
@@ -919,15 +931,22 @@ TopScore has a layered permissions model. When accessing the API:
 > team membership roles are coordinator-only via `/api/registrations`. See
 > [`docs/topscore_roles.md`](./topscore_roles.md).
 
-| Permission Level | API Access |
-|-----------------|------------|
-| **Account Holder** | Basic read of public data; cannot modify |
-| **Editor** | Edit site content; cannot manage events unless coordinator |
-| **Score Reporter** | Report game results |
-| **Coordinator** | Full event management; cannot edit financial transactions |
-| **Lite Admin** | Broad site access; cannot edit financials or issue refunds |
-| **Admin** | Full access except financial settings |
-| **Trusted Admin** | Complete access including financials, refunds, settings |
+Detailed semantics (from TopScore's admin UI copy; the API itself exposes none
+of these names):
+
+| Permission Level | Can do | API Access |
+|-----------------|--------|------------|
+| **Account Holder** | Email/password in the system, no special privileges (nearly everyone) | Basic read of public data; cannot modify |
+| **Editor** | Everything an Account Holder can do, plus editing site content (blog posts, pages, images). Cannot edit event pages unless marked Coordinator of that event | Edit site content; cannot manage events unless coordinator |
+| **Score Reporter** | View and report game results as if they were an event coordinator | Report game results |
+| **Coordinator** | Manage and edit all aspects of the events they are specified as Coordinator of; manage media they uploaded. Cannot edit financial transactions or issue refunds | Full event management; cannot edit financial transactions |
+| **Lite Admin** | Edit any content on pages, add/edit events, manage and view people, create mailing lists, nearly everything else on a site. Cannot edit financial transactions or issue refunds; barred from other sensitive financial actions | Broad site access; cannot edit financials or issue refunds |
+| **Admin** | Everything Lite Admins can, plus issue refunds. Cannot update the financial settings of a site | Full access except financial settings |
+| **Trusted Admin** | Everything above, plus change/edit/view all financial transactions, issue refunds, and update the financial settings of a site | Complete access including financials, refunds, settings |
+
+TopScore also expects permission checks to happen on app load, not only at
+login — role assignments can change at any time. PadaHub does this by
+re-seeding the caller's roles at every login (`sync-my-roles`).
 
 For API access:
 - **Basic Auth** is legacy and not used by PadaHub
@@ -1037,7 +1056,9 @@ Import the OpenAPI spec (if available) or manually configure:
 
 ## 16. Verified API Map (live probe)
 
-Probed on **2026-12-09** with [`scripts/probe-api.js`](../scripts/probe-api.js).
+Probed on **2026-12-09** and re-probed on **2026-12-11** (surface unchanged:
+same 140 method/path pairs; only record counts drift) with
+[`scripts/probe-api.js`](../scripts/probe-api.js).
 Raw output is committed under [`docs/api/`](./api/):
 
 | File | Contents |
@@ -1250,3 +1271,4 @@ anonymous status — is in [`docs/api/ENDPOINTS.md`](./api/ENDPOINTS.md).
 |---------|------|---------|
 | 1.0 | July 2026 | Initial documentation for pada.org integration |
 | 1.1 | December 2026 | Live probe of all 140 endpoints; OAuth-only auth section; verified identity/permission payloads; corrected endpoint paths and response envelopes; added §16 and `docs/api/` map |
+| 1.2 | December 2026 | Re-probed live API (surface unchanged); detailed site permission levels and on-load role checks; `/api/help?model=` confirmed ignored; documented role-brief verification status (see `docs/topscore_roles.md`) |

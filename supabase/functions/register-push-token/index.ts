@@ -85,6 +85,18 @@ serve(async (req) => {
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     if (action === "register") {
+      // A device token belongs to the person signed in on that device. Detach
+      // it from any previous account first so a sign-out that never reached the
+      // server cannot leak the new occupant's device to the old account.
+      const { error: detachError } = await supabase
+        .from("user_push_tokens")
+        .delete()
+        .eq("push_token", push_token)
+        .neq("topscore_person_id", topscore_person_id);
+      if (detachError) {
+        console.warn("register push token detach failed:", detachError.message);
+      }
+
       const { error } = await supabase
         .from("user_push_tokens")
         .upsert(

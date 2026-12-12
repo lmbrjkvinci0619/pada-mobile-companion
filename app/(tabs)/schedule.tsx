@@ -17,6 +17,7 @@ import { useAuthStore } from "@/store/authStore";
 import { usePersonGames, useUserTeamIds } from "@/hooks/useApi";
 import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useColors } from "@/lib/tokens";
+import { useMarkInteractive } from "@/lib/observability";
 import type { Event } from "@/types";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Segmented } from "@/components/ui/SegmentedControl";
@@ -134,6 +135,8 @@ export default function ScheduleScreen() {
   const { data: games = [], isLoading, refetch } = usePersonGames(user?.id, range);
   const userTeamIds = useUserTeamIds();
 
+  useMarkInteractive(!isLoading);
+
   const datedGames = useMemo(
     () =>
       games
@@ -241,10 +244,6 @@ export default function ScheduleScreen() {
     setAnchor((current) => addWeeks(current, direction));
   }, []);
 
-  const shiftMonth = useCallback((direction: 1 | -1) => {
-    setAnchor((current) => addMonths(current, direction));
-  }, []);
-
   const goToToday = useCallback(() => {
     const today = new Date();
     setAnchor(today);
@@ -346,20 +345,6 @@ export default function ScheduleScreen() {
                     {weekLabel}
                   </EyebrowTight>
                   <TouchableOpacity onPress={() => shiftWeek(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next week">
-                    <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              {view === "month" && (
-                <View className="flex-row items-center justify-between px-3 pt-3">
-                  <TouchableOpacity onPress={() => shiftMonth(-1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="previous month">
-                    <Ionicons name="chevron-back" size={18} color={colors.txtPrimary} />
-                  </TouchableOpacity>
-                  <EyebrowTight tone="primary" className="tracking-[0.14em]">
-                    {format(anchor, "MMMM yyyy")}
-                  </EyebrowTight>
-                  <TouchableOpacity onPress={() => shiftMonth(1)} activeOpacity={0.85} className="p-2" accessibilityRole="button" accessibilityLabel="next month">
                     <Ionicons name="chevron-forward" size={18} color={colors.txtPrimary} />
                   </TouchableOpacity>
                 </View>

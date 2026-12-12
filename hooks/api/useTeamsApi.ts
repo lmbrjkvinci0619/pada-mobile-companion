@@ -39,7 +39,7 @@ export function useTeam(teamId: string, options?: UseQueryOptions<Team | undefin
 export function useTeamRoster(
   teamId: string,
   options?: teamsApi.FetchTeamRosterOptions,
-  queryOptions?: UseQueryOptions<TeamMember[], Error>
+  queryOptions?: Omit<UseQueryOptions<TeamMember[], Error>, "queryKey" | "queryFn">
 ) {
   return useQuery({
     queryKey: queryKeys.teams.roster(teamId, options?.eventId),

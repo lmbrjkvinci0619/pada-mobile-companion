@@ -1,21 +1,12 @@
 import React, { useState, useMemo } from "react";
 import { View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useGameAppearances } from "@/hooks/useApi";
+import { useGameAppearances, useTeamRoster } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
 import { Body, EyebrowTight } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { memberDisplayName } from "@/lib/roster";
-import { parseApiDate } from "@/lib/dateUtils";
 import type { Event, TeamMember } from "@/types";
-
-const ATTENDANCE_WINDOW_DAYS = 45;
-
-/** Attendance is only tracked for games inside this window. */
-export function isWithinAttendanceWindow(game: { startDate?: string }): boolean {
-  const start = parseApiDate(game.startDate);
-  return !start || Date.now() - start.getTime() <= ATTENDANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-}
 
 type StatusKey = "attending" | "maybe" | "declined";
 
@@ -37,29 +28,37 @@ function shortName(member: TeamMember): string {
  *
  * Collapsed, it shows only totals (going / maybe / out). Tapping expands the
  * player chips per status (wrapping onto multiple rows) — scoped to the team
- * roster so opponent signups don't leak in. Attendance for games more than
- * 45 days in the past is not fetched; it renders nothing.
+ * roster so opponent signups don't leak in. Attendance is shown for every
+ * game, past or upcoming; rosters are event-scoped, so a game from an older
+ * season matches against that event's roster.
+ *
+ * Either pass `roster` (the caller already fetched one) or `teamId`, in which
+ * case the roster for this game's own event is fetched on demand. Queries are
+ * keyed by (team, event), so many games from one event share a single fetch.
  */
 export function GameAttendance({
   game,
-  roster,
+  roster: rosterProp,
+  teamId,
   className,
-  ignoreWindow = false,
 }: {
   game: Event;
-  roster: TeamMember[];
+  roster?: TeamMember[];
+  /** Required when `roster` is not provided. */
+  teamId?: string;
   className?: string;
-  /** Skip the 45-day fetch window (use on detail screens). */
-  ignoreWindow?: boolean;
 }) {
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
 
-  const withinWindow = ignoreWindow || isWithinAttendanceWindow(game);
-
-  const { data: appearances = [], isLoading } = useGameAppearances(
-    withinWindow ? game.id : undefined,
+  const { data: fetchedRoster, isLoading: rosterLoading } = useTeamRoster(
+    teamId ?? "",
+    { eventId: game.eventId },
+    { enabled: rosterProp === undefined && !!teamId && !!game.eventId },
   );
+  const roster = rosterProp ?? fetchedRoster ?? [];
+
+  const { data: appearances = [], isLoading: appearancesLoading } = useGameAppearances(game.id);
 
   const rosterByPerson = useMemo(
     () => new Map(roster.map((m) => [m.personId, m])),
@@ -87,11 +86,20 @@ export function GameAttendance({
   }));
   const total = totals.reduce((sum, t) => sum + t.count, 0);
 
-  if (!withinWindow || roster.length === 0) return null;
+  if (roster.length === 0) {
+    if (rosterLoading) {
+      return (
+        <View className={className ?? "mt-2 pt-2 border-t border-surface-border"}>
+          <EyebrowTight tone="muted">attendance…</EyebrowTight>
+        </View>
+      );
+    }
+    return null;
+  }
 
   const outerClass = className ?? "mt-2 pt-2 border-t border-surface-border";
 
-  if (isLoading) {
+  if (appearancesLoading) {
     return (
       <View className={outerClass}>
         <EyebrowTight tone="muted">attendance…</EyebrowTight>

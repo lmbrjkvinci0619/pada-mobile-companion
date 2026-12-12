@@ -42,8 +42,9 @@ function parseCapabilities(raw: unknown): UserCapabilities | null {
  * TopScore does not expose role/permission names through its API, and the
  * client cannot read the service-role-only `app_roles` table. The
  * `user-capabilities` edge function is the single place that combines the
- * TopScore edit flags, the org-admin allowlist, and team roles (Supabase
- * mirror).
+ * TopScore edit flags, the org-admin allowlist (self-seeded at login by
+ * `sync-my-roles` or granted manually), and team roles (Supabase mirror,
+ * also self-seeded for the caller at login).
  */
 export async function fetchUserCapabilities(options?: {
   includeTeamRoles?: boolean;
@@ -73,6 +74,8 @@ export async function fetchUserCapabilities(options?: {
 
 /** Merge server-derived flags onto a profile fetched from TopScore. */
 export async function applyCapabilitiesToUser(user: User): Promise<User> {
+  // Self-seed first so a fresh login reflects current roles immediately.
+  await syncMyRoles();
   const capabilities = await fetchUserCapabilities();
   if (!capabilities) return user;
   return {
@@ -80,6 +83,35 @@ export async function applyCapabilitiesToUser(user: User): Promise<User> {
     isAdmin: capabilities.isOrgAdmin || user.isAdmin,
     isCoordinator: capabilities.isCoordinator || user.isCoordinator,
   };
+}
+
+/**
+ * Self-seed the caller's own rows in `team_members` / `app_roles` from their
+ * own TopScore token (login-time role reconciliation). Safe to call on every
+ * login: the edge function reads `/api/teams?person_id=me&registration_role=…`
+ * with the caller's token and never touches other people's rows, and manual
+ * `app_roles` grants are preserved. Best effort — failures only mean the
+ * mirror stays stale until the next login.
+ */
+export async function syncMyRoles(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  if (await isAppScopedSession()) return false;
+  const token = await getValidAccessToken();
+  if (!token) return false;
+
+  try {
+    const { error } = await supabase.functions.invoke("sync-my-roles", {
+      body: { topscoreToken: token },
+    });
+    if (error) {
+      if (__DEV__) console.warn("Unable to sync my roles:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    if (__DEV__) console.warn("Unable to sync my roles:", err);
+    return false;
+  }
 }
 
 /**

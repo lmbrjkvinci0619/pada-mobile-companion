@@ -29,7 +29,6 @@ interface SettingsState {
   togglePadaOrgAnnouncements: () => void;
   toggleScoreNotifications: () => void;
   toggleScheduleReminders: () => void;
-  setQuietHours: (start?: string, end?: string) => void;
   setDisplayName: (name: string) => void;
   completeOnboarding: () => void;
   updateLastSync: () => void;
@@ -49,8 +48,6 @@ const defaultNotifications: NotificationPreferences = {
   padaOrgAnnouncementsEnabled: true,
   scoreNotificationsEnabled: true,
   scheduleRemindersEnabled: true,
-  quietHoursStart: undefined,
-  quietHoursEnd: undefined,
 };
 
 const initialState = {
@@ -133,16 +130,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       notifications: {
         ...state.notifications,
         scheduleRemindersEnabled: !state.notifications.scheduleRemindersEnabled,
-      },
-    }));
-  },
-
-  setQuietHours: (start, end) => {
-    set((state) => ({
-      notifications: {
-        ...state.notifications,
-        quietHoursStart: start,
-        quietHoursEnd: end,
       },
     }));
   },

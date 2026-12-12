@@ -11,6 +11,8 @@ import { queryClient } from "@/lib/queryClient";
 import { persistOptions } from "@/lib/queryPersister";
 import { setAuthExpiredHandler } from "@/lib/apiClient";
 import { reportError, initCrashReporting } from "@/lib/crashReporting";
+import { reportObserveError } from "@/lib/observability";
+import { ObserveRoot } from "expo-observe";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
 import { LoaderBar } from "@/components/ui/LoaderBar";
@@ -54,6 +56,7 @@ function logErrorToStorage(error: Error, context?: string): void {
   errorLog.push(entry);
   if (errorLog.length > 50) errorLog.shift();
   reportError(error, context);
+  reportObserveError(error, { "error.context": context ?? "unknown" });
 }
 
 interface ErrorBoundaryState {
@@ -113,7 +116,7 @@ function InitialLoading() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_300Light,
     Inter_400Regular,
@@ -204,3 +207,5 @@ export default function RootLayout() {
     </ErrorBoundary>
   );
 }
+
+export default ObserveRoot.wrap(RootLayout);

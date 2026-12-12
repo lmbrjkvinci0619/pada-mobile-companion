@@ -25,6 +25,8 @@ Notifications.setNotificationHandler({
 });
 
 export async function getNotificationPermissionStatus(): Promise<NotificationPermissionStatus> {
+  if (Platform.OS === "web") return "denied";
+
   const { status } = await Notifications.getPermissionsAsync();
 
   if (status === Notifications.PermissionStatus.GRANTED) return "granted";
@@ -118,22 +120,46 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
     permissionStatus = "denied";
   }
 
+  let isRegistered = false;
   if (token && userId) {
     try {
-      await registerPushToken(userId, token);
+      isRegistered = await registerPushToken(userId, token);
     } catch (error) {
       if (__DEV__) console.error("Error registering push token:", error);
     }
+  } else {
+    // No user to attach the token to yet; it is not usable server-side.
+    isRegistered = false;
   }
 
   return {
     permissionStatus,
     pushToken: token,
-    isRegistered: !!token,
+    isRegistered,
   };
 }
 
+/**
+ * Expo can rotate a device's push token while the app is running. The listener
+ * reports the new *native* token, so re-run the full registration flow to
+ * exchange it for a fresh Expo push token and store that server-side.
+ */
+export function addPushTokenRefreshListener(userId: string): () => void {
+  if (Platform.OS === "web") return () => {};
+
+  const subscription = Notifications.addPushTokenListener(() => {
+    void registerForPushNotificationsAsync(userId).catch((error) => {
+      if (__DEV__) console.error("Error registering refreshed push token:", error);
+    });
+  });
+  return () => subscription.remove();
+}
+
 let lastHandledResponseId: string | null = null;
+let lastHandledResponseAt = 0;
+// The cold-start response and the listener can report the same tap. Collapse
+// only that immediate duplicate; later taps must still navigate.
+const RESPONSE_DEDUPE_MS = 1500;
 
 export function setupNotificationListeners(
   onNotificationReceived?: (notification: Notifications.Notification) => void,
@@ -141,9 +167,19 @@ export function setupNotificationListeners(
 ): () => void {
   const handleTap = (notification: Notifications.Notification) => {
     const identifier = notification.request.identifier;
+    const now = Date.now();
     // A cold-start response can surface through both paths on some platforms.
-    if (identifier && identifier === lastHandledResponseId) return;
-    if (identifier) lastHandledResponseId = identifier;
+    if (
+      identifier &&
+      identifier === lastHandledResponseId &&
+      now - lastHandledResponseAt < RESPONSE_DEDUPE_MS
+    ) {
+      return;
+    }
+    if (identifier) {
+      lastHandledResponseId = identifier;
+      lastHandledResponseAt = now;
+    }
 
     const data = notification.request.content.data as Record<string, unknown> | undefined;
     onNotificationTapped?.(notification, data);

@@ -5,7 +5,6 @@ import {
   createAnnouncement,
   fetchAnnouncementById,
   fetchAnnouncements,
-  hideAnnouncement,
   markAnnouncementAsRead,
   subscribeToAnnouncements,
 } from "../announcements";
@@ -80,7 +79,6 @@ describe("Announcements Service", () => {
         title: "League Update",
         content: "Matches start tomorrow!",
         isRead: false,
-        isHidden: false,
       });
       expect(result.pagination).toMatchObject({ total: 1, hasMore: false });
     });
@@ -93,15 +91,6 @@ describe("Announcements Service", () => {
       expect(mockInvoke).toHaveBeenCalledWith("list-announcements", {
         body: { topscoreToken: "fake-token", action: "list", limit: 10, offset: 20 },
       });
-    });
-
-    it("drops locally hidden announcements", async () => {
-      mockInvoke.mockResolvedValueOnce({ data: { data: [row], pagination: { total: 1 } }, error: null });
-      await hideAnnouncement("ann-1");
-
-      const result = await fetchAnnouncements(userId);
-
-      expect(result.data).toEqual([]);
     });
 
     it("marks locally read announcements", async () => {

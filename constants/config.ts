@@ -1,3 +1,5 @@
+import Constants from "expo-constants";
+
 // ─── API Config ──────────────────────────────────────────────────────────────
 
 export const TOPSCORE_BASE_URL =
@@ -22,11 +24,22 @@ if (__DEV__ && (!SUPABASE_URL || !SUPABASE_ANON_KEY)) {
 }
 
 // ─── Expo / EAS Config ───────────────────────────────────────────────────────
-// Project ID for Expo push notifications.
-// For managed workflow, this is automatically detected from app.json.
-// For custom builds (e.g., EAS), you may need to set this explicitly.
-// Can also be configured in app.json under expo.extra.eas.projectId.
-export const EXPO_PROJECT_ID = process.env.EXPO_PUBLIC_PROJECT_ID;
+// Project ID for Expo push notifications. `getExpoPushTokenAsync` needs it in
+// production builds; fall back to the EAS project id baked into app.json so a
+// missing EXPO_PUBLIC_PROJECT_ID does not silently disable push registration.
+const configuredProjectId = process.env.EXPO_PUBLIC_PROJECT_ID;
+const easProjectId =
+  (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ??
+  Constants.easConfig?.projectId;
+
+export const EXPO_PROJECT_ID = configuredProjectId || easProjectId || undefined;
+
+// ─── Expo Observe ────────────────────────────────────────────────────────────
+// Debug builds never dispatch telemetry unless this is set for integration
+// testing. Never set it for a build you ship.
+
+export const OBSERVE_DISPATCH_IN_DEBUG =
+  process.env.EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG === "1";
 
 // ─── Cache TTLs (milliseconds) ───────────────────────────────────────────────
 

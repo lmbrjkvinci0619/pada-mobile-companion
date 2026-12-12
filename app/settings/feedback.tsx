@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useSubmitFeedback } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
+import { logObserveEvent, reportObserveError } from "@/lib/observability";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -60,6 +61,7 @@ export default function FeedbackScreen() {
       {
         onSuccess: (result) => {
           if (result.ok) {
+            logObserveEvent("feedback.submitted", { attributes: { category } });
             setSubject("");
             setDescription("");
             Alert.alert(
@@ -70,7 +72,8 @@ export default function FeedbackScreen() {
           }
           Alert.alert("Unable to Send", result.error ?? "Please try again.");
         },
-        onError: () => {
+        onError: (error) => {
+          reportObserveError(error, { "error.origin": "feedback.submit" });
           Alert.alert("Unable to Send", "We couldn't send your feedback. Please try again.");
         },
       }

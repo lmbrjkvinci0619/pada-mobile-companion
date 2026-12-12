@@ -9,11 +9,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // `is_desktop_edit_enabled` / `is_mobile_edit_enabled`, which says "may edit
 // site content" - not "runs leagues".
 //
-// Org-admin and coordinator authority is therefore stored explicitly in
-// `app_roles`. Team roles come from the Supabase `team_members` mirror, which
-// is populated by `sync-team-members` (coordinators can seed it with their own
-// token). The client uses this response only for UX; every write re-checks
-// authority server-side.
+// Org-admin and coordinator authority lives in the `app_roles` table. Rows
+// self-seed at login via `sync-my-roles` (source = 'api-seed'); operator
+// grants use source = 'manual'. Team roles come from the Supabase
+// `team_members` mirror, which the caller's `sync-my-roles` seeds with their
+// own rows at login. The client uses this response only for UX; every write
+// re-checks authority server-side.
 
 const TOPSCORE_BASE_URL = Deno.env.get("EXPO_PUBLIC_TOPSCORE_BASE_URL") ?? "https://pada.usetopscore.com";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");

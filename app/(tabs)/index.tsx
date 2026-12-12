@@ -41,6 +41,7 @@ import {
 } from "@/lib/alerts";
 import type { Event } from "@/types";
 import { EXTERNAL_URLS, openInApp } from "@/lib/urlUtils";
+import { useMarkInteractive } from "@/lib/observability";
 
 function eventDateLabel(dateStr: string): string {
   const d = parseApiDate(dateStr);
@@ -254,6 +255,8 @@ export default function HomeScreen() {
 
   const isLoading = (gamesLoading || eventsLoading || announcementsLoading) &&
     myGames.length === 0 && upcomingEvents.length === 0;
+
+  useMarkInteractive(!isLoading);
 
   const [activePanel, setActivePanel] = useState(0);
   const activePanelRef = useRef(0);

@@ -4,7 +4,6 @@ import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnou
 import { getValidAccessToken } from "./auth";
 import { sanitizeString, sanitizeAnnouncementContent, htmlToPlainText } from "@/lib/validation";
 
-const HIDDEN_ANNOUNCEMENTS_KEY = "hidden_announcements";
 const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
 
 async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
@@ -30,52 +29,6 @@ async function saveLocalReadAnnouncementId(announcementId: string, userId: strin
   }
 }
 
-async function getHiddenAnnouncementIds(): Promise<Set<string>> {
-  try {
-    const stored = await AsyncStorage.getItem(HIDDEN_ANNOUNCEMENTS_KEY);
-    if (stored) {
-      return new Set(JSON.parse(stored) as string[]);
-    }
-  } catch (err) {
-    if (__DEV__) console.error("Failed to get hidden announcement IDs:", err);
-  }
-  return new Set();
-}
-
-async function saveHiddenAnnouncementIds(ids: Set<string>): Promise<void> {
-  try {
-    await AsyncStorage.setItem(HIDDEN_ANNOUNCEMENTS_KEY, JSON.stringify([...ids].slice(-500)));
-  } catch (err) {
-    if (__DEV__) console.error("Failed to save hidden announcement IDs:", err);
-  }
-}
-
-export async function hideAnnouncement(announcementId: string): Promise<void> {
-  const hidden = await getHiddenAnnouncementIds();
-  hidden.add(announcementId);
-  await saveHiddenAnnouncementIds(hidden);
-}
-
-export async function unhideAnnouncement(announcementId: string): Promise<void> {
-  const hidden = await getHiddenAnnouncementIds();
-  hidden.delete(announcementId);
-  await saveHiddenAnnouncementIds(hidden);
-}
-
-export async function isAnnouncementHidden(announcementId: string): Promise<boolean> {
-  const hidden = await getHiddenAnnouncementIds();
-  return hidden.has(announcementId);
-}
-
-export async function getHiddenAnnouncementCount(): Promise<number> {
-  const hidden = await getHiddenAnnouncementIds();
-  return hidden.size;
-}
-
-export async function clearHiddenAnnouncements(): Promise<void> {
-  await AsyncStorage.removeItem(HIDDEN_ANNOUNCEMENTS_KEY);
-}
-
 export const FETCH_ANNOUNCEMENTS_PAGE_SIZE = 50;
 
 interface AnnouncementRow {
@@ -96,7 +49,6 @@ interface AnnouncementRow {
 function mapAnnouncementRow(
   row: AnnouncementRow,
   localReadIds: Set<string>,
-  hiddenIds: Set<string>,
 ): Announcement {
   return {
     id: row.id,
@@ -110,7 +62,6 @@ function mapAnnouncementRow(
     content: htmlToPlainText(row.content),
     isUrgent: row.is_urgent === true,
     isRead: localReadIds.has(row.id),
-    isHidden: hiddenIds.has(row.id),
     createdAt: row.created_at,
     expiresAt: row.expires_at ?? undefined,
   };
@@ -137,10 +88,7 @@ export async function fetchAnnouncements(
     };
   }
 
-  const [hiddenIds, localReadIds] = await Promise.all([
-    getHiddenAnnouncementIds(),
-    getLocalReadAnnouncementIds(userId),
-  ]);
+  const localReadIds = await getLocalReadAnnouncementIds(userId);
 
   const token = await getValidAccessToken();
   if (!token) {
@@ -161,9 +109,7 @@ export async function fetchAnnouncements(
     pagination?: { total?: number; hasMore?: boolean; nextOffset?: number };
   } | null;
   const rows = Array.isArray(payload?.data) ? payload.data : [];
-  const announcements = rows
-    .filter((ann) => !hiddenIds.has(ann.id))
-    .map((ann) => mapAnnouncementRow(ann, localReadIds, hiddenIds));
+  const announcements = rows.map((ann) => mapAnnouncementRow(ann, localReadIds));
 
   const total = typeof payload?.pagination?.total === "number"
     ? payload.pagination.total
@@ -326,7 +272,7 @@ export async function fetchAnnouncementById(
   // link renders with the "expired" banner instead of a 404.
   const isRead = userId ? localReadIds.has(row.id) : false;
   return {
-    ...mapAnnouncementRow(row, localReadIds, new Set<string>()),
+    ...mapAnnouncementRow(row, localReadIds),
     isRead,
   };
 }

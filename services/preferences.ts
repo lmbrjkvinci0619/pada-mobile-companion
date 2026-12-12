@@ -8,9 +8,6 @@ export interface UserPreferences {
   push_enabled: boolean;
   announcements_enabled: boolean;
   notification_timing: "immediate" | "batched" | "digest";
-  quiet_hours_start: string | null;
-  quiet_hours_end: string | null;
-  quiet_hours_timezone?: string | null;
   announcement_categories: string[];
   score_notifications_enabled: boolean;
   league_announcements_enabled: boolean;
@@ -54,14 +51,6 @@ export async function fetchUserPreferences(userId: string): Promise<UserPreferen
   }
 }
 
-function deviceTimezone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export async function saveUserPreferences(
   userId: string,
   preferences: Partial<NotificationPreferences>
@@ -87,11 +76,6 @@ export async function saveUserPreferences(
     if (has("padaOrgAnnouncementsEnabled")) prefsData.pada_org_announcements_enabled = preferences.padaOrgAnnouncementsEnabled;
     if (has("scoreNotificationsEnabled")) prefsData.score_notifications_enabled = preferences.scoreNotificationsEnabled;
     if (has("scheduleRemindersEnabled")) prefsData.schedule_reminders_enabled = preferences.scheduleRemindersEnabled;
-    if (has("quietHoursStart") || has("quietHoursEnd")) {
-      prefsData.quiet_hours_start = preferences.quietHoursStart ?? null;
-      prefsData.quiet_hours_end = preferences.quietHoursEnd ?? null;
-      prefsData.quiet_hours_timezone = deviceTimezone();
-    }
 
     const { error } = await supabase.functions.invoke("user-preferences", {
       body: { topscore_person_id: userId, topscore_token: token, action: "upsert", preferences: prefsData },
@@ -142,8 +126,6 @@ export function mapDbToNotificationPreferences(dbPrefs: UserPreferences): Notifi
     padaOrgAnnouncementsEnabled: dbPrefs.pada_org_announcements_enabled ?? true,
     scoreNotificationsEnabled: dbPrefs.score_notifications_enabled ?? true,
     scheduleRemindersEnabled: dbPrefs.schedule_reminders_enabled ?? true,
-    quietHoursStart: dbPrefs.quiet_hours_start || undefined,
-    quietHoursEnd: dbPrefs.quiet_hours_end || undefined,
   };
 }
 
@@ -156,8 +138,6 @@ export async function loadAndSyncPreferences(userId: string): Promise<boolean> {
     padaOrgAnnouncementsEnabled: true,
     scoreNotificationsEnabled: true,
     scheduleRemindersEnabled: true,
-    quietHoursStart: undefined,
-    quietHoursEnd: undefined,
   };
 
   try {
