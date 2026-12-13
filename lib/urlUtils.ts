@@ -24,9 +24,29 @@ export function sanitizeWebUrl(raw: string | undefined): string | null {
     const parsed = new URL(raw);
     if (parsed.protocol !== "https:") return null;
     if (!isAllowedWebHost(parsed.hostname)) return null;
+    // A URL carrying a userinfo component is never a legitimate PADA page and
+    // would hand those credentials to whatever the WebView renders.
+    if (parsed.username || parsed.password) return null;
     return parsed.toString();
   } catch {
     return null;
+  }
+}
+
+const EXTERNAL_URL_PROTOCOLS = new Set(["https:", "mailto:", "tel:"]);
+
+/**
+ * URL schemes the app may hand to the operating system. Plain `http:` is
+ * excluded: it would downgrade an otherwise protected link and expose query
+ * values on the wire.
+ */
+export function isSafeExternalUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.username || parsed.password) return false;
+    return EXTERNAL_URL_PROTOCOLS.has(parsed.protocol);
+  } catch {
+    return false;
   }
 }
 
@@ -104,18 +124,13 @@ export function openTeamInBrowser(teamSlug: string): void {
 }
 
 export function openUrl(url: string): void {
-  try {
-    const parsed = new URL(url);
-    if (!["https", "http", "mailto", "tel"].includes(parsed.protocol.replace(/:$/, ""))) {
-      if (__DEV__) console.warn("Blocked potentially unsafe URL scheme:", parsed.protocol);
-      return;
-    }
-    Linking.openURL(url).catch((err) => {
-      if (__DEV__) console.error("Failed to open URL:", err);
-    });
-  } catch {
-    if (__DEV__) console.warn("Invalid URL:", url);
+  if (!isSafeExternalUrl(url)) {
+    if (__DEV__) console.warn("Blocked potentially unsafe URL:", url);
+    return;
   }
+  Linking.openURL(url).catch((err) => {
+    if (__DEV__) console.error("Failed to open URL:", err);
+  });
 }
 
 /**

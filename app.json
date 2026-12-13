@@ -22,6 +22,7 @@
         "backgroundColor": "#00ABA9"
       },
       "package": "org.pada.padahub",
+      "allowBackup": false,
       "predictiveBackGestureEnabled": true,
       "versionCode": 1
     },

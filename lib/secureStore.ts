@@ -6,8 +6,10 @@ import * as SecureStore from "expo-secure-store";
  *
  * `expo-secure-store` has no web implementation (its web build exports an empty
  * object), so calling it in a browser throws `deleteValueWithKeyAsync is not a
- * function`. On web we fall back to `localStorage`; native keeps the real
- * Keychain / Keystore backed store.
+ * function`. On web we fall back to `sessionStorage`, not `localStorage`:
+ * access tokens and profile data must not survive a browser restart and should
+ * not be a permanent XSS target. Native keeps the real Keychain / Keystore
+ * backed store.
  */
 
 export type SecureStoreItemOptions = Pick<
@@ -20,7 +22,7 @@ const memoryFallback = new Map<string, string>();
 function webStorage(): Storage | null {
   if (typeof globalThis === "undefined") return null;
   try {
-    const storage = (globalThis as { localStorage?: Storage }).localStorage;
+    const storage = (globalThis as { sessionStorage?: Storage }).sessionStorage;
     return storage ?? null;
   } catch {
     return null;
@@ -32,14 +34,16 @@ export async function getStoredItem(
   options?: SecureStoreItemOptions,
 ): Promise<string | null> {
   if (Platform.OS === "web") {
-    // Never read a biometric-gated secret from localStorage.
+    // Never read a biometric-gated secret from web storage.
     if (options?.requireAuthentication) return null;
+    const inMemory = memoryFallback.get(key);
+    if (inMemory !== undefined) return inMemory;
     const storage = webStorage();
-    if (!storage) return memoryFallback.get(key) ?? null;
+    if (!storage) return null;
     try {
       return storage.getItem(key);
     } catch {
-      return memoryFallback.get(key) ?? null;
+      return null;
     }
   }
   return SecureStore.getItemAsync(key, options);
@@ -51,7 +55,7 @@ export async function setStoredItem(
   options?: SecureStoreItemOptions,
 ): Promise<void> {
   if (Platform.OS === "web") {
-    // Never persist a biometric-gated secret in localStorage.
+    // Never persist a biometric-gated secret in web storage.
     if (options?.requireAuthentication) return;
     const storage = webStorage();
     memoryFallback.set(key, value);

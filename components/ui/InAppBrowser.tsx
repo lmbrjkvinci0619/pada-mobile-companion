@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, ActivityIndicator, TouchableOpacity } from "react-native";
 import { WebView } from "react-native-webview";
 import { useColors } from "@/lib/tokens";
 import { Body, EyebrowTight } from "@/components/ui";
+import { openUrl } from "@/lib/urlUtils";
 import { sanitizeWebUrl } from "./inAppBrowserUtils";
 
 export { sanitizeWebUrl, hostFromUrl } from "./inAppBrowserUtils";
@@ -186,6 +187,30 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const safeUrl = useMemo(() => sanitizeWebUrl(url), [url]);
 
+  /**
+   * Keep the WebView pinned to allow-listed PADA hosts. Without this a link on
+   * a page (or a redirect) could load any site inside the app chrome, where it
+   * would inherit shared cookies and the injected script. Anything outside the
+   * allowlist is handed to the OS browser instead.
+   */
+  const handleShouldStartLoad = useCallback(
+    (request: { url: string; isTopFrame?: boolean }): boolean => {
+      // Android only reports top-frame navigations, so an absent flag means the
+      // navigation owns the whole view.
+      const isTopFrame = request.isTopFrame !== false;
+      if (!isTopFrame) {
+        // Embeds (video, maps) stay on their HTTPS origin. They cannot replace
+        // the page, and mixed content is refused separately.
+        return /^https:/i.test(request.url) || request.url === "about:blank";
+      }
+      if (request.url === "about:blank") return true;
+      if (sanitizeWebUrl(request.url)) return true;
+      openUrl(request.url);
+      return false;
+    },
+    [],
+  );
+
   const injectedJavaScript = useMemo(
     () =>
       buildCoreContentScript({
@@ -233,6 +258,12 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
         startInLoadingState
         sharedCookiesEnabled
         thirdPartyCookiesEnabled={false}
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={false}
+        allowFileAccess={false}
+        allowUniversalAccessFromFileURLs={false}
+        mixedContentMode="never"
+        onShouldStartLoadWithRequest={handleShouldStartLoad}
         injectedJavaScriptBeforeContentLoaded={injectedJavaScript}
         onLoadStart={() => {
           setLoading(true);

@@ -2,6 +2,9 @@ import { Observe, useObserve } from "expo-observe";
 import type { LogEventOptions, ObserveAttributes } from "expo-observe";
 import { useEffect, useRef } from "react";
 import { OBSERVE_DISPATCH_IN_DEBUG, OBSERVE_ENVIRONMENT } from "@/constants/config";
+import { redactSensitiveText } from "@/lib/redaction";
+
+export { redactSensitiveText } from "@/lib/redaction";
 
 /**
  * Route params that must never leave the device with a navigation metric.
@@ -22,25 +25,12 @@ const FILTERED_ROUTE_PARAMS = [
   "api_key",
 ];
 
-const REDACTED = "[redacted]";
-const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-const BEARER_PATTERN = /\b(bearer\s+)[A-Za-z0-9._~+/-]+=*/gi;
-const SECRET_PARAM_PATTERN =
-  /\b(token|access_token|refresh_token|id_token|password|secret|api_key|sig|signature)=([^&\s"'#]+)/gi;
-
 /**
  * Observe never receives PII. Error messages are the one place the app does
  * not control the text, because TopScore and Supabase echo request details
- * back. Strip emails, bearer credentials, and secret query values before they
- * leave the device.
+ * back. `redactSensitiveText` strips emails, bearer credentials, and secret
+ * query values before they leave the device.
  */
-export function redactSensitiveText(text: string): string {
-  return text
-    .replace(EMAIL_PATTERN, REDACTED)
-    .replace(BEARER_PATTERN, `$1${REDACTED}`)
-    .replace(SECRET_PARAM_PATTERN, `$1=${REDACTED}`);
-}
-
 function redactError(error: unknown): unknown {
   if (error instanceof Error) {
     const message = redactSensitiveText(error.message);

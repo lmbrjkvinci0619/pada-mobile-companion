@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
-import { Tabs, Redirect, router } from "expo-router";
+import { Tabs, Redirect, router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { AppState, View, type ColorValue, type NativeColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +15,7 @@ import {
 } from "@/services/notifications";
 import { useColors } from "@/lib/tokens";
 import { logObserveEvent } from "@/lib/observability";
+import { routeFromNotificationData } from "@/lib/notificationRoutes";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight } from "@/components/ui";
 
@@ -115,20 +116,10 @@ export default function TabsLayout() {
         void queryClient.invalidateQueries({ queryKey: ["announcements"] });
       },
       (_notification, data) => {
-        const target = data?.announcementId
-          ? "announcement"
-          : data?.gameId
-            ? "game"
-            : data?.eventId
-              ? "event"
-              : "none";
-        logObserveEvent("notification.opened", { attributes: { target } });
-        if (typeof data?.announcementId === "string" && data.announcementId) {
-          router.push(`/announcements/${data.announcementId}`);
-        } else if (typeof data?.gameId === "string" && data.gameId) {
-          router.push(`/games/${data.gameId}`);
-        } else if (typeof data?.eventId === "string" && data.eventId) {
-          router.push(`/events/${data.eventId}`);
+        const route = routeFromNotificationData(data);
+        logObserveEvent("notification.opened", { attributes: { target: route.target } });
+        if (route.href) {
+          router.push(route.href as Href);
         }
       },
     );

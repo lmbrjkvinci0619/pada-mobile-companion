@@ -47,8 +47,11 @@ const corsHeaders = {
  * the project's public key, so without a limit it is a credential-stuffing
  * oracle. Edge instances are recycled, so this is not a durable global quota —
  * it raises the cost of a brute-force burst substantially while staying
- * dependency-free. Successful grants are not counted, so normal sign-ins and
- * silent renewals never hit it.
+ * dependency-free.
+ *
+ * Only rejected credentials are recorded. A successful sign-in or silent
+ * renewal must never consume budget: several users can share one NAT address,
+ * and a user who signs in normally would otherwise lock themselves out.
  */
 interface RateBucket {
   hits: number;
@@ -64,36 +67,78 @@ const MAX_BUCKETS = 5000;
 
 const buckets = new Map<string, RateBucket>();
 
-function hit(key: string, max: number, windowMs: number): { allowed: boolean; retryAfter: number } {
+function pruneExpired(now: number): void {
+  if (buckets.size < MAX_BUCKETS) return;
+  for (const [bucketKey, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(bucketKey);
+  }
+  // Never drop the whole map: an attacker could flood it with unique usernames
+  // to reset every counter. Evict the oldest buckets instead (Map preserves
+  // insertion order).
+  while (buckets.size >= MAX_BUCKETS) {
+    const oldest = buckets.keys().next().value;
+    if (oldest === undefined) break;
+    buckets.delete(oldest);
+  }
+}
+
+/** Read-only check; never grants budget, so successful calls stay free. */
+function checkLimit(key: string, max: number): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
   const existing = buckets.get(key);
-
-  if (!existing || existing.resetAt <= now) {
-    if (buckets.size >= MAX_BUCKETS) {
-      for (const [bucketKey, bucket] of buckets) {
-        if (bucket.resetAt <= now) buckets.delete(bucketKey);
-      }
-      if (buckets.size >= MAX_BUCKETS) buckets.clear();
-    }
-    buckets.set(key, { hits: 1, resetAt: now + windowMs });
+  if (!existing) return { allowed: true, retryAfter: 0 };
+  if (existing.resetAt <= now) {
+    buckets.delete(key);
     return { allowed: true, retryAfter: 0 };
   }
+  if (existing.hits < max) return { allowed: true, retryAfter: 0 };
+  return { allowed: false, retryAfter: Math.ceil((existing.resetAt - now) / 1000) };
+}
 
-  existing.hits += 1;
-  if (existing.hits > max) {
-    return { allowed: false, retryAfter: Math.ceil((existing.resetAt - now) / 1000) };
+/** Records one rejected attempt for `key`. */
+function recordFailure(key: string, windowMs: number): void {
+  const now = Date.now();
+  pruneExpired(now);
+  const existing = buckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    buckets.set(key, { hits: 1, resetAt: now + windowMs });
+    return;
   }
-  return { allowed: true, retryAfter: 0 };
+  existing.hits += 1;
+}
+
+/** Burst limiter for refresh grants, where every call counts. */
+function hit(key: string, max: number, windowMs: number): { allowed: boolean; retryAfter: number } {
+  const check = checkLimit(key, max);
+  if (!check.allowed) return check;
+  const now = Date.now();
+  pruneExpired(now);
+  const existing = buckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    buckets.set(key, { hits: 1, resetAt: now + windowMs });
+    return check;
+  }
+  existing.hits += 1;
+  return check;
 }
 
 function clientIdentifier(req: Request): string {
+  // Prefer headers the platform sets itself. `x-forwarded-for` is append-only:
+  // the value the caller sent stays on the left and the proxy appends the real
+  // address on the right, so only the rightmost entry is trustworthy.
+  const connecting = req.headers.get("cf-connecting-ip")?.trim();
+  if (connecting) return connecting;
+
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+
   const forwarded = req.headers.get("x-forwarded-for");
-  return (
-    forwarded?.split(",")[0]?.trim() ||
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  const nearest = forwarded
+    ?.split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .pop();
+  return nearest || "unknown";
 }
 
 function tooManyRequests(retryAfter: number): Response {
@@ -104,6 +149,7 @@ function tooManyRequests(retryAfter: number): Response {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/json",
+        "Cache-Control": "no-store",
         "Retry-After": String(Math.max(retryAfter, 1)),
       },
     },
@@ -113,7 +159,11 @@ function tooManyRequests(retryAfter: number): Response {
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
   });
 }
 
@@ -169,8 +219,9 @@ function isProjectAnonKey(key: string): boolean {
 
 function isAuthorized(req: Request): boolean {
   const keys = projectApiKeys();
-  // If the platform injected no keys there is nothing to check against.
-  if (keys.length === 0) return true;
+  // Fail closed: without a configured key the function cannot tell a PADA
+  // client from anyone else, and it speaks to the credential endpoint.
+  if (keys.length === 0) return false;
   const apikey = req.headers.get("apikey") ?? "";
   const auth = req.headers.get("authorization") ?? "";
   const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
@@ -228,6 +279,7 @@ Deno.serve(async (req) => {
   });
 
   let accountBucketKey: string | null = null;
+  let clientBucketKey: string | null = null;
 
   if (grantType === "password") {
     const username = typeof body.username === "string" ? body.username.trim() : "";
@@ -236,12 +288,13 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Invalid credentials payload" }, 400);
     }
 
-    // Count only failures: a legitimate user (or a silent renewal) that keeps
-    // succeeding is never throttled.
+    // Check only; failures are recorded after TopScore answers, so a correct
+    // password (or a silent renewal) never consumes budget.
     accountBucketKey = `account:${username.toLowerCase()}`;
-    const account = hit(accountBucketKey, PASSWORD_MAX_PER_ACCOUNT, PASSWORD_WINDOW_MS);
+    const account = checkLimit(accountBucketKey, PASSWORD_MAX_PER_ACCOUNT);
     if (!account.allowed) return tooManyRequests(account.retryAfter);
-    const client = hit(`password:${clientId}`, PASSWORD_MAX_PER_CLIENT, PASSWORD_WINDOW_MS);
+    clientBucketKey = `password:${clientId}`;
+    const client = checkLimit(clientBucketKey, PASSWORD_MAX_PER_CLIENT);
     if (!client.allowed) return tooManyRequests(client.retryAfter);
 
     params.set("username", username);
@@ -274,8 +327,17 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Invalid response from identity provider" }, 502);
   }
 
-  if (upstream.ok && accountBucketKey) {
-    buckets.delete(accountBucketKey);
+  // TopScore answers 400/401 for rejected credentials. Those, and only those,
+  // are counted against the password buckets. A later success clears the
+  // account's earlier typos; the shared per-client bucket is left alone so a
+  // valid account cannot be used to reset it for a brute-force run.
+  if (accountBucketKey && clientBucketKey) {
+    if (upstream.status === 400 || upstream.status === 401) {
+      recordFailure(accountBucketKey, PASSWORD_WINDOW_MS);
+      recordFailure(clientBucketKey, PASSWORD_WINDOW_MS);
+    } else if (upstream.ok) {
+      buckets.delete(accountBucketKey);
+    }
   }
 
   return jsonResponse(data, upstream.status);

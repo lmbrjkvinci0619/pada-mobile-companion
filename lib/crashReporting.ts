@@ -1,12 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { redactSensitiveText } from "@/lib/redaction";
 
 /**
- * Lightweight, dependency-free crash/error journal.
+ * Lightweight crash/error journal.
  *
  * The ErrorBoundary previously kept errors in an in-memory array, so a fatal
  * error vanished on relaunch. This persists the most recent errors so a
  * developer or a future crash reporter can inspect what happened. It is
  * deliberately local-only: no error payload leaves the device.
+ *
+ * Messages and stacks are redacted before they are written, so a copied log or
+ * a device backup cannot expose an email, bearer token, or secret query value.
  */
 
 const ERROR_LOG_KEY = "padahub_error_log";
@@ -25,15 +29,15 @@ function toEntry(error: unknown, context?: string): ErrorLogEntry {
   if (error instanceof Error) {
     return {
       timestamp: new Date().toISOString(),
-      message: error.message,
-      context,
-      stack: error.stack,
+      message: redactSensitiveText(error.message),
+      context: context ? redactSensitiveText(context) : undefined,
+      stack: error.stack ? redactSensitiveText(error.stack) : undefined,
     };
   }
   return {
     timestamp: new Date().toISOString(),
-    message: String(error),
-    context,
+    message: redactSensitiveText(String(error)),
+    context: context ? redactSensitiveText(context) : undefined,
   };
 }
 

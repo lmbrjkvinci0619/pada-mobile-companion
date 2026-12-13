@@ -82,6 +82,12 @@ Server-side only (Supabase secrets / CI environment):
 | `TOPSCORE_CLIENT_SECRET` | `topscore-token`, `notify-urgent-announcement`, `sync-team-members` |
 | `NOTIFY_FUNCTION_SECRET` | `notify-urgent-announcement` shared-secret check |
 | `EXPO_ACCESS_TOKEN` | Expo push delivery |
+| `SUPABASE_PUBLISHABLE_KEYS` | `topscore-token` caller check (JSON array; optional when `SUPABASE_ANON_KEY` is set) |
+
+`topscore-token` accepts only requests carrying this project's public API key
+and **fails closed** when no key is configured, so set
+`SUPABASE_PUBLISHABLE_KEYS` on projects that have migrated to
+`sb_publishable_…` keys.
 
 > **Known exposure.** A TopScore client secret was committed to this repository
 > before the broker architecture existed. The history was intentionally **not**
@@ -110,6 +116,9 @@ row-level security:
 
 The in-app browser (`components/ui/InAppBrowser.tsx`) only renders `https`
 URLs whose host is `pada.org`, `usetopscore.com`, or `ultimatecentral.com`.
+Top-frame navigation stays inside that allowlist; links to any other host are
+handed to the OS browser. `openUrl` accepts only `https:`, `mailto:`, and
+`tel:` targets without embedded credentials.
 
 ## Running Locally
 
