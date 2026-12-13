@@ -27,6 +27,7 @@ changing the area they cover.
 | Capability + team-role resolution | `supabase/functions/user-capabilities/index.ts`, `supabase/functions/sync-my-roles/index.ts`, `supabase/functions/sync-team-members/index.ts` |
 | Database schema and RLS | `supabase/schema.sql` |
 | Research notes (unverified background) | `docs/memory_bank.md`, `docs/api_spec.txt`, `TopScore API User Information and Role-Based Access Control.txt` (role brief; claims verified/rejected in `docs/topscore_roles.md`) |
+| Push notification and maps credential setup | `docs/native-credentials.md` |
 
 ## Non-negotiables
 

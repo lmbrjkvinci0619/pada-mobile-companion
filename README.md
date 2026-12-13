@@ -90,9 +90,10 @@ and **fails closed** when no key is configured, so set
 `sb_publishable_…` keys.
 
 > **Known exposure.** A TopScore client secret was committed to this repository
-> before the broker architecture existed. The history was intentionally **not**
-> rewritten. The credential must be **rotated with TopScore** and the old value
-> revoked — treat the repository history as public.
+> before the broker architecture existed. The leaked values have been scrubbed
+> from git history with `git filter-repo`. The credential must still be
+> **rotated with TopScore** and the old value revoked — treat the repository
+> history as public.
 
 ## Data Access Rules
 
@@ -252,20 +253,20 @@ The deploy order matters: **schema → secrets → edge functions → app config
    ```
    **Rotate the TopScore credentials first** — the previous pair is in the git
    history (see the note above).
-3. Deploy the edge functions (all six are required for auth, announcements, and push):
+3. Deploy the edge functions (all ten are required for auth, announcements, and push):
    ```bash
    npx supabase functions deploy \
-     topscore-token \
-     create-announcement manage-announcement \
-     user-preferences register-push-token \
-     notify-urgent-announcement sync-my-roles
+     topscore-token create-announcement manage-announcement \
+     list-announcements user-capabilities sync-my-roles sync-team-members \
+     user-preferences register-push-token notify-urgent-announcement
    ```
 4. Update `.env` with only the client-visible values matching `.env.example`:
    - `EXPO_PUBLIC_TOPSCORE_BASE_URL=https://pada.usetopscore.com`
    - `EXPO_PUBLIC_SUPABASE_URL=your_supabase_url`
    - `EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key`
 5. Make sure `EXPO_PUBLIC_USE_MOCK_DATA` is **NOT** set to `"true"` in `.env` (mock mode was removed; the app always uses live data).
-6. Configure push notifications using your Expo EAS account (`EXPO_PUBLIC_PROJECT_ID` is optional; the app also reads `extra.eas.projectId` from `app.json`).
+6. Configure push notifications (FCM for Android, APNs for iOS) and the
+   Google Maps key for Android — see [`docs/native-credentials.md`](docs/native-credentials.md).
 7. Run `npx expo prebuild` then `npx expo run:android` or `npx expo run:ios` to build.
 8. Production builds upload JS source maps and native debug symbols for Expo
    Observe automatically (`eas.json`). See [`docs/observe.md`](docs/observe.md);

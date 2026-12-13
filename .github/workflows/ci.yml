@@ -53,9 +53,9 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     # The scan covers only the commits introduced by this push or pull request,
-    # not the full history. A TopScore client secret was committed and later
-    # removed in commit 9f0ac8c; the owner chose not to rewrite history, and
-    # the credential has been rotated instead.
+    # not the full history. A TopScore client secret was committed to early
+    # history and has since been scrubbed from it with git-filter-repo; the
+    # credential itself must be rotated with TopScore.
     permissions:
       contents: read
       pull-requests: write
