@@ -12,11 +12,24 @@ import {
   registerForPushNotificationsAsync,
   type NotificationPermissionStatus,
 } from "@/services/notifications";
+import { unregisterAllPushTokensForUser } from "@/services/announcements";
 import { PageHeader, SectionLabel, IconChip } from "@/components/ui/Page";
 import { Card } from "@/components/ui/Card";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Body, EyebrowTight, Subtitle, TileTitle } from "@/components/ui";
 import type { NotificationPreferences } from "@/types";
+
+function preferencesEqual(a: NotificationPreferences, b: NotificationPreferences): boolean {
+  return (
+    a.pushEnabled === b.pushEnabled &&
+    a.announcementsEnabled === b.announcementsEnabled &&
+    a.leagueAnnouncementsEnabled === b.leagueAnnouncementsEnabled &&
+    a.gameAnnouncementsEnabled === b.gameAnnouncementsEnabled &&
+    a.padaOrgAnnouncementsEnabled === b.padaOrgAnnouncementsEnabled &&
+    a.scoreNotificationsEnabled === b.scoreNotificationsEnabled &&
+    a.scheduleRemindersEnabled === b.scheduleRemindersEnabled
+  );
+}
 
 const ToggleRow = ({
   title,
@@ -76,10 +89,10 @@ export default function NotificationSettingsScreen() {
   } = useSettingsStore();
 
   const [localNotifications, setLocalNotifications] = useState<NotificationPreferences>(notifications);
-  const [hasChanges, setHasChanges] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermissionStatus | null>(null);
   const lastLoadedUserIdRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
     if (user?.id && user.id !== lastLoadedUserIdRef.current) {
@@ -88,7 +101,17 @@ export default function NotificationSettingsScreen() {
     }
   }, [user?.id, loadPreferences]);
 
-  useEffect(() => setLocalNotifications(notifications), [notifications]);
+  // Skip store updates while the user has unsaved edits so a background sync
+  // cannot silently discard them.
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    setLocalNotifications(notifications);
+  }, [notifications]);
+
+  const updateLocal = useCallback((patch: Partial<NotificationPreferences>) => {
+    dirtyRef.current = true;
+    setLocalNotifications((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const refreshPermissionStatus = useCallback(async () => {
     if (Platform.OS === "web") {
@@ -106,17 +129,13 @@ export default function NotificationSettingsScreen() {
     return () => subscription.remove();
   }, [refreshPermissionStatus]);
 
+  const hasChanges = !preferencesEqual(localNotifications, notifications);
+
+  // Toggling every switch back to its stored value is not an edit; stop
+  // protecting the screen from store updates once nothing is unsaved.
   useEffect(() => {
-    const changed =
-      localNotifications.pushEnabled !== notifications.pushEnabled ||
-      localNotifications.announcementsEnabled !== notifications.announcementsEnabled ||
-      localNotifications.leagueAnnouncementsEnabled !== notifications.leagueAnnouncementsEnabled ||
-      localNotifications.gameAnnouncementsEnabled !== notifications.gameAnnouncementsEnabled ||
-      localNotifications.padaOrgAnnouncementsEnabled !== notifications.padaOrgAnnouncementsEnabled ||
-      localNotifications.scoreNotificationsEnabled !== notifications.scoreNotificationsEnabled ||
-      localNotifications.scheduleRemindersEnabled !== notifications.scheduleRemindersEnabled;
-    setHasChanges(changed);
-  }, [localNotifications, notifications]);
+    if (!hasChanges) dirtyRef.current = false;
+  }, [hasChanges]);
 
   const handleSave = async () => {
     if (!user?.id) {
@@ -124,18 +143,23 @@ export default function NotificationSettingsScreen() {
       return;
     }
 
+    const next = localNotifications;
     const previous = useSettingsStore.getState().notifications;
-    setNotifications(localNotifications);
+    setNotifications(next);
     const success = await savePreferences(user.id);
     if (!success) {
       // Keep the user's edits on screen, but do not let the store pretend they
       // were saved. The screen stays marked dirty so they can retry.
+      dirtyRef.current = true;
       setNotifications(previous);
       Alert.alert("Error", "Failed to save settings. Please try again.");
       return;
     }
 
-    if (!localNotifications.pushEnabled) {
+    if (!next.pushEnabled) {
+      // Stop pushes server-side immediately instead of waiting for the next
+      // registration pass to notice the switch is off.
+      await unregisterAllPushTokensForUser(user.id);
       Alert.alert("Success", "Notification settings saved");
       return;
     }
@@ -194,14 +218,26 @@ export default function NotificationSettingsScreen() {
               scheduleRemindersEnabled: true,
             };
             setLocalNotifications(defaults);
+            dirtyRef.current = true;
             if (!user?.id) return;
 
             const previous = useSettingsStore.getState().notifications;
             setNotifications(defaults);
             const success = await savePreferences(user.id);
             if (!success) {
+              dirtyRef.current = true;
               setNotifications(previous);
               Alert.alert("Error", "Failed to reset settings. Please try again.");
+              return;
+            }
+
+            const pushState = await registerForPushNotificationsAsync(user.id);
+            await refreshPermissionStatus();
+            if (!pushState.isRegistered && pushState.permissionStatus === "denied") {
+              Alert.alert(
+                "Notifications blocked",
+                "Settings were reset, but notifications are blocked in your device settings. Enable them to receive push notifications.",
+              );
             }
           },
         },
@@ -256,7 +292,7 @@ export default function NotificationSettingsScreen() {
               title="Push Notifications"
               subtitle="Receive notifications on your device"
               value={localNotifications.pushEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, pushEnabled: val }))}
+              onValueChange={(val) => updateLocal({ pushEnabled: val })}
               iconName="notifications"
               iconColor={colors.primary}
               iconBackground={colors.surfaceOverlay}
@@ -299,7 +335,7 @@ export default function NotificationSettingsScreen() {
               title="All Announcement Types"
               subtitle="Urgent pushes for every announcement type"
               value={localNotifications.announcementsEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, announcementsEnabled: val }))}
+              onValueChange={(val) => updateLocal({ announcementsEnabled: val })}
               iconName="megaphone"
               iconColor={colors.warning}
               iconBackground={colors.surfaceOverlay}
@@ -309,7 +345,7 @@ export default function NotificationSettingsScreen() {
               title="League Announcements"
               subtitle="Urgent long-term league updates"
               value={localNotifications.leagueAnnouncementsEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, leagueAnnouncementsEnabled: val }))}
+              onValueChange={(val) => updateLocal({ leagueAnnouncementsEnabled: val })}
               iconName="trophy"
               iconColor={colors.secondary}
               iconBackground={colors.surfaceOverlay}
@@ -319,7 +355,7 @@ export default function NotificationSettingsScreen() {
               title="Game Announcements"
               subtitle="Urgent game updates (weather, cancellations)"
               value={localNotifications.gameAnnouncementsEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, gameAnnouncementsEnabled: val }))}
+              onValueChange={(val) => updateLocal({ gameAnnouncementsEnabled: val })}
               iconName="calendar"
               iconColor={colors.warning}
               iconBackground={colors.surfaceOverlay}
@@ -329,7 +365,7 @@ export default function NotificationSettingsScreen() {
               title="PADA Organization"
               subtitle="Urgent organization-wide announcements"
               value={localNotifications.padaOrgAnnouncementsEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, padaOrgAnnouncementsEnabled: val }))}
+              onValueChange={(val) => updateLocal({ padaOrgAnnouncementsEnabled: val })}
               iconName="business"
               iconColor={colors.purple}
               iconBackground={colors.surfaceOverlay}
@@ -348,7 +384,7 @@ export default function NotificationSettingsScreen() {
               title="Score Notifications"
               subtitle="Game score updates and results"
               value={localNotifications.scoreNotificationsEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, scoreNotificationsEnabled: val }))}
+              onValueChange={(val) => updateLocal({ scoreNotificationsEnabled: val })}
               iconName="ribbon"
               iconColor={colors.success}
               iconBackground={colors.surfaceOverlay}
@@ -357,7 +393,7 @@ export default function NotificationSettingsScreen() {
               title="Schedule Reminders"
               subtitle="Upcoming game and practice reminders"
               value={localNotifications.scheduleRemindersEnabled}
-              onValueChange={(val) => setLocalNotifications((prev) => ({ ...prev, scheduleRemindersEnabled: val }))}
+              onValueChange={(val) => updateLocal({ scheduleRemindersEnabled: val })}
               iconName="alarm"
               iconColor={colors.warning}
               iconBackground={colors.surfaceOverlay}

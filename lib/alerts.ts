@@ -103,7 +103,7 @@ export function filterAlertsByPreferences(
   prefs: NotificationPreferences,
 ): PadaAlert[] {
   return alerts.filter((alert) => {
-    if (alert.kind === "recent_score") {
+    if (alert.kind === "recent_score" || alert.kind === "live_game") {
       return prefs.scoreNotificationsEnabled;
     }
     return prefs.scheduleRemindersEnabled;

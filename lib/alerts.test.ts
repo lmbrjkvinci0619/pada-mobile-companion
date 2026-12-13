@@ -102,4 +102,30 @@ describe("buildPadaAlerts", () => {
     );
     expect(filterAlertsByPreferences(alerts, prefs).map((a) => a.id)).toEqual(["upcoming-g1"]);
   });
+
+  it("gates live game alerts by the score notification preference", () => {
+    const liveGame: Event = {
+      ...baseGame,
+      id: "g-live",
+      status: "in_progress",
+      score: { homeTeamName: "A", awayTeamName: "B", homeScore: 3, awayScore: 2 },
+    };
+    const alerts = buildPadaAlerts([liveGame], [], now);
+    expect(alerts.map((a) => a.kind)).toEqual(["live_game"]);
+
+    const basePrefs: NotificationPreferences = {
+      pushEnabled: true,
+      announcementsEnabled: true,
+      leagueAnnouncementsEnabled: true,
+      gameAnnouncementsEnabled: true,
+      padaOrgAnnouncementsEnabled: true,
+      scoreNotificationsEnabled: false,
+      scheduleRemindersEnabled: true,
+    };
+
+    expect(filterAlertsByPreferences(alerts, basePrefs)).toHaveLength(0);
+    expect(
+      filterAlertsByPreferences(alerts, { ...basePrefs, scoreNotificationsEnabled: true }),
+    ).toHaveLength(1);
+  });
 });

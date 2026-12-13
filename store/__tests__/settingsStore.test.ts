@@ -61,4 +61,26 @@ describe("settingsStore", () => {
     expect(loadAndSyncPreferences).not.toHaveBeenCalled();
     expect(saveAndSyncPreferences).toHaveBeenCalled();
   });
+
+  it("flips every notification toggle and marks the change pending", () => {
+    const toggles = [
+      ["togglePushNotifications", "pushEnabled"],
+      ["toggleAnnouncementsNotifications", "announcementsEnabled"],
+      ["toggleLeagueAnnouncements", "leagueAnnouncementsEnabled"],
+      ["toggleGameAnnouncements", "gameAnnouncementsEnabled"],
+      ["togglePadaOrgAnnouncements", "padaOrgAnnouncementsEnabled"],
+      ["toggleScoreNotifications", "scoreNotificationsEnabled"],
+      ["toggleScheduleReminders", "scheduleRemindersEnabled"],
+    ] as const;
+
+    for (const [toggle, key] of toggles) {
+      useSettingsStore.getState().resetSettings();
+      const before = useSettingsStore.getState().notifications[key];
+
+      useSettingsStore.getState()[toggle]();
+
+      expect(useSettingsStore.getState().notifications[key]).toBe(!before);
+      expect(useSettingsStore.getState().hasPendingChanges).toBe(true);
+    }
+  });
 });

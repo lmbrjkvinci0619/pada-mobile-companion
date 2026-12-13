@@ -68,7 +68,10 @@ export default function TabsLayout() {
   const tabBarHeight = 64 + bottomInset;
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !user?.id) {
+      loadedPrefsUserRef.current = null;
+      return;
+    }
     if (loadedPrefsUserRef.current !== user.id) {
       loadedPrefsUserRef.current = user.id;
       void loadPreferences(user.id);
