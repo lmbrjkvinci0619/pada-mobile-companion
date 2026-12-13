@@ -16,6 +16,7 @@ import { useTeams, useAnnouncementsInfinite, useMyTeamRoles } from "@/hooks/useA
 import { canCreateAnnouncement } from "@/lib/permissions";
 import { withTeamRoles } from "@/lib/roles";
 import { PageHeader } from "@/components/ui/Page";
+import { useMarkInteractive } from "@/lib/observability";
 import { Announcement, AnnouncementType } from "@/types";
 
 const keyExtractor = (item: Announcement) => item.id;
@@ -132,6 +133,8 @@ export default function AnnouncementsListScreen() {
     await refetch();
     setRefreshing(false);
   };
+
+  useMarkInteractive(Boolean(user?.id) && !isLoading);
 
   const loadMore = () => {
     if (isFetchingNextPage || !hasNextPage) return;

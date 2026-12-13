@@ -41,6 +41,14 @@ export const EXPO_PROJECT_ID = configuredProjectId || easProjectId || undefined;
 export const OBSERVE_DISPATCH_IN_DEBUG =
   process.env.EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG === "1";
 
+// Release bundles always set NODE_ENV to "production", so the default
+// environment would merge preview/internal builds into production data.
+// EAS profiles set this explicitly (see `build.preview.env` in eas.json).
+// An empty value must not become the environment label: Observe would file
+// that data under a nameless bucket instead of the release environment.
+export const OBSERVE_ENVIRONMENT =
+  process.env.EXPO_PUBLIC_OBSERVE_ENVIRONMENT?.trim() || (__DEV__ ? "development" : "production");
+
 // ─── Cache TTLs (milliseconds) ───────────────────────────────────────────────
 
 export const CACHE_TTL = {

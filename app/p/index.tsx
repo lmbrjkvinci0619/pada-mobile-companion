@@ -7,9 +7,11 @@ import { useColors } from "@/lib/tokens";
 import { PADA_PAGES } from "@/lib/padaPages";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Body, EyebrowTight, Subtitle, TileTitle } from "@/components/ui";
+import { useMarkInteractive } from "@/lib/observability";
 
 export default function PagesScreen() {
   const colors = useColors();
+  useMarkInteractive();
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>

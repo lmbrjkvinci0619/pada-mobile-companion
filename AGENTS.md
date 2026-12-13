@@ -50,9 +50,11 @@ changing the area they cover.
   `lib/roles.ts`.
 - Server-side permission checks are authoritative; client checks are UX.
 - **Observe must never carry PII.** Event names, attributes, and reported error
-  messages leave the device; keep emails, names, free text, and tokens out. Do
-  not double-report unhandled errors — `expo-observe` already records them.
-  Debug builds only dispatch when `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
+  messages leave the device; keep emails, names, free text, and tokens out.
+  `reportObserveError` redacts emails, `Bearer …` credentials, and secret query
+  values, but it is not a security boundary. Do not double-report unhandled
+  errors — `expo-observe` already records them. Debug builds only dispatch when
+  `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
 
 ## Conventions
 

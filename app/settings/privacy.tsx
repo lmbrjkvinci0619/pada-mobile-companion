@@ -8,8 +8,8 @@ import { Body, Subtitle, EyebrowTight } from "@/components/ui";
 
 const SECTIONS: { title: string; body: string }[] = [
   {
-    title: "1. Zero Data Selling or Tracking",
-    body: "PadaHub is a personal hobby project. It does not sell, rent, monetize, or share your personal information with advertisers, data brokers, or third-party analytics services. There are no ads and no tracking SDKs.",
+    title: "1. No Data Selling or Advertising",
+    body: "PadaHub is a personal hobby project. It does not sell, rent, monetize, or share your personal information with advertisers or data brokers. There are no ads. To keep the app fast and stable, it sends pseudonymous performance and crash diagnostics to Expo Observe: screen timings, error stack traces, app and device type, and a random per-install identifier. Those reports never include your name, email, credentials, or the content you view.",
   },
   {
     title: "2. How Your PADA.org Data Is Used",

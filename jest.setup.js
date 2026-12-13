@@ -67,13 +67,29 @@ jest.mock('expo-router', () => ({
 
 // Mock Expo Observe (native module + integrations)
 jest.mock('expo-observe', () => {
+  const span = {
+    spanId: '0000000000000000',
+    traceId: '00000000000000000000000000000000',
+    addEvent: jest.fn(),
+    setAttributes: jest.fn(),
+    end: jest.fn(),
+  };
   const Observe = {
     configure: jest.fn(),
     logEvent: jest.fn(),
     reportError: jest.fn(),
+    reportFeedback: jest.fn(),
     dispatchEvents: jest.fn().mockResolvedValue(undefined),
     setGlobalAttributes: jest.fn(),
+    markFirstRender: jest.fn(),
     markInteractive: jest.fn(),
+    getIntegrations: jest.fn(() => ({})),
+    registerIntegration: jest.fn(),
+    setConsent: jest.fn().mockResolvedValue(undefined),
+    clearStoredEntries: jest.fn().mockResolvedValue(undefined),
+    recordSpan: jest.fn(),
+    startSpan: jest.fn(() => span),
+    withSpan: jest.fn((_name, callback) => callback(span)),
     clientId: null,
   };
   const ObserveRoot = function ({ children }) {

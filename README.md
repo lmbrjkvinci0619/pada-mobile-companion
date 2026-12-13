@@ -117,7 +117,7 @@ The app always talks to the live TopScore API. Mock data mode has been removed �
 `EXPO_PUBLIC_USE_MOCK_DATA` fixtures were never wired into the service layer. If the flag
 is still set, the app shows a warning banner and uses live data.
 
-This project uses a **development build** (`expo-dev-client`), not Expo Go: it relies on native modules Expo Go does not ship (`react-native-maps`, `expo-glass-effect`, …).
+This project uses a **development build** (`expo-dev-client`), not Expo Go: it relies on native modules Expo Go does not ship (`expo-observe`, `react-native-maps`, `expo-glass-effect`, …). Importing `expo-observe` throws when its native module is missing, so Expo Go cannot start the app.
 
 ### 1. Install dependencies
 
@@ -185,15 +185,11 @@ If the launcher keeps failing, clear its saved state and reopen the app from `np
 adb shell pm clear org.pada.padahub
 ```
 
-### Expo Go vs development build
+### Expo Go is not supported
 
-`npm run dev` targets the development build. To try Expo Go instead (limited native module support):
-
-```bash
-npm run dev:go
-```
-
-then scan the `exp://<host>:8081` URL with Expo Go.
+The app imports native modules Expo Go does not ship (`expo-observe`, `react-native-maps`, …).
+`expo-observe` throws as soon as it is imported, so a bundle served to Expo Go cannot start.
+Use the development build from step 4 (`npm run dev`), a preview build, or a production build.
 
 ### Blank screen after startup
 

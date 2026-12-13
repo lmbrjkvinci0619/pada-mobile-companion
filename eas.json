@@ -17,7 +17,17 @@
     },
     "preview": {
       "distribution": "internal",
-      "channel": "preview"
+      "channel": "preview",
+      "uploadSourceMaps": true,
+      "ios": {
+        "uploadDebugSymbols": true
+      },
+      "android": {
+        "uploadDebugSymbols": true
+      },
+      "env": {
+        "EXPO_PUBLIC_OBSERVE_ENVIRONMENT": "preview"
+      }
     },
     "development": {
       "developmentClient": true,

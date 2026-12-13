@@ -3,7 +3,7 @@ import React from "react";
 import { useFonts, Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import { Slot } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState, Component, ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { View, TouchableOpacity, StatusBar, useColorScheme } from "react-native";
 import { useAuthStore } from "@/store/authStore";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -13,6 +13,7 @@ import { setAuthExpiredHandler } from "@/lib/apiClient";
 import { reportError, initCrashReporting } from "@/lib/crashReporting";
 import { reportObserveError } from "@/lib/observability";
 import { ObserveRoot } from "expo-observe";
+import type { ObserveErrorBoundaryFallbackProps } from "expo-observe";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
 import { LoaderBar } from "@/components/ui/LoaderBar";
@@ -45,64 +46,37 @@ function SupabaseWarning() {
 
 const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-const errorLog: Array<{ timestamp: string; error: string; stack?: string }> = [];
+/**
+ * Rendered by `ObserveRoot` in place of the app when a render error escapes.
+ * Observe records the error with its React component stack; the effect below
+ * adds it to the local crash journal and dismisses the splash screen so the
+ * message is visible even when startup never completed.
+ */
+function RenderErrorFallback({ error, resetError }: ObserveErrorBoundaryFallbackProps) {
+  const message = error instanceof Error ? error.message : String(error);
 
-function logErrorToStorage(error: Error, context?: string): void {
-  const entry = {
-    timestamp: new Date().toISOString(),
-    error: context ? `${context}: ${error.message}` : error.message,
-    stack: error.stack,
-  };
-  errorLog.push(entry);
-  if (errorLog.length > 50) errorLog.shift();
-  reportError(error, context);
-  reportObserveError(error, { "error.context": context ?? "unknown" });
-}
+  useEffect(() => {
+    reportError(error, "React render");
+    void SplashScreen.hideAsync().catch(() => {});
+  }, [error]);
 
-interface ErrorBoundaryState {
-  hasError: boolean;
-  error?: Error;
-}
-
-class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
-  constructor(props: { children: ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: { componentStack?: string }) {
-    logErrorToStorage(error, errorInfo.componentStack);
-    if (__DEV__) console.error("ErrorBoundary caught:", error.message, errorInfo.componentStack);
-  }
-
-  handleRetry = () => this.setState({ hasError: false, error: undefined });
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <View className="flex-1 items-center justify-center bg-bg p-6">
-          <Title tone="danger" className="mb-2">something went wrong</Title>
-          <Body tone="secondary" className="text-center mb-4">
-            {this.state.error?.message || "An unexpected error occurred"}
-          </Body>
-          <TouchableOpacity
-            className="bg-primary px-6 py-3"
-            onPress={this.handleRetry}
-            accessibilityRole="button"
-            accessibilityLabel="try again"
-            activeOpacity={0.85}
-          >
-            <Label tone="inverse">try again</Label>
-          </TouchableOpacity>
-        </View>
-      );
-    }
-    return this.props.children;
-  }
+  return (
+    <View className="flex-1 items-center justify-center bg-bg p-6">
+      <Title tone="danger" className="mb-2">something went wrong</Title>
+      <Body tone="secondary" className="text-center mb-4">
+        {message || "An unexpected error occurred"}
+      </Body>
+      <TouchableOpacity
+        className="bg-primary px-6 py-3"
+        onPress={resetError}
+        accessibilityRole="button"
+        accessibilityLabel="try again"
+        activeOpacity={0.85}
+      >
+        <Label tone="inverse">try again</Label>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 function InitialLoading() {
@@ -114,6 +88,10 @@ function InitialLoading() {
       </View>
     </View>
   );
+}
+
+function renderObserveFallback(props: ObserveErrorBoundaryFallbackProps) {
+  return <RenderErrorFallback {...props} />;
 }
 
 function RootLayout() {
@@ -175,7 +153,9 @@ function RootLayout() {
     }, 15000);
     initialize()
       .catch((e) => {
-        logErrorToStorage(e instanceof Error ? e : new Error(String(e)), "Auth initialization");
+        const error = e instanceof Error ? e : new Error(String(e));
+        reportError(error, "Auth initialization");
+        reportObserveError(error, { "error.origin": "startup.auth" });
       })
       .finally(() => {
         clearTimeout(timeout);
@@ -194,18 +174,22 @@ function RootLayout() {
   if (!fontsSettled || !isReady) return <InitialLoading />;
 
   return (
-    <ErrorBoundary>
-      <View className="flex-1">
-        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
-        <OfflineBanner />
-        <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-          <MockDataWarning />
-          <SupabaseWarning />
-          <Slot />
-        </PersistQueryClientProvider>
-      </View>
-    </ErrorBoundary>
+    <View className="flex-1">
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      <OfflineBanner />
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+        <MockDataWarning />
+        <SupabaseWarning />
+        <Slot />
+      </PersistQueryClientProvider>
+    </View>
   );
 }
 
-export default ObserveRoot.wrap(RootLayout);
+export default function Root() {
+  return (
+    <ObserveRoot errorBoundaryFallback={renderObserveFallback}>
+      <RootLayout />
+    </ObserveRoot>
+  );
+}

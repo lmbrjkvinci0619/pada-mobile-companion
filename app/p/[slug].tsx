@@ -6,10 +6,12 @@ import InAppBrowser from "@/components/ui/InAppBrowser";
 import { findPadaPage } from "@/lib/padaPages";
 import { PageHeader } from "@/components/ui/Page";
 import { Body } from "@/components/ui";
+import { useMarkInteractive } from "@/lib/observability";
 
 export default function PageDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const page = findPadaPage(String(slug));
+  useMarkInteractive();
 
   if (!page) {
     return (

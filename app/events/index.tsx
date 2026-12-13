@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight, TileTitle, Subtitle } from "@/components/ui";
 import { cn } from "@/utils/cn";
+import { useMarkInteractive } from "@/lib/observability";
 import type { Event } from "@/types";
 
 function eventTypeLabel(event: Event): string {
@@ -202,6 +203,7 @@ export default function EventsScreen() {
 
   const isAllScope = !filterUpcoming && !filterRegistered;
   const isLoading = allLoading && combinedEvents.length === 0;
+  useMarkInteractive(Boolean(user?.id) && !isLoading);
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
