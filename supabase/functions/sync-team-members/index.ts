@@ -55,6 +55,26 @@ function normalizeTeamRole(raw: unknown): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Constant-time string comparison to avoid leaking secrets via timing. */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const viewA = new Uint8Array(hashA);
+  const viewB = new Uint8Array(hashB);
+  if (viewA.length !== viewB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < viewA.length; i++) diff |= viewA[i] ^ viewB[i];
+  return diff === 0;
+}
+
+async function isServiceRoleSecret(candidate: string): Promise<boolean> {
+  if (!SUPABASE_SERVICE_ROLE_KEY) return false;
+  return timingSafeEqual(candidate, SUPABASE_SERVICE_ROLE_KEY);
+}
+
 async function tsGet(path: string, token: string): Promise<any | null> {
   await sleep(REQUEST_DELAY_MS);
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -170,12 +190,13 @@ serve(async (req) => {
     }
 
     const token = typeof body.topscoreToken === "string" ? body.topscoreToken : "";
+    // The service-role key is the highest-value credential in the system;
+    // compare it in constant time, like notify-urgent-announcement does.
     const serviceAuthorized =
-      typeof body.serviceToken === "string" && body.serviceToken === SUPABASE_SERVICE_ROLE_KEY;
+      typeof body.serviceToken === "string" && (await isServiceRoleSecret(body.serviceToken));
     const authHeader = req.headers.get("authorization") ?? "";
-    const serviceHeader = authHeader.toLowerCase().startsWith("bearer ")
-      ? authHeader.slice(7).trim() === SUPABASE_SERVICE_ROLE_KEY
-      : false;
+    const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+    const serviceHeader = bearer.length > 0 ? await isServiceRoleSecret(bearer) : false;
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const isServiceCaller = serviceAuthorized || serviceHeader;

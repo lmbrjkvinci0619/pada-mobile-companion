@@ -86,13 +86,3 @@ export class SecureBuffer {
 
 export function clearSensitiveString(_str: string): void {
 }
-
-export function generateSecureToken(length: number = 32): string {
-  const bytes = getSecureRandomBytes(length);
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let out = "";
-  for (let i = 0; i < length; i++) {
-    out += chars[bytes[i] % chars.length];
-  }
-  return out;
-}
