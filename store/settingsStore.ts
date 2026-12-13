@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { NotificationPreferences, UserRole } from "@/types";
-import { fetchUserPreferences, saveUserPreferences, mapDbToNotificationPreferences, loadAndSyncPreferences, saveAndSyncPreferences } from "@/services/preferences";
+import { saveUserPreferences, mapDbToNotificationPreferences, loadAndSyncPreferences, saveAndSyncPreferences } from "@/services/preferences";
 
 export type NotificationTiming = "immediate" | "batched" | "digest";
 export type ThemeMode = "light" | "dark" | "system";
@@ -77,6 +77,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         pushEnabled: !state.notifications.pushEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -86,6 +87,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         announcementsEnabled: !state.notifications.announcementsEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -95,6 +97,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         leagueAnnouncementsEnabled: !state.notifications.leagueAnnouncementsEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -104,6 +107,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         gameAnnouncementsEnabled: !state.notifications.gameAnnouncementsEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -113,6 +117,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         padaOrgAnnouncementsEnabled: !state.notifications.padaOrgAnnouncementsEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -122,6 +127,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         scoreNotificationsEnabled: !state.notifications.scoreNotificationsEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 
@@ -131,6 +137,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...state.notifications,
         scheduleRemindersEnabled: !state.notifications.scheduleRemindersEnabled,
       },
+      hasPendingChanges: true,
     }));
   },
 

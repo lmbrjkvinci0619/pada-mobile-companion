@@ -27,28 +27,24 @@ export interface UserSettings {
 }
 
 export async function fetchUserPreferences(userId: string): Promise<UserPreferences | null> {
-  try {
-    const token = await getValidAccessToken();
-    if (!token) {
-      if (__DEV__) console.warn("fetchUserPreferences: no access token");
-      return null;
-    }
-
-    const { data, error } = await supabase.functions.invoke("user-preferences", {
-      body: { topscore_person_id: userId, topscore_token: token, action: "get" },
-    });
-
-    if (error) {
-      if (__DEV__) console.error("Edge function error fetching preferences:", error.message);
-      return null;
-    }
-
-    const result = data as { data: UserPreferences | null };
-    return result.data || null;
-  } catch (err) {
-    if (__DEV__) console.error("Unexpected error fetching user preferences:", err);
-    return null;
+  // A failed fetch throws so callers can distinguish "no stored preferences"
+  // from "couldn't reach the server". The latter must never be treated as a
+  // missing row — the old behavior silently reset the user's saved settings.
+  const token = await getValidAccessToken();
+  if (!token) {
+    throw new Error("No access token available");
   }
+
+  const { data, error } = await supabase.functions.invoke("user-preferences", {
+    body: { topscore_person_id: userId, topscore_token: token, action: "get" },
+  });
+
+  if (error) {
+    throw new Error(`Failed to fetch preferences: ${error.message}`);
+  }
+
+  const result = data as { data: UserPreferences | null };
+  return result.data || null;
 }
 
 export async function saveUserPreferences(
