@@ -69,7 +69,7 @@ jest.mock('expo-router', () => ({
 jest.mock('expo-observe', () => {
   const span = {
     spanId: '0000000000000000',
-    traceId: '00000000000000000000000000000000',
+    traceId: '0123456789abcdef0123456789abcdef',
     addEvent: jest.fn(),
     setAttributes: jest.fn(),
     end: jest.fn(),
