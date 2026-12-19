@@ -50,7 +50,7 @@ never committed.
 1. In Google Cloud Console, enable **Maps SDK for Android** and create an API
    key.
 2. Restrict it: Application restrictions → Android apps → add package name
-   `org.pada.padahub` plus the signing SHA-1 fingerprint (`eas credentials
+   `org.pada.padabuddy` plus the signing SHA-1 fingerprint (`eas credentials
    --platform android` shows it under the EAS keystore).
 3. Make it available to cloud builds:
    ```bash

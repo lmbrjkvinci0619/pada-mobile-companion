@@ -192,7 +192,7 @@ The launcher shows this when it cannot fetch the JS bundle. The message tells yo
 If the launcher keeps failing, clear its saved state and reopen the app from `npm run dev`:
 
 ```bash
-adb shell pm clear org.pada.padahub
+adb shell pm clear org.pada.padabuddy
 ```
 
 ### Expo Go is not supported

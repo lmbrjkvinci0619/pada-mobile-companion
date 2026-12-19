@@ -9,7 +9,7 @@
     "scheme": "padahub",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "org.pada.padahub",
+      "bundleIdentifier": "org.pada.padabuddy",
       "buildNumber": "1",
       "infoPlist": {
         "NSFaceIDUsageDescription": "PADA Buddy uses Face ID to keep you signed in without retyping your password.",
@@ -21,7 +21,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#00ABA9"
       },
-      "package": "org.pada.padahub",
+      "package": "org.pada.padabuddy",
       "allowBackup": false,
       "predictiveBackGestureEnabled": true,
       "versionCode": 1

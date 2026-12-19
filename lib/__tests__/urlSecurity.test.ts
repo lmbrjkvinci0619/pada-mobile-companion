@@ -68,7 +68,7 @@ describe("isSafeExternalUrl", () => {
     expect(isSafeExternalUrl("http://pada.org")).toBe(false);
     expect(isSafeExternalUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeExternalUrl("intent://scan/#Intent;scheme=zxing;end")).toBe(false);
-    expect(isSafeExternalUrl("file:///data/data/org.pada.padahub")).toBe(false);
+    expect(isSafeExternalUrl("file:///data/data/org.pada.padabuddy")).toBe(false);
     expect(isSafeExternalUrl(urlWithCredentials("pada.org"))).toBe(false);
   });
 });

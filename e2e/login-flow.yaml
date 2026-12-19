@@ -1,4 +1,4 @@
-appId: org.pada.padahub
+appId: org.pada.padabuddy
 name: Login flow
 ---
 # Credentials are supplied through the environment so nothing is committed:
