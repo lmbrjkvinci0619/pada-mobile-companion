@@ -1,4 +1,5 @@
 import React from "react";
+import { isRunningInExpoGo } from "expo";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { registerPushToken } from "./announcements";
@@ -7,6 +8,15 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { EXPO_PROJECT_ID } from "@/constants/config";
 
 export type NotificationPermissionStatus = "granted" | "denied" | "not_determined" | "can_ask";
+
+/**
+ * Expo Go removed Android remote push with SDK 53: `addPushTokenListener`
+ * throws and the token APIs do not exist there. Local notifications and tap
+ * listeners still work, so only the remote-token path is disabled.
+ */
+function isRemotePushSupported(): boolean {
+  return Platform.OS !== "web" && !isRunningInExpoGo();
+}
 
 export interface PushNotificationState {
   permissionStatus: NotificationPermissionStatus;
@@ -54,6 +64,12 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 export async function registerForPushNotificationsAsync(userId?: string): Promise<PushNotificationState> {
+  if (!isRemotePushSupported()) {
+    const permissionStatus: NotificationPermissionStatus =
+      Platform.OS === "web" ? "denied" : await getNotificationPermissionStatus();
+    return { permissionStatus, pushToken: null, isRegistered: false };
+  }
+
   let token: string | null = null;
   let permissionStatus: NotificationPermissionStatus = "not_determined";
 
@@ -145,14 +161,19 @@ export async function registerForPushNotificationsAsync(userId?: string): Promis
  * exchange it for a fresh Expo push token and store that server-side.
  */
 export function addPushTokenRefreshListener(userId: string): () => void {
-  if (Platform.OS === "web") return () => {};
+  if (!isRemotePushSupported()) return () => {};
 
-  const subscription = Notifications.addPushTokenListener(() => {
-    void registerForPushNotificationsAsync(userId).catch((error) => {
-      if (__DEV__) console.error("Error registering refreshed push token:", error);
+  try {
+    const subscription = Notifications.addPushTokenListener(() => {
+      void registerForPushNotificationsAsync(userId).catch((error) => {
+        if (__DEV__) console.error("Error registering refreshed push token:", error);
+      });
     });
-  });
-  return () => subscription.remove();
+    return () => subscription.remove();
+  } catch (error) {
+    if (__DEV__) console.warn("Push token refresh listener unavailable:", error);
+    return () => {};
+  }
 }
 
 let lastHandledResponseId: string | null = null;

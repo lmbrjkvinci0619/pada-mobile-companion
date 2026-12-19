@@ -1,5 +1,15 @@
 import * as Notifications from "expo-notifications";
-import { setupNotificationListeners } from "../notifications";
+import {
+  addPushTokenRefreshListener,
+  registerForPushNotificationsAsync,
+  setupNotificationListeners,
+} from "../notifications";
+
+let mockIsRunningInExpoGo = false;
+
+jest.mock("expo", () => ({
+  isRunningInExpoGo: () => mockIsRunningInExpoGo,
+}));
 
 jest.mock("expo-notifications", () => ({
   setNotificationHandler: jest.fn(),
@@ -7,6 +17,12 @@ jest.mock("expo-notifications", () => ({
   addNotificationResponseReceivedListener: jest.fn(),
   getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
   clearLastNotificationResponseAsync: jest.fn().mockResolvedValue(undefined),
+  addPushTokenListener: jest.fn(),
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  PermissionStatus: { GRANTED: "granted", DENIED: "denied", UNDETERMINED: "undetermined" },
 }));
 
 type Listener = (arg: unknown) => void;
@@ -34,6 +50,7 @@ describe("setupNotificationListeners", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsRunningInExpoGo = false;
     (Notifications.addNotificationReceivedListener as jest.Mock).mockImplementation(
       (listener: Listener) => {
         receivedListener = listener;
@@ -109,5 +126,41 @@ describe("setupNotificationListeners", () => {
     expect(onReceived).toHaveBeenCalledWith(notification);
     expect(removeReceived).toHaveBeenCalledTimes(1);
     expect(removeResponse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("remote push registration", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsRunningInExpoGo = false;
+  });
+
+  it("attaches the token refresh listener outside Expo Go", () => {
+    const remove = jest.fn();
+    (Notifications.addPushTokenListener as jest.Mock).mockReturnValue({ remove });
+
+    const unsubscribe = addPushTokenRefreshListener("user-1");
+    expect(Notifications.addPushTokenListener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the token listener in Expo Go, where it throws on Android", () => {
+    mockIsRunningInExpoGo = true;
+
+    const unsubscribe = addPushTokenRefreshListener("user-1");
+    expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
+    expect(() => unsubscribe()).not.toThrow();
+  });
+
+  it("reports an unregistered state in Expo Go without requesting a push token", async () => {
+    mockIsRunningInExpoGo = true;
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ status: "granted" });
+
+    const state = await registerForPushNotificationsAsync("user-1");
+
+    expect(state).toEqual({ permissionStatus: "granted", pushToken: null, isRegistered: false });
+    expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
   });
 });
