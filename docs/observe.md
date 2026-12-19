@@ -1,9 +1,10 @@
 # Expo Observe
 
 Production performance and error telemetry via [`expo-observe`](https://docs.expo.dev/eas/observe/introduction/).
-The native module is **not available in Expo Go** — use a development or production build.
-Importing the package on a runtime without the native module throws during startup, so
-Expo Go cannot load the app at all; there is no `expo start --go` script for that reason.
+The native module is **not available in Expo Go** — use a development or production build for real
+telemetry. `lib/observability.ts` loads the package through a `require` guard, so Expo Go no longer
+crashes at startup (`npm run go`); every Observe call there is a no-op. The other runtime native
+modules are pinned to the versions Expo Go bundles.
 
 The app is linked to Expo project `203ec5d8-6e91-42ec-b644-3c2dc7165d04`
 (`extra.eas.projectId` in `app.json`).
@@ -45,9 +46,11 @@ settings UI; that requires a new native build.
 
 ## Files
 
-- `lib/observability.ts` — the single `Observe.configure()` call plus
-  `logObserveEvent`, `reportObserveError`, and `useMarkInteractive`.
-- `app/_layout.tsx` — mounts `<ObserveRoot errorBoundaryFallback={...}>` and
+- `lib/observability.ts` — the guarded `expo-observe` import, the single
+  `Observe.configure()` call, `AppRoot` (Observe's root when the native module
+  is present, a pass-through otherwise), `logObserveEvent`,
+  `reportObserveError`, and `useMarkInteractive`.
+- `app/_layout.tsx` — mounts `<AppRoot errorBoundaryFallback={...}>` and
   forwards auth-initialization failures to Observe.
 - `app/(tabs)/_layout.tsx` — logs `notification.opened`.
 - `store/authStore.ts` — auth lifecycle events and handled error reports.

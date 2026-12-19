@@ -2,6 +2,7 @@ import { Observe } from "expo-observe";
 import { renderHook } from "@testing-library/react-native";
 import {
   logObserveEvent,
+  observeAvailable,
   redactSensitiveText,
   reportObserveError,
   useMarkInteractive,
@@ -14,6 +15,7 @@ function lastCall<T>(mock: unknown): T {
 
 describe("Observe configuration", () => {
   it("configures one Observe instance with the app's integrations", () => {
+    expect(observeAvailable).toBe(true);
     expect(Observe.configure).toHaveBeenCalledTimes(1);
     expect(Observe.configure).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -138,5 +140,21 @@ describe("useMarkInteractive", () => {
 
     await rerender({ ready: true });
     expect(Observe.markInteractive).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runtime without the native module (Expo Go)", () => {
+  it("degrades to no-ops instead of throwing at import time", () => {
+    jest.resetModules();
+    jest.doMock("expo-observe", () => {
+      throw new Error("Cannot find native module 'ExpoAppMetrics'");
+    });
+
+    const observability = require("./observability") as typeof import("./observability");
+
+    expect(observability.observeAvailable).toBe(false);
+    expect(() => observability.logObserveEvent("team.joined")).not.toThrow();
+    expect(() => observability.reportObserveError(new Error("boom"))).not.toThrow();
+    expect(() => observability.useMarkInteractive(true)).not.toThrow();
   });
 });

@@ -127,7 +127,7 @@ The app always talks to the live TopScore API. Mock data mode has been removed �
 `EXPO_PUBLIC_USE_MOCK_DATA` fixtures were never wired into the service layer. If the flag
 is still set, the app shows a warning banner and uses live data.
 
-This project uses a **development build** (`expo-dev-client`), not Expo Go: it relies on native modules Expo Go does not ship (`expo-observe`, `react-native-maps`, `expo-glass-effect`, …). Importing `expo-observe` throws when its native module is missing, so Expo Go cannot start the app.
+The app runs in **Expo Go** for UI and functional checks (`npm run go`). Expo Go does not ship the `expo-observe` native module, so `lib/observability.ts` loads it defensively and telemetry becomes a no-op there. Push notifications, OTA updates, and Observe need a **development build** (`expo-dev-client`, step 4) served with `npm run dev`.
 
 ### 1. Install dependencies
 
@@ -138,7 +138,8 @@ npm install --legacy-peer-deps
 ### 2. Start Metro
 
 ```bash
-npm run dev      # expo start --dev-client
+npm run go       # expo start --go (Expo Go, e.g. for UI/functional checks)
+npm run dev      # expo start --dev-client (development build)
 ```
 
 ### 3. Open the app
@@ -195,11 +196,13 @@ If the launcher keeps failing, clear its saved state and reopen the app from `np
 adb shell pm clear org.pada.padabuddy
 ```
 
-### Expo Go is not supported
+### Expo Go vs development build
 
-The app imports native modules Expo Go does not ship (`expo-observe`, `react-native-maps`, …).
-`expo-observe` throws as soon as it is imported, so a bundle served to Expo Go cannot start.
-Use the development build from step 4 (`npm run dev`), a preview build, or a production build.
+Expo Go is fine for UI and functional checks (`npm run go`). `expo-observe` is loaded through a
+guard in `lib/observability.ts`, so its missing native module no longer crashes startup — telemetry
+is simply disabled. `react-native-maps` and the other runtime native modules match the versions
+bundled in Expo Go. Remote push notifications, OTA updates, and Observe still require the
+development build from step 4 (`npm run dev`), a preview build, or a production build.
 
 ### Blank screen after startup
 
@@ -288,7 +291,7 @@ Production builds report startup, per-route navigation, custom events, and
 errors to [Expo Observe](https://docs.expo.dev/eas/observe/introduction/).
 Instrumentation lives in `lib/observability.ts`; setup, event catalog, and the
 CLI queries are documented in [`docs/observe.md`](docs/observe.md). The native
-module needs a development or production build — Expo Go is not supported.
+module needs a development or production build; in Expo Go telemetry is a no-op.
 Debug builds stay silent unless `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
 
 ## Testing

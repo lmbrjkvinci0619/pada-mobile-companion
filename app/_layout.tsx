@@ -11,8 +11,7 @@ import { queryClient } from "@/lib/queryClient";
 import { persistOptions } from "@/lib/queryPersister";
 import { setAuthExpiredHandler } from "@/lib/apiClient";
 import { reportError, initCrashReporting } from "@/lib/crashReporting";
-import { reportObserveError } from "@/lib/observability";
-import { ObserveRoot } from "expo-observe";
+import { AppRoot, reportObserveError } from "@/lib/observability";
 import type { ObserveErrorBoundaryFallbackProps } from "expo-observe";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
 import { USE_MOCK_DATA } from "@/constants/mockData";
@@ -188,8 +187,8 @@ function RootLayout() {
 
 export default function Root() {
   return (
-    <ObserveRoot errorBoundaryFallback={renderObserveFallback}>
+    <AppRoot errorBoundaryFallback={renderObserveFallback}>
       <RootLayout />
-    </ObserveRoot>
+    </AppRoot>
   );
 }

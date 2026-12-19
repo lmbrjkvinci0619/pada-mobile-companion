@@ -27,7 +27,7 @@ global.window.location = {
 
 // Mock AsyncStorage
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest')
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
 // Mock Expo Secure Store

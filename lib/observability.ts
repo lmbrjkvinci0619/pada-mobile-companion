@@ -1,10 +1,11 @@
-import { Observe, useObserve } from "expo-observe";
-import type { LogEventOptions, ObserveAttributes } from "expo-observe";
-import { useEffect, useRef } from "react";
+import type { LogEventOptions, ObserveAttributes, ObserveErrorBoundaryFallbackProps } from "expo-observe";
+import React, { useEffect, useRef, type ReactNode } from "react";
 import { OBSERVE_DISPATCH_IN_DEBUG, OBSERVE_ENVIRONMENT } from "@/constants/config";
 import { redactSensitiveText } from "@/lib/redaction";
 
 export { redactSensitiveText } from "@/lib/redaction";
+
+type ObserveModule = typeof import("expo-observe");
 
 /**
  * Route params that must never leave the device with a navigation metric.
@@ -24,6 +25,43 @@ const FILTERED_ROUTE_PARAMS = [
   "signature",
   "api_key",
 ];
+
+/**
+ * Expo Go does not ship the `expo-observe` / `expo-app-metrics` native modules,
+ * and the package resolves them at import time, so a static import throws
+ * before the first screen renders. Requiring it behind a guard keeps the app
+ * runnable in Expo Go, where every telemetry call becomes a no-op, while
+ * development and production builds keep the real implementation.
+ */
+function loadObserveModule(): ObserveModule | null {
+  try {
+    return require("expo-observe") as ObserveModule;
+  } catch (error) {
+    if (__DEV__) {
+      console.warn(
+        "[observe] native module unavailable, telemetry disabled:",
+        error instanceof Error ? error.message : error,
+      );
+    }
+    return null;
+  }
+}
+
+const observeModule = loadObserveModule();
+
+export const observeAvailable = observeModule !== null;
+
+if (observeModule) {
+  observeModule.Observe.configure({
+    environment: OBSERVE_ENVIRONMENT,
+    dispatchInDebug: OBSERVE_DISPATCH_IN_DEBUG,
+    integrations: {
+      "expo-router": { filteredParams: FILTERED_ROUTE_PARAMS },
+      "expo-image": true,
+      "react-native-reanimated": { reportWarnings: true },
+    },
+  });
+}
 
 /**
  * Observe never receives PII. Error messages are the one place the app does
@@ -59,22 +97,15 @@ function redactAttributes(attributes: ObserveAttributes): ObserveAttributes {
   return changed ? redacted : attributes;
 }
 
-Observe.configure({
-  environment: OBSERVE_ENVIRONMENT,
-  dispatchInDebug: OBSERVE_DISPATCH_IN_DEBUG,
-  integrations: {
-    "expo-router": { filteredParams: FILTERED_ROUTE_PARAMS },
-    "expo-image": true,
-    "react-native-reanimated": { reportWarnings: true },
-  },
-});
-
 export function logObserveEvent(name: string, options?: LogEventOptions): void {
-  Observe.logEvent(name, options);
+  observeModule?.Observe.logEvent(name, options);
 }
 
 export function reportObserveError(error: unknown, attributes?: ObserveAttributes): void {
-  Observe.reportError(redactError(error), attributes ? { attributes: redactAttributes(attributes) } : undefined);
+  observeModule?.Observe.reportError(
+    redactError(error),
+    attributes ? { attributes: redactAttributes(attributes) } : undefined,
+  );
 }
 
 /**
@@ -82,8 +113,8 @@ export function reportObserveError(error: unknown, attributes?: ObserveAttribute
  * Expo Router integration the metric is tagged with the current route, and
  * only the first call per navigation counts.
  */
-export function useMarkInteractive(ready = true): void {
-  const { markInteractive } = useObserve();
+function useObserveMarkInteractive(ready = true): void {
+  const { markInteractive } = observeModule!.useObserve();
   const marked = useRef(false);
 
   useEffect(() => {
@@ -97,3 +128,26 @@ export function useMarkInteractive(ready = true): void {
     });
   }, [ready, markInteractive]);
 }
+
+function useNoopMarkInteractive(): void {}
+
+export const useMarkInteractive: (ready?: boolean) => void = observeModule
+  ? useObserveMarkInteractive
+  : useNoopMarkInteractive;
+
+type AppRootProps = {
+  children: ReactNode;
+  errorBoundaryFallback?: (props: ObserveErrorBoundaryFallbackProps) => ReactNode;
+};
+
+/**
+ * Stands in for `ObserveRoot`. Without the native module there is no crash
+ * reporter behind the boundary, so children render directly.
+ */
+function AppRoot({ children, errorBoundaryFallback }: AppRootProps) {
+  const module = observeModule;
+  if (!module) return React.createElement(React.Fragment, null, children);
+  return React.createElement(module.ObserveRoot, { errorBoundaryFallback, children });
+}
+
+export { AppRoot };
