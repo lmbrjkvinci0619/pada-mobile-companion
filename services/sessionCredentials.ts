@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
+import { storage } from "@/lib/storage";
 import { getBiometricStatus } from "@/lib/biometricAuth";
 
 /**
@@ -46,7 +46,7 @@ export type CredentialEnvelopeResult =
 
 export async function saveLastEmail(email: string): Promise<void> {
   try {
-    await AsyncStorage.setItem(LAST_EMAIL_KEY, email.trim().toLowerCase());
+    await storage.setItem(LAST_EMAIL_KEY, email.trim().toLowerCase());
   } catch {
     // Prefill is a convenience only.
   }
@@ -54,7 +54,7 @@ export async function saveLastEmail(email: string): Promise<void> {
 
 export async function loadLastEmail(): Promise<string | null> {
   try {
-    return await AsyncStorage.getItem(LAST_EMAIL_KEY);
+    return await storage.getItem(LAST_EMAIL_KEY);
   } catch {
     return null;
   }

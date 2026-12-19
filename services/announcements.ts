@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import { supabase, isSupabaseConfigured } from "./supabase";
 import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences } from "@/types";
 import { getValidAccessToken } from "./auth";
@@ -8,7 +8,7 @@ const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
 
 async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
   try {
-    const stored = await AsyncStorage.getItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`);
+    const stored = await storage.getItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`);
     if (stored) {
       return new Set(JSON.parse(stored) as string[]);
     }
@@ -23,7 +23,7 @@ async function saveLocalReadAnnouncementId(announcementId: string, userId: strin
     const readIds = await getLocalReadAnnouncementIds(userId);
     if (readIds.has(announcementId)) return;
     readIds.add(announcementId);
-    await AsyncStorage.setItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`, JSON.stringify([...readIds].slice(-500)));
+    await storage.setItem(`${READ_ANNOUNCEMENTS_PREFIX}${userId}`, JSON.stringify([...readIds].slice(-500)));
   } catch {
     // ignore local read cache errors
   }

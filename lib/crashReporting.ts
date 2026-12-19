@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { redactSensitiveText } from "@/lib/redaction";
+import { storage } from "@/lib/storage";
 
 /**
  * Lightweight crash/error journal.
@@ -55,7 +55,7 @@ export function reportError(error: unknown, context?: string): void {
 
 async function persist(): Promise<void> {
   try {
-    await AsyncStorage.setItem(ERROR_LOG_KEY, JSON.stringify(memoryLog));
+    await storage.setItem(ERROR_LOG_KEY, JSON.stringify(memoryLog));
   } catch {
     // Persisting diagnostics must never itself throw.
   }
@@ -64,7 +64,7 @@ async function persist(): Promise<void> {
 /** Load the persisted journal into memory (called once at startup). */
 export async function initCrashReporting(): Promise<void> {
   try {
-    const raw = await AsyncStorage.getItem(ERROR_LOG_KEY);
+    const raw = await storage.getItem(ERROR_LOG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ErrorLogEntry[];
       if (Array.isArray(parsed)) {
@@ -83,7 +83,7 @@ export function getRecentErrors(): ErrorLogEntry[] {
 export async function clearErrorLog(): Promise<void> {
   memoryLog = [];
   try {
-    await AsyncStorage.removeItem(ERROR_LOG_KEY);
+    await storage.removeItem(ERROR_LOG_KEY);
   } catch {
     // Nothing to clear.
   }

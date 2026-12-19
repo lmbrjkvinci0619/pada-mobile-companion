@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
+import { storage } from "@/lib/storage";
 import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 
 /**
@@ -26,7 +26,7 @@ export const QUERY_CACHE_KEY = "padahub_query_cache";
 const PERSISTED_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export const asyncStoragePersister = createAsyncStoragePersister({
-  storage: AsyncStorage,
+  storage,
   key: QUERY_CACHE_KEY,
   throttleTime: 1500,
 });
