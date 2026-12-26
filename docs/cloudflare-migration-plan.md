@@ -1,10 +1,9 @@
 # Cloudflare Workers + D1 Migration Plan (PADA Mobile Companion Backend)
 
 Status: **initial Worker (`0001_init.sql`, 2 crons) deployed 2026-12-24; hardening release
-(`0002_hardening.sql`, 3rd cron `*/5 * * * *`, durable push jobs, client hardening) implemented and
-locally verified, pending remote migration + deploy**. The Worker (`workers/`) and the client port
-are complete with tests passing. Supabase stays deployed as the instant rollback until the
-Cloudflare bake completes.
+(`0002_hardening.sql`, 3rd cron `*/5 * * * *`, durable push jobs, client hardening) deployed
+2026-12-26**. The Worker (`workers/`) and the client port are complete with tests passing.
+Supabase stays deployed as the instant rollback until the Cloudflare bake completes.
 
 ## 1. Decisions
 
@@ -166,21 +165,20 @@ The backend is deployed and provisioned:
   applied to `demtbjvkxpkylhdmafxk` and recorded in migration history; pg_cron
   job `perf-events-retention` now deletes rows older than 30 days.
 
-### Pending deployment (hardening release)
+### Deployed 2026-12-26 (hardening release)
 
-`0002_hardening.sql` has **not** been applied remotely and the Worker has **not**
-been redeployed with the hardening changes yet. To ship:
-
-1. Apply the additive migration: `cd workers && npm run db:migrate:remote`
-   (rebuilds `announcement_signals` without the FK + adds author/audience
-   snapshot, rebuilds `role_sync_state` with nullable `synced_at`, creates
-   `push_delivery_jobs`, `rate_limits`, `audience_cache`, `runtime_locks`, and
-   drops redundant indexes).
-2. Deploy the Worker: `cd workers && npm run deploy`, then confirm the third
-   cron `*/5 * * * *` is active alongside `23 * * * *` and `17 3 * * *`.
-3. Smoke-check `/health`, central `API_KEYS` gate (including self-auth
-   exemptions), token limits/whitelist, announcement signal filtering,
-   durable push job resume via `push_delivery_jobs`, and role sync state.
+- `0002_hardening.sql` applied remotely with `wrangler d1 migrations apply
+  pada-api-db --remote` (23 commands); `wrangler d1 migrations list --remote`
+  reports no pending migrations.
+- Worker version `5dd85a0f-b2d6-43ae-b8a0-46929dc8a1cb` deployed; triggers
+  active: `*/5 * * * *`, `23 * * * *`, `17 3 * * *`.
+- Remote schema verified: `push_delivery_jobs`, `rate_limits`,
+  `audience_cache`, `runtime_locks` created; `announcement_signals` rebuilt
+  with zero foreign keys plus `author_id` / `audience_json`; `role_sync_state`
+  `synced_at` nullable; redundant indexes dropped.
+- Post-deploy smoke checks passed: `/health` 200, `/v1/announcement-signals`
+  without `apikey` 401, `notify-urgent-announcement` without secret 401, and
+  OPTIONS preflight 200 with CORS headers.
 
 Remaining cutover steps:
 
