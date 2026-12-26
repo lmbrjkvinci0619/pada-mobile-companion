@@ -5,6 +5,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import * as teamsApi from "@/services/api/teams";
 import type { Team, TeamMember, TeamRole } from "@/types";
 import { STALE_TIME } from "@/constants/cache";
+import { loadCapabilitySnapshot, isCapabilityFresh } from "@/services/capabilityCache";
 
 const DEFAULT_RETRY = 2;
 
@@ -25,7 +26,7 @@ export function useTeams(
   });
 }
 
-export function useTeam(teamId: string, options?: UseQueryOptions<Team | undefined, Error>) {
+export function useTeam(teamId: string, options?: Partial<UseQueryOptions<Team | undefined, Error>>) {
   return useQuery({
     queryKey: queryKeys.teams.byId(teamId),
     queryFn: ({ signal }) => teamsApi.fetchTeam(teamId, signal),
@@ -54,7 +55,7 @@ export function useTeamRoster(
 export function useTeamCaptains(
   teamId: string,
   eventId?: string,
-  options?: UseQueryOptions<TeamMember[], Error>
+  options?: Partial<UseQueryOptions<TeamMember[], Error>>
 ) {
   return useQuery({
     queryKey: queryKeys.teams.captains(teamId, eventId),
@@ -66,7 +67,7 @@ export function useTeamCaptains(
   });
 }
 
-export function useStandingRoster(teamId: string, options?: UseQueryOptions<TeamMember[], Error>) {
+export function useStandingRoster(teamId: string, options?: Partial<UseQueryOptions<TeamMember[], Error>>) {
   return useQuery({
     queryKey: queryKeys.teams.standingRoster(teamId),
     queryFn: ({ signal }) => teamsApi.fetchStandingRoster(teamId, signal),
@@ -77,7 +78,7 @@ export function useStandingRoster(teamId: string, options?: UseQueryOptions<Team
   });
 }
 
-export function useActiveRoster(teamId: string, options?: UseQueryOptions<TeamMember[], Error>) {
+export function useActiveRoster(teamId: string, options?: Partial<UseQueryOptions<TeamMember[], Error>>) {
   return useQuery({
     queryKey: queryKeys.teams.activeRoster(teamId),
     queryFn: ({ signal }) => teamsApi.fetchActiveRoster(teamId, signal),
@@ -88,7 +89,7 @@ export function useActiveRoster(teamId: string, options?: UseQueryOptions<TeamMe
   });
 }
 
-export function useTeamStats(teamId: string, options?: UseQueryOptions<import("@/types").TeamStats | null, Error>) {
+export function useTeamStats(teamId: string, options?: Partial<UseQueryOptions<import("@/types").TeamStats | null, Error>>) {
   return useQuery({
     queryKey: queryKeys.teams.stats(teamId),
     queryFn: ({ signal }) => teamsApi.fetchTeamStats(teamId, signal),
@@ -99,7 +100,7 @@ export function useTeamStats(teamId: string, options?: UseQueryOptions<import("@
   });
 }
 
-export function useTeamStandings(teamId: string, options?: UseQueryOptions<import("@/types").TeamStanding[], Error>) {
+export function useTeamStandings(teamId: string, options?: Partial<UseQueryOptions<import("@/types").TeamStanding[], Error>>) {
   return useQuery({
     queryKey: queryKeys.teams.standings(teamId),
     queryFn: ({ signal }) => teamsApi.fetchTeamStandings(teamId, signal),
@@ -110,9 +111,12 @@ export function useTeamStandings(teamId: string, options?: UseQueryOptions<impor
   });
 }
 
-export function useUserTeamIds(): ReadonlySet<string> {
+export function useUserTeamIds(enabled: boolean = true): ReadonlySet<string> {
   const { user } = useAuthStore();
-  const { data: teams = [] } = useTeams({ personId: user?.id, perPage: 100 });
+  const { data: teams = [] } = useTeams(
+    { personId: user?.id, perPage: 100 },
+    { enabled: enabled && !!user?.id },
+  );
   return useMemo(() => new Set(teams.map((t) => t.id)), [teams]);
 }
 
@@ -144,19 +148,29 @@ export function useRegisteredEventIds(personId: string | undefined): ReadonlySet
  * TopScore exposes no user role, so this is what lets captains/coaches manage
  * their team — announcements, score reporting, roster edits.
  */
-export function useMyTeamRoles(userId: string | undefined) {
+export function useMyTeamRoles(userId: string | undefined, enabled: boolean = true) {
   return useQuery({
     queryKey: queryKeys.teams.myRoles(userId ?? "none"),
-    queryFn: () => teamsApi.fetchMyTeamRoles(userId!),
-    enabled: !!userId,
+    queryFn: async () => {
+      // Prefer the cached capability snapshot (populated by me-bootstrap) so
+      // startup does not hit Supabase again while the snapshot is fresh.
+      try {
+        const snapshot = await loadCapabilitySnapshot(userId!);
+        if (snapshot && isCapabilityFresh(snapshot)) return snapshot.teamRoles;
+      } catch {
+        // fall through to the mirror query
+      }
+      return teamsApi.fetchMyTeamRoles(userId!);
+    },
+    enabled: !!userId && enabled,
     retry: DEFAULT_RETRY,
-    staleTime: STALE_TIME.teams,
+    staleTime: STALE_TIME.capabilities,
   });
 }
 
 /** The signed-in user's role on one team, or `undefined`. */
-export function useMyTeamRole(teamId: string | undefined): TeamRole | undefined {
+export function useMyTeamRole(teamId: string | undefined, enabled: boolean = true): TeamRole | undefined {
   const { user } = useAuthStore();
-  const { data: roles } = useMyTeamRoles(user?.id);
-  return teamId ? roles?.[teamId] : undefined;
+  const { data: roles } = useMyTeamRoles(user?.id, enabled);
+  return teamId && enabled ? roles?.[teamId] : undefined;
 }

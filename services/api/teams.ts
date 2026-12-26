@@ -1,13 +1,14 @@
 import { apiClient, buildFieldsParam, MAX_PER_PAGE, unwrapSingle } from "@/lib/apiClient";
 import { ensureEndpoint } from "@/lib/endpointGuard";
 import { isAbortError, isAuthError } from "@/lib/errors";
-import { supabase, isSupabaseConfigured } from "../supabase";
+import { isApiConfigured } from "@/lib/edge";
 import { normalizeTeamRole } from "@/lib/roles";
 import { fetchResolvedTeamRoles } from "@/services/capabilities";
 import type { Team, TeamMember, TeamRole } from "@/types";
 import type { ApiTeam, ApiRosterMember, ApiPerson } from "@/types/api";
 import { mapTeam, mapRoster, mapRosterMember, mapLocation, mapStandingEntry } from "@/lib/mappers/topscore";
 import type { PaginatedResponse } from "@/types/api-response";
+import { tryCachedResource } from "./cached";
 
 // ─── Teams ────────────────────────────────────────────────────────────────────
 // CONFIRMED WORKING ENDPOINTS:
@@ -45,6 +46,31 @@ export async function fetchTeams(
   }
 
   const safePerPage = Math.min(Math.max(1, perPage), MAX_PER_PAGE);
+
+  // Read-through edge cache; organization-scoped reads are not in the
+  // allowlist and go straight to TopScore.
+  if (!organizationId) {
+    const edgeParams: Record<string, unknown> = {
+      page,
+      per_page: safePerPage,
+    };
+    if (personId) edgeParams.person_id = personId;
+    if (eventId) edgeParams.event_id = eventId;
+    if (active) edgeParams.active = true;
+    const cached = await tryCachedResource<ApiTeam>("teams.list", edgeParams, { signal });
+    if (cached) {
+      return {
+        data: cached.rows.map(mapTeam),
+        pagination: {
+          page,
+          per_page: safePerPage,
+          total: cached.count,
+          total_pages: cached.count > 0 ? Math.ceil(cached.count / safePerPage) : 0,
+        },
+      };
+    }
+  }
+
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(safePerPage),
@@ -79,49 +105,35 @@ export async function fetchTeams(
  *
  * TopScore returns no role on `/api/persons/me`, `/api/teams`, or
  * `/api/teams/show`; registration roles are only readable through
- * `/api/registrations`, which is coordinator/admin-only. The app therefore
- * mirrors team membership in Supabase (`team_members`), which is the only
- * role source a regular user can read. Permission checks in the edge
- * functions remain authoritative.
+ * `/api/registrations`, which is coordinator/admin-only. Team memberships are
+ * therefore resolved server-side by the Worker (`me-bootstrap` /
+ * `user-capabilities`), which mirrors `team_members`. Permission checks in the
+ * Worker routes remain authoritative.
  */
 export async function fetchMyTeamRoles(userId: string): Promise<Record<string, TeamRole>> {
-  if (!userId || !isSupabaseConfigured()) return {};
+  if (!userId || !isApiConfigured()) return {};
 
-  const { data, error } = await supabase
-    .from("team_members")
-    .select("role, teams!inner(topscore_id)")
-    .eq("topscore_person_id", userId);
-
-  if (error || !Array.isArray(data)) return {};
-
-  const roles: Record<string, TeamRole> = {};
-  for (const row of data) {
-    const related = (row as { teams?: unknown }).teams;
-    const team = Array.isArray(related) ? related[0] : related;
-    const topscoreId = (team as { topscore_id?: unknown } | null | undefined)?.topscore_id;
-    const role = normalizeTeamRole((row as { role?: unknown }).role);
-    if (typeof topscoreId === "string" && topscoreId.length > 0 && role) {
-      roles[topscoreId] = role;
-    }
-  }
-  if (Object.keys(roles).length > 0) return roles;
-
-  // The mirror is populated by `sync-team-members`. If it is still empty (for
-  // example a fresh deployment), ask the edge function, which also lets staff
-  // seed it on first use.
   try {
     const resolved = await fetchResolvedTeamRoles();
-    for (const [teamId, role] of Object.entries(resolved)) {
+    const roles: Record<string, TeamRole> = {};
+    for (const [teamId, rawRole] of Object.entries(resolved)) {
+      const role = normalizeTeamRole(rawRole);
       if (teamId && role) roles[teamId] = role;
     }
+    return roles;
   } catch {
     // Best-effort; the server remains authoritative for writes.
+    return {};
   }
-  return roles;
 }
 
 export async function fetchTeam(teamId: string, signal?: AbortSignal): Promise<Team | undefined> {
   try {
+    const cached = await tryCachedResource<ApiTeam>("team.show", { id: teamId }, { signal });
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? mapTeam(raw) : undefined;
+    }
     const data = await apiClient.get<ApiTeam | ApiTeam[]>(
       `/api/teams/show?id=${teamId}`,
       { signal }
@@ -171,6 +183,19 @@ export async function fetchTeamRoster(
   if (role) params.set("role", role);
 
   try {
+    const edgeParams: Record<string, unknown> = {
+      team_id: teamId,
+      event_id: eventId,
+      per_page: MAX_PER_PAGE,
+    };
+    if (role) edgeParams.role = role;
+    const cached = await tryCachedResource<ApiPerson>("team.roster", edgeParams, { signal });
+    if (cached) {
+      return cached.rows.map((person) => {
+        const member = mapRosterMember(person);
+        return role ? { ...member, role } : member;
+      });
+    }
     const { data } = await apiClient.getWithMeta<ApiPerson[]>(
       `/api/persons?${params}`,
       { signal }
@@ -205,6 +230,15 @@ export async function fetchStandingRoster(
   signal?: AbortSignal
 ): Promise<TeamMember[]> {
   try {
+    const cached = await tryCachedResource<ApiTeam>(
+      "team.show",
+      { id: teamId, fields: "StandingRoster" },
+      { signal },
+    );
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? (mapTeam(raw).standingRoster ?? []) : [];
+    }
     const fieldsPart = buildFieldsParam("StandingRoster");
     const { data } = await apiClient.getWithMeta<ApiTeam | ApiTeam[]>(
       `/api/teams/show?id=${teamId}&${fieldsPart}`,
@@ -225,6 +259,15 @@ export async function fetchActiveRoster(
   signal?: AbortSignal
 ): Promise<TeamMember[]> {
   try {
+    const cached = await tryCachedResource<ApiTeam>(
+      "team.show",
+      { id: teamId, fields: "ActiveRoster" },
+      { signal },
+    );
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? (mapTeam(raw).activeRoster ?? []) : [];
+    }
     const fieldsPart = buildFieldsParam("ActiveRoster");
     const { data } = await apiClient.getWithMeta<ApiTeam | ApiTeam[]>(
       `/api/teams/show?id=${teamId}&${fieldsPart}`,

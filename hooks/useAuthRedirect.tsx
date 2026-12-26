@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useAuthStore } from "@/store/authStore";
 
 export function useAuthRedirect(): void {
-  const { isAuthenticated, isLoading } = useAuthStore();
+  const { isAuthenticated, isLoading, status } = useAuthStore();
   const redirected = useRef(false);
 
   useEffect(() => {
@@ -12,7 +12,10 @@ export function useAuthRedirect(): void {
       redirected.current = false;
       return;
     }
+    // Never bounce to login while restoring, locked behind biometrics, or
+    // revalidating in the background — only a settled signed-out state redirects.
     if (isLoading || redirected.current) return;
+    if (status === "restoring" || status === "locked" || status === "revalidating") return;
     redirected.current = true;
     try {
       router.replace("/(auth)/login");
@@ -21,5 +24,5 @@ export function useAuthRedirect(): void {
       redirected.current = false;
       if (__DEV__) console.warn("[useAuthRedirect] redirect failed:", error);
     }
-  }, [isAuthenticated, isLoading]);
+  }, [isAuthenticated, isLoading, status]);
 }

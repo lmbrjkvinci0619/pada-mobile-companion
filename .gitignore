@@ -54,6 +54,10 @@ skills-lock.json
 # supabase CLI local state
 supabase/.temp/
 
+# Cloudflare Workers local state
+.wrangler/
+workers/.wrangler/
+
 # local build / test scratch output
 tsc-*.txt
 test-out.txt

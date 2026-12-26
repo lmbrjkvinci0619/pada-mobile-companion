@@ -5,11 +5,18 @@ import { useColors } from "@/lib/tokens";
 import { Body, EyebrowTight } from "@/components/ui";
 import { openUrl } from "@/lib/urlUtils";
 import { sanitizeWebUrl } from "./inAppBrowserUtils";
+import { buildSnapshotHtml } from "./padaSnapshot";
 
 export { sanitizeWebUrl, hostFromUrl } from "./inAppBrowserUtils";
 
 interface InAppBrowserProps {
   url: string;
+  /**
+   * Server-sanitized snapshot content (pada-pages edge function). When set the
+   * WebView renders this offline-capable HTML instead of fetching the live
+   * page; links inside still navigate live inside the allowlist.
+   */
+  snapshotHtml?: string | null;
 }
 
 interface BrowserTheme {
@@ -181,7 +188,7 @@ function buildCoreContentScript(theme: BrowserTheme): string {
 })();`;
 }
 
-export default function InAppBrowser({ url }: InAppBrowserProps) {
+export default function InAppBrowser({ url, snapshotHtml }: InAppBrowserProps) {
   const colors = useColors();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -211,18 +218,27 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
     [],
   );
 
-  const injectedJavaScript = useMemo(
-    () =>
-      buildCoreContentScript({
-        bg: colors.bg,
-        surface: colors.surface,
-        border: colors.surfaceBorder,
-        text: colors.txtPrimary,
-        textSecondary: colors.txtSecondary,
-        primary: colors.primary,
-      }),
+  const theme = useMemo(
+    () => ({
+      bg: colors.bg,
+      surface: colors.surface,
+      border: colors.surfaceBorder,
+      text: colors.txtPrimary,
+      textSecondary: colors.txtSecondary,
+      primary: colors.primary,
+    }),
     [colors],
   );
+
+  // Live pages are rewritten client-side; snapshots are already sanitized and
+  // styled server-side, so we only wrap them in the app theme CSS.
+  const injectedJavaScript = useMemo(() => buildCoreContentScript(theme), [theme]);
+  const isSnapshot = typeof snapshotHtml === "string" && snapshotHtml.trim().length > 0;
+  const snapshotSource = useMemo(() => {
+    if (!isSnapshot) return null;
+    const baseUrl = safeUrl || "https://pada.org/";
+    return { html: buildSnapshotHtml(snapshotHtml as string, baseUrl, theme), baseUrl };
+  }, [isSnapshot, snapshotHtml, safeUrl, theme]);
 
   if (!safeUrl) {
     return null;
@@ -253,10 +269,10 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
   return (
     <View className="flex-1">
       <WebView
-        source={{ uri: safeUrl }}
-        originWhitelist={["https://*"]}
+        source={snapshotSource ?? { uri: safeUrl }}
+        originWhitelist={["https://*", "about:blank"]}
         startInLoadingState
-        sharedCookiesEnabled
+        sharedCookiesEnabled={!isSnapshot}
         thirdPartyCookiesEnabled={false}
         setSupportMultipleWindows={false}
         javaScriptCanOpenWindowsAutomatically={false}
@@ -264,7 +280,7 @@ export default function InAppBrowser({ url }: InAppBrowserProps) {
         allowUniversalAccessFromFileURLs={false}
         mixedContentMode="never"
         onShouldStartLoadWithRequest={handleShouldStartLoad}
-        injectedJavaScriptBeforeContentLoaded={injectedJavaScript}
+        injectedJavaScriptBeforeContentLoaded={isSnapshot ? undefined : injectedJavaScript}
         onLoadStart={() => {
           setLoading(true);
           setLoadError(null);

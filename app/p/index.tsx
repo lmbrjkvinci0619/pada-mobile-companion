@@ -3,7 +3,9 @@ import { ScrollView, View, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
+import { prefetchPadaPage } from "@/lib/prefetch";
 import { PADA_PAGES } from "@/lib/padaPages";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Body, EyebrowTight, Subtitle, TileTitle } from "@/components/ui";
@@ -11,6 +13,7 @@ import { useMarkInteractive } from "@/lib/observability";
 
 export default function PagesScreen() {
   const colors = useColors();
+  const queryClient = useQueryClient();
   useMarkInteractive();
 
   return (
@@ -23,6 +26,7 @@ export default function PagesScreen() {
             <TouchableOpacity
               key={page.slug}
               onPress={() => router.push(`/p/${page.slug}`)}
+              onPressIn={() => prefetchPadaPage(queryClient, page.slug)}
               activeOpacity={0.85}
               className="flex-row items-center gap-3 py-4 border-b border-surface-border"
             >

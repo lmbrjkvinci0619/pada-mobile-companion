@@ -18,6 +18,12 @@ import { Card } from "@/components/ui/Card";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { Body, EyebrowTight, Subtitle, TileTitle } from "@/components/ui";
 import type { NotificationPreferences } from "@/types";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/services/preferences";
+
+function categoriesEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((value, index) => value === b[index]);
+}
 
 function preferencesEqual(a: NotificationPreferences, b: NotificationPreferences): boolean {
   return (
@@ -27,7 +33,9 @@ function preferencesEqual(a: NotificationPreferences, b: NotificationPreferences
     a.gameAnnouncementsEnabled === b.gameAnnouncementsEnabled &&
     a.padaOrgAnnouncementsEnabled === b.padaOrgAnnouncementsEnabled &&
     a.scoreNotificationsEnabled === b.scoreNotificationsEnabled &&
-    a.scheduleRemindersEnabled === b.scheduleRemindersEnabled
+    a.scheduleRemindersEnabled === b.scheduleRemindersEnabled &&
+    a.notificationTiming === b.notificationTiming &&
+    categoriesEqual(a.announcementCategories, b.announcementCategories)
   );
 }
 
@@ -209,13 +217,8 @@ export default function NotificationSettingsScreen() {
           style: "destructive",
           onPress: async () => {
             const defaults: NotificationPreferences = {
-              pushEnabled: true,
-              announcementsEnabled: true,
-              leagueAnnouncementsEnabled: true,
-              gameAnnouncementsEnabled: true,
-              padaOrgAnnouncementsEnabled: true,
-              scoreNotificationsEnabled: true,
-              scheduleRemindersEnabled: true,
+              ...DEFAULT_NOTIFICATION_PREFERENCES,
+              announcementCategories: [...DEFAULT_NOTIFICATION_PREFERENCES.announcementCategories],
             };
             setLocalNotifications(defaults);
             dirtyRef.current = true;

@@ -11,16 +11,19 @@ if (__DEV__ && !process.env.EXPO_PUBLIC_TOPSCORE_BASE_URL) {
 
 // ─── TopScore Auth ─────────────────────────────────────────────────────────────
 // The TopScore OAuth client_id/client_secret are NEVER shipped in the app bundle.
-// All token requests go through the `topscore-token` Supabase edge function, which
-// holds the credentials as server-side secrets. See supabase/functions/topscore-token.
+// All token requests go through the `topscore-token` Worker route, which
+// holds the credentials as server-side secrets. See workers/src/routes/token.ts.
 
-// ─── Supabase ────────────────────────────────────────────────────────────────
+// ─── Cloudflare Worker API ───────────────────────────────────────────────────
+// Every backend call (token broker, announcements, push tokens, preferences,
+// feedback, read-through cache, telemetry) goes through the `pada-api` Worker.
+// API_KEY identifies the app to the Worker; it is not a secret.
 
-export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+export const API_URL = process.env.EXPO_PUBLIC_API_URL;
+export const API_KEY = process.env.EXPO_PUBLIC_API_KEY;
 
-if (__DEV__ && (!SUPABASE_URL || !SUPABASE_ANON_KEY)) {
-  console.warn("CRITICAL: EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY is missing. Real-time features will fail.");
+if (__DEV__ && (!API_URL || !API_KEY)) {
+  console.warn("EXPO_PUBLIC_API_URL or EXPO_PUBLIC_API_KEY is missing. Backend features (announcements, push tokens) are disabled.");
 }
 
 // ─── Expo / EAS Config ───────────────────────────────────────────────────────

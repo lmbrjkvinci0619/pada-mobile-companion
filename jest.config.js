@@ -9,6 +9,10 @@ module.exports = {
     '<rootDir>/.kilo/',
     '<rootDir>/scratch/',
     '<rootDir>/e2e/',
+    // Legacy Supabase Edge Function Deno tests (rollback reference only).
+    '<rootDir>/supabase/',
+    // Cloudflare Worker tests (run with `npm test` in workers/, see CI).
+    '<rootDir>/workers/',
   ],
   modulePathIgnorePatterns: [
     '<rootDir>/~/',

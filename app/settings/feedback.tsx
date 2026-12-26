@@ -106,7 +106,7 @@ export default function FeedbackScreen() {
                   Sent securely to the team
                 </Subtitle>
                 <Subtitle tone="secondary" className="mt-0.5">
-                  Reports and feature ideas are stored in our Supabase backend along with basic
+                  Reports and feature ideas are stored in our secure cloud backend along with basic
                   app/device info.
                 </Subtitle>
               </View>

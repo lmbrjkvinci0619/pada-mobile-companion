@@ -16,6 +16,7 @@ import {
 } from "@/services/topscore";
 import { withTeamRole } from "@/lib/roles";
 import { invalidateCache } from "@/lib/apiClient";
+import { queryKeys, queryPrefixes } from "@/lib/queryKeys";
 import { useColors } from "@/lib/tokens";
 import type { EventStatus } from "@/types";
 import { Button } from "@/components/ui/Button";
@@ -189,10 +190,21 @@ export default function ReportScoreScreen() {
         ? await updateScore(gameId, homeScore, awayScore, false, status)
         : await reportScore(gameId, homeScore, awayScore, false, status);
       if (result?.success !== false) {
+        // Score reporting invalidates exactly the affected queries (plan §6.6).
         invalidateCache("/api/events");
         invalidateCache("/api/games");
-        void queryClient.invalidateQueries({ queryKey: ["events"] });
-        void queryClient.invalidateQueries({ queryKey: ["games"] });
+        const targets: Array<readonly unknown[]> = [
+          queryKeys.games.byId(gameId),
+          queryKeys.events.byId(id),
+          queryPrefixes.games,
+          queryPrefixes.personGames,
+          queryPrefixes.eventStandings(id),
+          queryPrefixes.eventBracket(id),
+          queryPrefixes.homeBootstrap,
+        ];
+        for (const queryKey of targets) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
         setSubmissionOk(true);
       } else {
         setSubmissionError("We couldn't submit the score. Please try again.");

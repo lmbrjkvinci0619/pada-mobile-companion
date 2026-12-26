@@ -1,13 +1,13 @@
-import { supabase } from "./supabase";
+import { invokeEdge } from "@/lib/edge";
 import { getValidAccessToken } from "./auth";
 import { useSettingsStore } from "@/store/settingsStore";
-import type { NotificationPreferences } from "@/types";
+import type { NotificationPreferences, NotificationTiming } from "@/types";
 
 export interface UserPreferences {
   topscore_person_id: string;
   push_enabled: boolean;
   announcements_enabled: boolean;
-  notification_timing: "immediate" | "batched" | "digest";
+  notification_timing: NotificationTiming;
   announcement_categories: string[];
   score_notifications_enabled: boolean;
   league_announcements_enabled: boolean;
@@ -16,6 +16,35 @@ export interface UserPreferences {
   schedule_reminders_enabled: boolean;
   created_at: string;
   updated_at: string;
+}
+
+const NOTIFICATION_TIMINGS: readonly NotificationTiming[] = ["immediate", "batched", "digest"];
+const MAX_CATEGORIES = 20;
+const MAX_CATEGORY_LENGTH = 50;
+
+function normalizeNotificationTiming(value: unknown): NotificationTiming {
+  return typeof value === "string" && (NOTIFICATION_TIMINGS as readonly string[]).includes(value)
+    ? (value as NotificationTiming)
+    : "immediate";
+}
+
+function normalizeAnnouncementCategories(value: unknown): string[] {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      raw = [];
+    }
+  }
+  if (!Array.isArray(raw)) return ["all"];
+  const categories = raw
+    .filter(
+      (item): item is string =>
+        typeof item === "string" && item.length > 0 && item.length <= MAX_CATEGORY_LENGTH,
+    )
+    .slice(0, MAX_CATEGORIES);
+  return categories.length > 0 ? categories : ["all"];
 }
 
 export interface UserSettings {
@@ -35,16 +64,17 @@ export async function fetchUserPreferences(userId: string): Promise<UserPreferen
     throw new Error("No access token available");
   }
 
-  const { data, error } = await supabase.functions.invoke("user-preferences", {
-    body: { topscore_person_id: userId, topscore_token: token, action: "get" },
+  const { data, error } = await invokeEdge<{ data?: UserPreferences | null }>("user-preferences", {
+    topscore_person_id: userId,
+    topscore_token: token,
+    action: "get",
   });
 
   if (error) {
     throw new Error(`Failed to fetch preferences: ${error.message}`);
   }
 
-  const result = data as { data: UserPreferences | null };
-  return result.data || null;
+  return data?.data ?? null;
 }
 
 export async function saveUserPreferences(
@@ -61,8 +91,9 @@ export async function saveUserPreferences(
     const has = <K extends keyof NotificationPreferences>(key: K): boolean =>
       Object.prototype.hasOwnProperty.call(preferences, key);
 
-    // Only send keys the caller actually set — the edge function merges, so
-    // omitting a key preserves its stored value instead of clobbering it.
+    // Only send keys the caller actually set — the Worker merges onto the
+    // existing row, so omitting a key preserves its stored value instead of
+    // clobbering it.
     const prefsData: Record<string, unknown> = {};
 
     if (has("pushEnabled")) prefsData.push_enabled = preferences.pushEnabled;
@@ -72,13 +103,22 @@ export async function saveUserPreferences(
     if (has("padaOrgAnnouncementsEnabled")) prefsData.pada_org_announcements_enabled = preferences.padaOrgAnnouncementsEnabled;
     if (has("scoreNotificationsEnabled")) prefsData.score_notifications_enabled = preferences.scoreNotificationsEnabled;
     if (has("scheduleRemindersEnabled")) prefsData.schedule_reminders_enabled = preferences.scheduleRemindersEnabled;
+    if (has("notificationTiming")) prefsData.notification_timing = preferences.notificationTiming;
+    if (has("announcementCategories")) {
+      prefsData.announcement_categories = normalizeAnnouncementCategories(
+        preferences.announcementCategories,
+      );
+    }
 
-    const { error } = await supabase.functions.invoke("user-preferences", {
-      body: { topscore_person_id: userId, topscore_token: token, action: "upsert", preferences: prefsData },
+    const { error } = await invokeEdge("user-preferences", {
+      topscore_person_id: userId,
+      topscore_token: token,
+      action: "upsert",
+      preferences: prefsData,
     });
 
     if (error) {
-      if (__DEV__) console.error("Error saving preferences via edge function:", error);
+      if (__DEV__) console.error("Error saving preferences via worker:", error);
       return false;
     }
 
@@ -97,12 +137,14 @@ export async function deleteUserPreferences(userId: string): Promise<boolean> {
       return false;
     }
 
-    const { error } = await supabase.functions.invoke("user-preferences", {
-      body: { topscore_person_id: userId, topscore_token: token, action: "delete" },
+    const { error } = await invokeEdge("user-preferences", {
+      topscore_person_id: userId,
+      topscore_token: token,
+      action: "delete",
     });
 
     if (error) {
-      if (__DEV__) console.error("Error deleting preferences via edge function:", error);
+      if (__DEV__) console.error("Error deleting preferences via worker:", error);
       return false;
     }
 
@@ -122,18 +164,27 @@ export function mapDbToNotificationPreferences(dbPrefs: UserPreferences): Notifi
     padaOrgAnnouncementsEnabled: dbPrefs.pada_org_announcements_enabled ?? true,
     scoreNotificationsEnabled: dbPrefs.score_notifications_enabled ?? true,
     scheduleRemindersEnabled: dbPrefs.schedule_reminders_enabled ?? true,
+    notificationTiming: normalizeNotificationTiming(dbPrefs.notification_timing),
+    announcementCategories: normalizeAnnouncementCategories(dbPrefs.announcement_categories),
   };
 }
 
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  pushEnabled: true,
+  announcementsEnabled: true,
+  leagueAnnouncementsEnabled: true,
+  gameAnnouncementsEnabled: true,
+  padaOrgAnnouncementsEnabled: true,
+  scoreNotificationsEnabled: true,
+  scheduleRemindersEnabled: true,
+  notificationTiming: "immediate",
+  announcementCategories: ["all"],
+};
+
 export async function loadAndSyncPreferences(userId: string): Promise<boolean> {
   const defaultNotifs: NotificationPreferences = {
-    pushEnabled: true,
-    announcementsEnabled: true,
-    leagueAnnouncementsEnabled: true,
-    gameAnnouncementsEnabled: true,
-    padaOrgAnnouncementsEnabled: true,
-    scoreNotificationsEnabled: true,
-    scheduleRemindersEnabled: true,
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    announcementCategories: [...DEFAULT_NOTIFICATION_PREFERENCES.announcementCategories],
   };
 
   try {

@@ -84,6 +84,8 @@ describe("buildPadaAlerts", () => {
       padaOrgAnnouncementsEnabled: true,
       scoreNotificationsEnabled: false,
       scheduleRemindersEnabled: true,
+      notificationTiming: "immediate",
+      announcementCategories: ["all"],
     };
 
     const alerts = buildPadaAlerts(
@@ -121,6 +123,8 @@ describe("buildPadaAlerts", () => {
       padaOrgAnnouncementsEnabled: true,
       scoreNotificationsEnabled: false,
       scheduleRemindersEnabled: true,
+      notificationTiming: "immediate",
+      announcementCategories: ["all"],
     };
 
     expect(filterAlertsByPreferences(alerts, basePrefs)).toHaveLength(0);

@@ -82,6 +82,7 @@ export const Avatar = React.memo(function Avatar({
         className={cn("overflow-hidden", className)}
         style={[box, { backgroundColor: colors.surfaceOverlay }, borderStyle]}
         transition={200}
+        cachePolicy="memory-disk"
         contentFit="cover"
         onError={() => {
           if (__DEV__) console.warn("Failed to load avatar image:", currentUri);

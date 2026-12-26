@@ -5,6 +5,7 @@ import type { Event, EventStatus } from "@/types";
 import type { ApiEvent, ApiGame, ApiGameAppearance, ApiSchedule, ApiStandings, ApiPoolStandings, ApiEventBracket, ApiLocation, ApiField, ApiEventRosterSettings, ApiAttendanceSurvey } from "@/types/api";
 import { mapEvent, mapGame, mapGameAppearance, mapScheduleExport, mapStandings, mapStandingEntry, mapEventAttendance, mapLocation, mapFieldLocation, mapBracket, mapRosterMember } from "@/lib/mappers/topscore";
 import type { PaginatedResponse } from "@/types/api-response";
+import { tryCachedResource } from "./cached";
 
 // ─── Events / Schedule ────────────────────────────────────────────────────────
 // CONFIRMED WORKING ENDPOINTS:
@@ -30,17 +31,45 @@ export interface FetchEventsOptions {
   orderBy?: "date_desc" | "date_asc" | "name_asc" | "start_date_asc";
   page?: number;
   perPage?: number;
+  /** `lite` requests only Location (Home public events); default `full`. */
+  fields?: "lite" | "full";
 }
 
 const EVENT_FIELDS = ["Location", "Divisions", "Tags"];
+const EVENT_FIELDS_LITE = ["Location"];
 
 export async function fetchEvents(
   options: FetchEventsOptions = {},
   signal?: AbortSignal
 ): Promise<PaginatedResponse<Event>> {
-  const { teamId, personId, start, orderBy, page = 1, perPage = 20 } = options;
+  const { teamId, personId, start, orderBy, page = 1, perPage = 20, fields = "full" } = options;
   const safePerPage = Math.min(Math.max(1, perPage), MAX_PER_PAGE);
-  const fieldsPart = buildFieldsParam(EVENT_FIELDS);
+
+  // Read-through edge cache (topscore-cache), transparently falling back to
+  // the direct TopScore client when the edge function is unavailable.
+  const edgeParams: Record<string, unknown> = {
+    start: start ?? "all",
+    order_by: orderBy ?? "start_date_asc",
+    page,
+    per_page: safePerPage,
+    fields,
+  };
+  if (teamId) edgeParams.team_id = teamId;
+  if (personId) edgeParams.person_id = personId;
+  const cached = await tryCachedResource<ApiEvent>("events.list", edgeParams, { signal });
+  if (cached) {
+    return {
+      data: cached.rows.map(mapEvent),
+      pagination: {
+        page,
+        per_page: safePerPage,
+        total: cached.count,
+        total_pages: cached.count > 0 ? Math.ceil(cached.count / safePerPage) : 0,
+      },
+    };
+  }
+
+  const fieldsPart = buildFieldsParam(fields === "lite" ? EVENT_FIELDS_LITE : EVENT_FIELDS);
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(safePerPage),
@@ -70,6 +99,11 @@ export async function fetchEvents(
 
 export async function fetchEvent(eventId: string, signal?: AbortSignal): Promise<Event | undefined> {
   try {
+    const cached = await tryCachedResource<ApiEvent>("event.show", { id: eventId }, { signal });
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? mapEvent(raw) : undefined;
+    }
     const fieldsPart = buildFieldsParam(EVENT_FIELDS);
     const data = await apiClient.get<ApiEvent | ApiEvent[]>(
       `/api/events?id=${eventId}&${fieldsPart}`,
@@ -159,14 +193,36 @@ export interface FetchGamesOptions {
   eventId: string;
   page?: number;
   perPage?: number;
+  /** Skip the edge cache (live/today games must always be fresh). */
+  bypassCache?: boolean;
 }
 
 export async function fetchGames(
   options: FetchGamesOptions,
   signal?: AbortSignal
 ): Promise<PaginatedResponse<Event>> {
-  const { eventId, page = 1, perPage = 20 } = options;
+  const { eventId, page = 1, perPage = 20, bypassCache = false } = options;
   const safePerPage = Math.min(Math.max(1, perPage), MAX_PER_PAGE);
+
+  if (eventId) {
+    const cached = await tryCachedResource<ApiGame>(
+      "games.list",
+      { event_id: eventId, page, per_page: safePerPage, order_by: "start_date_asc" },
+      { signal, bypassCache },
+    );
+    if (cached) {
+      return {
+        data: cached.rows.map(mapGame),
+        pagination: {
+          page,
+          per_page: safePerPage,
+          total: cached.count,
+          total_pages: cached.count > 0 ? Math.ceil(cached.count / safePerPage) : 0,
+        },
+      };
+    }
+  }
+
   const params = new URLSearchParams({
     event_id: eventId,
     page: String(page),
@@ -194,9 +250,19 @@ export async function fetchGames(
 
 export async function fetchGameById(
   gameId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { bypassCache?: boolean } = {}
 ): Promise<Event | null> {
   try {
+    const cached = await tryCachedResource<ApiGame>(
+      "game.show",
+      { id: gameId },
+      { signal, bypassCache: options.bypassCache },
+    );
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? mapGame(raw) : null;
+    }
     const fieldsPart = buildFieldsParam(["Location"]);
     const data = await apiClient.get<ApiGame | ApiGame[]>(
       `/api/games?id=${gameId}&${fieldsPart}`,
@@ -218,6 +284,8 @@ export interface FetchPersonGamesOptions {
   /** Inclusive upper bound, YYYY-MM-DD. */
   to?: string;
   maxPages?: number;
+  /** Skip the edge cache (live/today games must always be fresh). */
+  bypassCache?: boolean;
 }
 
 /**
@@ -225,8 +293,17 @@ export interface FetchPersonGamesOptions {
  */
 export async function fetchTeamGames(
   teamId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { bypassCache?: boolean } = {}
 ): Promise<Event[]> {
+  if (teamId) {
+    const cached = await tryCachedResource<ApiGame>(
+      "games.list",
+      { team_id: teamId, page: 1, per_page: MAX_PER_PAGE, order_by: "start_date_desc" },
+      { signal, bypassCache: options.bypassCache },
+    );
+    if (cached) return cached.rows.map(mapGame);
+  }
   const params = new URLSearchParams({
     team_id: teamId,
     page: "1",
@@ -253,14 +330,37 @@ export async function fetchPersonGames(
   options: FetchPersonGamesOptions = {},
   signal?: AbortSignal
 ): Promise<Event[]> {
-  const { from, to, maxPages = 5 } = options;
-  const games: ApiGame[] = [];
+  const { from, to, maxPages = 5, bypassCache = false } = options;
+  const perPage = MAX_PER_PAGE;
+  const PAGE_CONCURRENCY = 3;
 
-  for (let page = 1; page <= maxPages; page++) {
+  const abortError = () => {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    return err;
+  };
+
+  const fetchPage = async (page: number): Promise<{ rows: ApiGame[]; count: number | null }> => {
+    if (signal?.aborted) throw abortError();
+    const edgeParams: Record<string, unknown> = {
+      person_id: personId,
+      page,
+      per_page: perPage,
+      order_by: "start_date_asc",
+    };
+    if (from) edgeParams.min_date = from;
+    if (to) edgeParams.max_date = to;
+
+    const cached = await tryCachedResource<ApiGame>("games.list", edgeParams, { signal, bypassCache });
+    if (cached) {
+      return { rows: cached.rows, count: cached.count };
+    }
+    if (signal?.aborted) throw abortError();
+
     const params = new URLSearchParams({
       person_id: personId,
       page: String(page),
-      per_page: String(MAX_PER_PAGE),
+      per_page: String(perPage),
       order_by: "start_date asc",
     });
     if (from) params.set("min_date", from);
@@ -271,14 +371,44 @@ export async function fetchPersonGames(
       `/api/games?${params}&${fieldsPart}`,
       { signal }
     );
-    const batch = Array.isArray(rawData) ? rawData : [];
-    games.push(...batch);
+    return {
+      rows: Array.isArray(rawData) ? rawData : [],
+      count: count ?? null,
+    };
+  };
 
-    if (batch.length === 0) break;
-    if (count != null && games.length >= count) break;
+  // Page 1 tells us the total; remaining pages run in parallel (bounded).
+  const first = await fetchPage(1);
+  const games: ApiGame[] = [...first.rows];
+  const count = first.count;
+  const totalPages = count != null && count > 0 ? Math.min(maxPages, Math.ceil(count / perPage)) : 1;
+
+  if (totalPages > 1 && first.rows.length >= perPage) {
+    const pages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+    const collected = new Map<number, ApiGame[]>();
+    let cursor = 0;
+    const worker = async (workerIndex: number) => {
+      // Tiny stagger so parallel page requests don't hit TopScore in the same tick.
+      if (workerIndex > 0) await new Promise((resolve) => setTimeout(resolve, workerIndex * 30));
+      while (cursor < pages.length) {
+        const page = pages[cursor++];
+        const result = await fetchPage(page);
+        collected.set(page, result.rows);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(PAGE_CONCURRENCY, pages.length) }, (_, i) => worker(i)),
+    );
+    for (const page of pages) {
+      const batch = collected.get(page) ?? [];
+      games.push(...batch);
+      if (batch.length < perPage) break;
+      if (count != null && games.length >= count) break;
+    }
   }
 
-  return games.map(mapGame);
+  const sliced = count != null && count > 0 ? games.slice(0, count) : games;
+  return sliced.map(mapGame);
 }
 
 export interface FetchPersonEventsOptions {
@@ -343,6 +473,11 @@ export async function fetchEventStandings(
   eventId: string,
   signal?: AbortSignal
 ): Promise<import("@/types").EventStandings> {
+  const cached = await tryCachedResource<ApiStandings>("event.standings", { event_id: eventId }, { signal });
+  if (cached) {
+    const raw = cached.rows[0];
+    if (raw) return mapStandings(raw);
+  }
   await ensureEndpoint(`/api/events/${eventId}/standings`, "GET");
   const data = await apiClient.get<ApiStandings>(
     `/api/events/${eventId}/standings`,
@@ -514,6 +649,11 @@ export async function fetchEventBracket(
   signal?: AbortSignal
 ): Promise<import("@/types").Bracket | null> {
   try {
+    const cached = await tryCachedResource<ApiEventBracket>("event.bracket", { event_id: eventId }, { signal });
+    if (cached) {
+      const raw = cached.rows[0];
+      return raw ? mapBracket(raw) : null;
+    }
     await ensureEndpoint(`/api/events/${eventId}/bracket`, "GET");
     const data = await apiClient.get<ApiEventBracket>(
       `/api/events/${eventId}/bracket`,
@@ -536,6 +676,16 @@ export async function fetchEventFields(
 ): Promise<import("@/types").Location[]> {
   if (!eventId) return [];
   try {
+    const cached = await tryCachedResource<ApiField>(
+      "event.fields",
+      { event_id: eventId, page: 1, per_page: MAX_PER_PAGE },
+      { signal },
+    );
+    if (cached) {
+      return cached.rows
+        .map((field) => mapFieldLocation(field))
+        .filter((loc): loc is import("@/types").Location => loc !== undefined);
+    }
     const fieldsPart = buildFieldsParam(["Location"]);
     const params = new URLSearchParams({
       event_id: eventId,

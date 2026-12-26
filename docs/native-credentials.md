@@ -6,7 +6,7 @@ Two shipped features need credentials that cannot live in the repository:
 | --- | --- | --- | --- |
 | Push notifications | Android | FCM v1 service account | EAS credentials |
 | Push notifications | iOS | APNs auth key (`.p8`) | EAS credentials |
-| Push delivery (server) | — | `EXPO_ACCESS_TOKEN` | Supabase secret |
+| Push delivery (server) | — | `EXPO_ACCESS_TOKEN` | Cloudflare Worker secret |
 | Event map | Android | Google Maps API key | EAS env var `GOOGLE_MAPS_API_KEY` |
 
 iOS maps render with Apple Maps and need no key. The client-side push flow is
@@ -32,10 +32,11 @@ Expo Push API.
    ```
    Choose **Push notifications → Upload APNs key**.
 3. **Server delivery.** Create an access token in the Expo dashboard
-   (Access Tokens) and store it as a Supabase secret:
+   (Access Tokens) and store it as a Cloudflare Worker secret:
    ```bash
-   npx supabase secrets set EXPO_ACCESS_TOKEN=<access-token>
+   cd workers && npx wrangler secret put EXPO_ACCESS_TOKEN
    ```
+   (The legacy Supabase rollback stack also needs it as a Supabase secret.)
 4. **Verify.** Open the app on a device, accept the push permission prompt,
    then send a test notification from <https://expo.dev/notifications> to the
    `ExponentPushToken[...]` the device registered.

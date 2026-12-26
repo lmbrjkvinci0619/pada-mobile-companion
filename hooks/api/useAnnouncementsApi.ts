@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import NetInfo from "@react-native-community/netinfo";
 import { useQuery, useInfiniteQuery, useQueryClient, UseQueryOptions } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
 import * as announcementsApi from "@/services/announcements";
@@ -13,14 +14,41 @@ export function useAnnouncementSubscription(userId: string | undefined) {
 
   useEffect(() => {
     if (!userId) return;
-    return announcementsApi.subscribeToAnnouncements(() => {
+    const invalidate = () => {
       // Prefix match: hits both the flat list and the infinite list.
       void queryClient.invalidateQueries({ queryKey: ["announcements"] });
+    };
+    let dropped = false;
+    const unsubscribe = announcementsApi.subscribeToAnnouncements(
+      invalidate,
+      (status) => {
+        if (status === "SUBSCRIBED") {
+          // Channel recovered after a drop: catch up on anything we missed.
+          if (dropped) {
+            dropped = false;
+            invalidate();
+          }
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          dropped = true;
+        }
+      },
+      userId,
+    );
+    // Reconnect: regardless of channel state, refresh stale announcements.
+    const unsubscribeNet = NetInfo.addEventListener((state) => {
+      if (state.isConnected) invalidate();
     });
+    return () => {
+      unsubscribe();
+      unsubscribeNet();
+    };
   }, [userId, queryClient]);
 }
 
-export function useAnnouncements(userId: string, options?: UseQueryOptions<Announcement[], Error>) {
+export function useAnnouncements(
+  userId: string,
+  options?: Omit<UseQueryOptions<Announcement[], Error>, "queryKey" | "queryFn">,
+) {
   return useQuery({
     queryKey: queryKeys.announcements.all(userId || "none"),
     // The tab badge counts unread items from this list. 20 was too small once a
@@ -50,7 +78,7 @@ export function useAnnouncementsInfinite(userId: string | undefined, pageSize = 
 export function useAnnouncement(
   announcementId: string,
   userId?: string,
-  options?: UseQueryOptions<Announcement | null, Error>,
+  options?: Partial<UseQueryOptions<Announcement | null, Error>>,
 ) {
   return useQuery({
     // Read state is per-user local storage, so the user id belongs in the key.

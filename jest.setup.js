@@ -128,30 +128,4 @@ jest.mock('react-native-gesture-handler', () => ({
   RectButton: 'RectButton',
 }));
 
-// Mock Supabase - fixed object without arrow functions to preserve this
-jest.mock('./services/supabase', () => {
-  const createBuilder = function() {
-    const chain = {
-      select: function() { return createBuilder(); },
-      eq: function() { return createBuilder(); },
-      in: function() { return createBuilder(); },
-      or: function() { return createBuilder(); },
-      order: function() { return createBuilder(); },
-      single: function() { return Promise.resolve({ data: null, error: null }); },
-      range: function() { return Promise.resolve({ data: [], error: null }); },
-      limit: function() { return Promise.resolve({ data: [], error: null }); },
-      upsert: function() { return Promise.resolve({ error: null }); },
-      then: function(resolve) { return resolve({ data: [], error: null }); },
-      catch: function() { return { data: [], error: null }; },
-    };
-    return chain;
-  };
-  return {
-    supabase: {
-      from: function() { return createBuilder(); },
-      functions: { invoke: function() { return Promise.resolve({ data: null }); } },
-      auth: { getSession: function() { return Promise.resolve({ data: { session: null }, error: null }); } },
-    },
-  };
-});
 

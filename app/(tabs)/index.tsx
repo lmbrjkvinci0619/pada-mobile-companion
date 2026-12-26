@@ -11,13 +11,26 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { format, isToday, isTomorrow, addMonths } from "date-fns";
+import { format, isToday, isTomorrow } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import { parseApiDate, formatApiDate } from "@/lib/dateUtils";
 import { formatPlayerName } from "@/lib/roster";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useAnnouncements, useEvents, usePersonGames, useUserTeamIds } from "@/hooks/useApi";
+import {
+  useAnnouncements,
+  useEvents,
+  usePersonGames,
+  useTeams,
+  useUserTeamIds,
+  useHomeBootstrap,
+} from "@/hooks/useApi";
+import { useScreenPerf } from "@/hooks/useScreenPerf";
 import { isRegistrationOpen } from "@/lib/eventRegistration";
+import { canonicalPersonGamesRange } from "@/lib/gamesRange";
+import { refreshStale } from "@/lib/refresh";
+import { queryKeys, queryPrefixes } from "@/lib/queryKeys";
+import { prefetchEventDetail, prefetchGameDetail, prefetchTeamDetail } from "@/lib/prefetch";
 import { useColors } from "@/lib/tokens";
 import { APP_NAME } from "@/constants/config";
 import { Avatar } from "@/components/ui/Avatar";
@@ -31,6 +44,8 @@ import { PivotPanorama } from "@/components/ui/Pivot";
 import { SectionLabel, IconChip } from "@/components/ui/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
+import { FreshnessPill } from "@/components/ui/FreshnessPill";
+import { Skeleton, SkeletonCard, SkeletonRows } from "@/components/ui/Skeleton";
 import { PagerDots } from "@/components/ui/PagerDots";
 import { DonateFooter } from "@/components/ui/DonateFooter";
 import { Greeting, Body, Eyebrow, Subtitle, Label } from "@/components/ui";
@@ -109,14 +124,17 @@ const AnnouncementRow = React.memo(function AnnouncementRow({
 
 const RegisteredEventCard = React.memo(function RegisteredEventCard({
   event,
+  onPressIn,
 }: {
   event: Event;
+  onPressIn?: () => void;
 }) {
   const colors = useColors();
   const typeLabel = (event.rawType ?? event.type).trim().toLowerCase();
   return (
     <TouchableOpacity
       onPress={() => router.push(`/events/${event.id}`)}
+      onPressIn={onPressIn}
       activeOpacity={0.85}
       className="mr-3"
       style={{ width: 168, height: 204 }}
@@ -156,37 +174,65 @@ const RegisteredEventCard = React.memo(function RegisteredEventCard({
 export default function HomeScreen() {
   const { user, isAuthenticated } = useAuthStore();
   const { notifications } = useSettingsStore();
-  const gamesRange = useMemo(() => {
-    const now = new Date();
-    return {
-      from: format(addMonths(now, -2), "yyyy-MM-dd"),
-      to: format(addMonths(now, 6), "yyyy-MM-dd"),
-    };
-  }, []);
+  const queryClient = useQueryClient();
+  const signedIn = isAuthenticated && !!user?.id;
+
+  // Canonical ±6 month window shared with Schedule (plan §6.5).
+  const gamesRange = useMemo(() => canonicalPersonGamesRange(), []);
+
+  // Single aggregated Home request (plan §8.1). It seeds the exact query
+  // keys the hooks below read; until it settles the hooks stay paused so a
+  // warm bootstrap costs exactly one request. If it fails, the hooks enable
+  // and the Phase 1 hook set loads the same data.
+  const bootstrap = useHomeBootstrap(signedIn ? user?.id : undefined, gamesRange);
+  const bootstrapSettled = !signedIn || !bootstrap.isPending;
+  const hooksEnabled = bootstrapSettled;
+
   const {
     data: myGames = [],
     isLoading: gamesLoading,
-    refetch: refetchGames,
-  } = usePersonGames(user?.id, gamesRange);
+    isFetching: gamesFetching,
+    isStale: gamesStale,
+    isError: gamesError,
+    dataUpdatedAt: gamesUpdatedAt,
+  } = usePersonGames(user?.id, gamesRange, { enabled: hooksEnabled && !!user?.id });
+
+  // Single lite events query (plan §6.10): 20 rows, trimmed fields. Keys
+  // match `home-bootstrap`'s eventsParams so seeded data is reused.
+  const homeEventsOptions = useMemo(
+    () => ({ start: "current" as const, orderBy: "start_date_asc" as const, perPage: 20, fields: "lite" as const }),
+    [],
+  );
   const {
     data: currentEvents = [],
-    isLoading: currentEventsLoading,
-    refetch: refetchCurrentEvents,
-  } = useEvents({ start: "current", orderBy: "start_date_asc", perPage: 50 });
-  const {
-    data: futureEvents = [],
-    isLoading: futureEventsLoading,
-    refetch: refetchFutureEvents,
-  } = useEvents({ start: "future", orderBy: "start_date_asc", perPage: 50 });
-  const eventsLoading = currentEventsLoading || futureEventsLoading;
-  const refetchEvents = useCallback(
-    () => Promise.all([refetchCurrentEvents(), refetchFutureEvents()]).then(() => undefined),
-    [refetchCurrentEvents, refetchFutureEvents],
-  );
+    isPending: eventsPending,
+    isFetching: eventsFetching,
+    isStale: eventsStale,
+    isError: eventsError,
+    dataUpdatedAt: eventsUpdatedAt,
+  } = useEvents(homeEventsOptions, { enabled: hooksEnabled });
+
   // Notification preferences control pushes, never feed visibility. A user who
   // mutes league pushes still needs to see league announcements in the app.
-  const { data: announcements = [], isLoading: announcementsLoading, refetch: refetchAnnouncements } = useAnnouncements(user?.id || "");
-  const userTeamIds = useUserTeamIds();
+  const {
+    data: announcements = [],
+    isLoading: announcementsLoading,
+    isStale: announcementsStale,
+    isFetching: announcementsFetching,
+    isError: announcementsError,
+    dataUpdatedAt: announcementsUpdatedAt,
+  } = useAnnouncements(user?.id || "", { enabled: signedIn && bootstrapSettled });
+
+  const {
+    data: homeTeams = [],
+    isPending: teamsPending,
+    isFetching: teamsFetching,
+    dataUpdatedAt: teamsUpdatedAt,
+  } = useTeams(
+    { personId: user?.id, perPage: 100 },
+    { enabled: hooksEnabled && !!user?.id },
+  );
+  const userTeamIds = useUserTeamIds(hooksEnabled);
   const [refreshing, setRefreshing] = React.useState(false);
 
   const todayKey = format(new Date(), "yyyy-MM-dd");
@@ -214,7 +260,7 @@ export default function HomeScreen() {
   // then everything else upcoming, earliest first.
   const upcomingEvents = useMemo(() => {
     const byId = new Map<string, Event>();
-    for (const ev of [...currentEvents, ...futureEvents]) {
+    for (const ev of currentEvents) {
       if (ev.type !== "game") byId.set(ev.id, ev);
     }
     return Array.from(byId.values()).sort((a, b) => {
@@ -223,7 +269,7 @@ export default function HomeScreen() {
       if (aOpen !== bOpen) return aOpen - bOpen;
       return (a.startDate ?? "").localeCompare(b.startDate ?? "");
     }).slice(0, 8);
-  }, [currentEvents, futureEvents]);
+  }, [currentEvents]);
 
   const myNextGame = upcomingGames[0] ?? null;
 
@@ -249,14 +295,50 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchGames(), refetchEvents(), refetchAnnouncements()]);
-    setRefreshing(false);
-  }, [refetchGames, refetchEvents, refetchAnnouncements]);
+    try {
+      // Stale-only refresh (plan §10.2 / §8.1). If the bootstrap aggregate is
+      // stale it re-runs and reseeds; fresh queries are left untouched.
+      const prefixes: Array<readonly unknown[]> = [queryKeys.events.listFiltered(homeEventsOptions)];
+      if (signedIn && user?.id) {
+        prefixes.push(
+          queryPrefixes.homeBootstrap,
+          queryKeys.announcements.all(user.id),
+          queryKeys.events.personGamesPrefix(user.id),
+          queryKeys.teams.byPerson(user.id, false),
+        );
+      }
+      await refreshStale(queryClient, prefixes, { surface: "home" });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [queryClient, homeEventsOptions, signedIn, user?.id]);
 
-  const isLoading = (gamesLoading || eventsLoading || announcementsLoading) &&
-    myGames.length === 0 && upcomingEvents.length === 0;
+  const hasGamesData = myGames.length > 0;
+  const hasEventsData = currentEvents.length > 0;
+  const hasAnnouncementsData = announcements.length > 0;
+  const hasTeamsData = homeTeams.length > 0;
+  const hasAnyData = hasGamesData || hasEventsData || hasAnnouncementsData || hasTeamsData;
+  const isLoading =
+    !hasAnyData &&
+    (gamesLoading ||
+      (eventsPending && eventsFetching) ||
+      (announcementsLoading && signedIn) ||
+      (signedIn && (teamsPending || bootstrap.isPending)));
 
   useMarkInteractive(!isLoading);
+  useScreenPerf("/(tabs)/", {
+    hasCache: hasAnyData || !isLoading,
+    isFresh:
+      hasAnyData &&
+      !gamesStale &&
+      !eventsStale &&
+      !announcementsStale &&
+      !gamesFetching &&
+      !eventsFetching &&
+      !announcementsFetching &&
+      !teamsFetching,
+    interactive: !isLoading,
+  });
 
   const [activePanel, setActivePanel] = useState(0);
   const activePanelRef = useRef(0);
@@ -368,6 +450,7 @@ export default function HomeScreen() {
             eyebrow={gameEyebrow(g)}
             meta={g.fieldName ?? g.location?.name ?? g.eventName}
             onPress={() => router.push(`/games/${g.id}`)}
+            onPressIn={() => prefetchGameDetail(queryClient, g.id)}
           />
         </TileCell>
       ))}
@@ -433,32 +516,197 @@ export default function HomeScreen() {
 
             <View className="h-3" />
 
+            <FreshnessPill
+              updatedAt={Math.max(gamesUpdatedAt, announcementsUpdatedAt, eventsUpdatedAt, teamsUpdatedAt)}
+              isFetching={(gamesFetching || announcementsFetching || eventsFetching || teamsFetching) && hasAnyData}
+              isError={(gamesError || eventsError || announcementsError) && hasAnyData}
+              className="mb-3"
+            />
+
+            {/* 1. Announcements first, rendered from cache (plan §6.10). */}
+            <SectionLabel
+              action={
+                <TouchableOpacity onPress={() => router.push("/announcements")}>
+                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                </TouchableOpacity>
+              }
+            >
+              announcements
+            </SectionLabel>
+            {hasAnnouncementsData ? (
+              <View className="border-t border-surface-border">
+                {announcements.slice(0, 3).map((ann) => (
+                  <AnnouncementRow key={ann.id} ann={ann} />
+                ))}
+              </View>
+            ) : announcementsLoading && signedIn ? (
+              <SkeletonRows rows={2} rowHeight={64} />
+            ) : (
+              <EmptyState
+                icon="megaphone-outline"
+                title="no active announcements"
+                subtitle="You're all caught up. PADA posts here when there's news."
+                accent="muted"
+              />
+            )}
+
+            <View className="h-6" />
+
+            {/* 2. My games: live / next upcoming game from the shared schedule cache. */}
+            <SectionLabel
+              action={
+                <TouchableOpacity onPress={() => router.push("/(tabs)/schedule")}>
+                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                </TouchableOpacity>
+              }
+            >
+              my games
+            </SectionLabel>
+            {liveGame || nextGameTile ? (
+              <TileGrid>
+                {liveGame && (
+                  <TileCell basis="full">
+                    <Tile
+                      size="wide"
+                      accent={liveGame.accent}
+                      eyebrow={liveGame.eyebrow}
+                      title={liveGame.title}
+                      subtitle={liveGame.subtitle}
+                      onPress={liveGame.onPress}
+                    />
+                  </TileCell>
+                )}
+                {nextGameTile && (
+                  <TileCell basis="full">
+                    <Tile
+                      size="wide"
+                      accent={nextGameTile.accent}
+                      eyebrow={nextGameTile.eyebrow}
+                      title={nextGameTile.title}
+                      subtitle={nextGameTile.subtitle}
+                      meta={nextGameTile.meta}
+                      onPress={nextGameTile.onPress}
+                    />
+                  </TileCell>
+                )}
+              </TileGrid>
+            ) : gamesLoading && signedIn ? (
+              <Skeleton height={96} radius={6} />
+            ) : (
+              <EmptyState
+                icon="calendar-outline"
+                title="no games scheduled"
+                subtitle="When your team schedules a game, it will appear here."
+                accent="muted"
+              />
+            )}
+
+            <View className="h-6" />
+
+            {/* 3. PADA Events — one lite 20-row query; "all" opens the full list. */}
+            <SectionLabel
+              action={
+                <TouchableOpacity onPress={() => router.push("/events" as Href)}>
+                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                </TouchableOpacity>
+              }
+            >
+              PADA Events
+            </SectionLabel>
+
+            {upcomingEvents.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
+                <View className="flex-row px-1">
+                  {upcomingEvents.map((ev) => (
+                    <RegisteredEventCard
+                      key={ev.id}
+                      event={ev}
+                      onPressIn={() => prefetchEventDetail(queryClient, ev.id)}
+                    />
+                  ))}
+                </View>
+              </ScrollView>
+            ) : eventsPending && eventsFetching ? (
+              <View className="flex-row gap-3">
+                <SkeletonCard />
+                <SkeletonCard />
+              </View>
+            ) : (
+              <EmptyState
+                icon="trophy-outline"
+                title="no open events"
+                subtitle="Leagues and tournaments open for registration or starting soon will show up here."
+                accent="muted"
+              />
+            )}
+
+            <View className="h-6" />
+
+            {/* 4. My Teams — compact list from the shared teams cache. */}
+            {signedIn && (
+              <>
+                <SectionLabel
+                  action={
+                    <TouchableOpacity onPress={() => router.push("/(tabs)/teams")}>
+                      <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
+                    </TouchableOpacity>
+                  }
+                >
+                  my teams
+                </SectionLabel>
+                {hasTeamsData ? (
+                  <View className="border-t border-surface-border">
+                    {homeTeams.slice(0, 4).map((team) => (
+                      <TouchableOpacity
+                        key={team.id}
+                        onPress={() => router.push(`/teams/${team.id}`)}
+                        onPressIn={() => prefetchTeamDetail(queryClient, team.id)}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={team.name}
+                        className="flex-row items-center gap-3 py-3 border-b border-surface-border"
+                      >
+                        <Avatar uri={team.logoUrl} name={team.name} size="sm" border={false} />
+                        <View className="flex-1">
+                          <Body tone="primary" className="text-sm" numberOfLines={1}>
+                            {team.name}
+                          </Body>
+                          {team.division ? (
+                            <Eyebrow tone="secondary" className="tracking-[0.12em] mt-0.5" numberOfLines={1}>
+                              {team.division}
+                            </Eyebrow>
+                          ) : null}
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={colors.txtSecondary} />
+                      </TouchableOpacity>
+                    ))}
+                    {homeTeams.length > 4 && (
+                      <TouchableOpacity
+                        onPress={() => router.push("/(tabs)/teams")}
+                        activeOpacity={0.85}
+                        className="py-3 items-center"
+                      >
+                        <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">
+                          +{homeTeams.length - 4} more teams
+                        </Eyebrow>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : teamsPending ? (
+                  <SkeletonRows rows={2} rowHeight={44} />
+                ) : (
+                  <EmptyState
+                    icon="people-outline"
+                    title="no teams yet"
+                    subtitle="Register on the PADA.org website to see your teams here."
+                    accent="muted"
+                  />
+                )}
+                <View className="h-6" />
+              </>
+            )}
+
             <TileGrid>
-              {liveGame && (
-                <TileCell basis="full">
-                  <Tile
-                    size="wide"
-                    accent={liveGame.accent}
-                    eyebrow={liveGame.eyebrow}
-                    title={liveGame.title}
-                    subtitle={liveGame.subtitle}
-                    onPress={liveGame.onPress}
-                  />
-                </TileCell>
-              )}
-              {nextGameTile && (
-                <TileCell basis="full">
-                  <Tile
-                    size="wide"
-                    accent={nextGameTile.accent}
-                    eyebrow={nextGameTile.eyebrow}
-                    title={nextGameTile.title}
-                    subtitle={nextGameTile.subtitle}
-                    meta={nextGameTile.meta}
-                    onPress={nextGameTile.onPress}
-                  />
-                </TileCell>
-              )}
               <TileCell basis="1/2">
                 <Tile
                   size="small"
@@ -513,35 +761,6 @@ export default function HomeScreen() {
 
             <SectionLabel
               action={
-                <TouchableOpacity onPress={() => router.push("/events" as Href)}>
-                  <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
-                </TouchableOpacity>
-              }
-            >
-              PADA Events
-            </SectionLabel>
-
-            {upcomingEvents.length === 0 ? (
-              <EmptyState
-                icon="trophy-outline"
-                title="no open events"
-                subtitle="Leagues and tournaments open for registration or starting soon will show up here."
-                accent="muted"
-              />
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
-                <View className="flex-row px-1">
-                  {upcomingEvents.map((ev) => (
-                    <RegisteredEventCard key={ev.id} event={ev} />
-                  ))}
-                </View>
-              </ScrollView>
-            )}
-
-            <View className="h-6" />
-
-            <SectionLabel
-              action={
                 <TouchableOpacity onPress={() => router.push("/(tabs)/schedule")}>
                   <Eyebrow tone="primaryAccent" className="tracking-[0.18em]">all</Eyebrow>
                 </TouchableOpacity>
@@ -550,30 +769,34 @@ export default function HomeScreen() {
               next games
             </SectionLabel>
 
-            {upcomingGames.length === 0 ? (
+            {upcomingGames.length > 0 ? (
+              renderGameGrid(upcomingGames)
+            ) : gamesLoading && signedIn ? (
+              <SkeletonRows rows={2} rowHeight={104} />
+            ) : (
               <EmptyState
                 icon="calendar-outline"
                 title="no games scheduled"
                 subtitle="When your team schedules a game, it will appear here."
                 accent="muted"
               />
-            ) : (
-              renderGameGrid(upcomingGames)
             )}
 
             <View className="h-6" />
 
             <SectionLabel>recent games</SectionLabel>
 
-            {recentGames.length === 0 ? (
+            {recentGames.length > 0 ? (
+              renderGameGrid(recentGames)
+            ) : gamesLoading && signedIn ? (
+              <SkeletonRows rows={2} rowHeight={104} />
+            ) : (
               <EmptyState
                 icon="time-outline"
                 title="no past games"
                 subtitle="Games your team has already played show up here."
                 accent="muted"
               />
-            ) : (
-              renderGameGrid(recentGames)
             )}
 
             <View className="h-6" />
@@ -849,7 +1072,7 @@ export default function HomeScreen() {
         <PagerDots count={3} active={activePanel} onSelect={goToPanel} />
       </View>
       <DonateFooter />
-      <LoaderBar visible={refreshing || (eventsLoading && upcomingEvents.length > 0)} />
+      <LoaderBar visible={refreshing || (eventsFetching && hasEventsData && !refreshing)} />
     </SafeAreaView>
   );
 }

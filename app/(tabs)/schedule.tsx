@@ -7,22 +7,29 @@ import {
   isSameDay,
   addDays,
   addWeeks,
-  addMonths,
   startOfWeek,
 } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import { parseApiDate } from "@/lib/dateUtils";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { usePersonGames, useUserTeamIds } from "@/hooks/useApi";
+import { useScreenPerf } from "@/hooks/useScreenPerf";
 import { getGameScoreDisplay } from "@/lib/gameScore";
 import { useColors } from "@/lib/tokens";
 import { useMarkInteractive } from "@/lib/observability";
+import { canonicalPersonGamesRange } from "@/lib/gamesRange";
+import { refreshStale } from "@/lib/refresh";
+import { queryKeys } from "@/lib/queryKeys";
+import { prefetchGameDetail } from "@/lib/prefetch";
 import type { Event } from "@/types";
 import { PageHeader, SectionLabel } from "@/components/ui/Page";
 import { Segmented } from "@/components/ui/SegmentedControl";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoaderBar } from "@/components/ui/LoaderBar";
+import { FreshnessPill } from "@/components/ui/FreshnessPill";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Body, EyebrowTight, Score, TileTitle } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
@@ -38,10 +45,12 @@ const GameCard = React.memo(function GameCard({
   game,
   userTeamIds,
   onPress,
+  onPressIn,
 }: {
   game: Event;
   userTeamIds: ReadonlySet<string>;
   onPress: () => void;
+  onPressIn?: () => void;
 }) {
   const colors = useColors();
   const start = parseApiDate(game.startDate);
@@ -57,7 +66,7 @@ const GameCard = React.memo(function GameCard({
   );
 
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} className="mb-3">
+    <TouchableOpacity onPress={onPress} onPressIn={onPressIn} activeOpacity={0.85} className="mb-3">
       <View className="flex-row bg-surface border border-surface-border">
         <View
           className="w-16 items-center justify-center py-4 border-r border-surface-border"
@@ -123,19 +132,29 @@ export default function ScheduleScreen() {
   const [anchor, setAnchor] = useState<Date>(new Date());
   const [refreshing, setRefreshing] = useState(false);
   const colors = useColors();
+  const queryClient = useQueryClient();
 
-  const range = useMemo(() => {
-    const now = new Date();
-    return {
-      from: format(addMonths(now, -6), "yyyy-MM-dd"),
-      to: format(addMonths(now, 6), "yyyy-MM-dd"),
-    };
-  }, []);
+  // Same canonical ±6 month window as Home (plan §6.5) so navigation
+  // between the two screens reuses one cache entry.
+  const range = useMemo(() => canonicalPersonGamesRange(), []);
 
-  const { data: games = [], isLoading, refetch } = usePersonGames(user?.id, range);
+  const {
+    data: games = [],
+    isLoading,
+    isFetching,
+    isStale,
+    isError,
+    dataUpdatedAt,
+  } = usePersonGames(user?.id, range);
   const userTeamIds = useUserTeamIds();
 
-  useMarkInteractive(!isLoading);
+  const hasGames = games.length > 0;
+  useMarkInteractive(!isLoading && !isFetching);
+  useScreenPerf("/(tabs)/schedule", {
+    hasCache: hasGames || !isLoading,
+    isFresh: !isLoading && !isStale,
+    interactive: !isLoading,
+  });
 
   const datedGames = useMemo(
     () =>
@@ -266,23 +285,22 @@ export default function ScheduleScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
-  }, [refetch]);
-
-  if (isLoading && !refreshing) {
-    return (
-      <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
-        <PageHeader title="schedule" subtitle="your games" />
-        <LoaderBar visible />
-      </SafeAreaView>
-    );
-  }
+    try {
+      // Stale-only refresh (plan §10.2); live/today games are staleTime 0 so
+      // they are always included.
+      const prefixes = user?.id
+        ? [queryKeys.events.personGamesPrefix(user.id)]
+        : [queryKeys.events.personGamesPrefix()];
+      await refreshStale(queryClient, prefixes, { surface: "schedule" });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [queryClient, user?.id]);
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <PageHeader title="schedule" subtitle="your games" />
-      <LoaderBar visible={refreshing} />
+      <LoaderBar visible={(refreshing || isFetching) && hasGames} />
 
       <View className="px-5 pt-3 pb-2 flex-row items-center gap-2">
         <View className="flex-1">
@@ -322,6 +340,7 @@ export default function ScheduleScreen() {
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={7}
+        removeClippedSubviews
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         contentContainerStyle={{ paddingBottom: 32 }}
         renderItem={({ item }) => (
@@ -330,11 +349,19 @@ export default function ScheduleScreen() {
               game={item}
               userTeamIds={userTeamIds}
               onPress={() => router.push(`/games/${item.id}`)}
+              onPressIn={() => prefetchGameDetail(queryClient, item.id)}
             />
           </View>
         )}
         ListHeaderComponent={
           <>
+            <View className="px-5 pt-2">
+              <FreshnessPill
+                updatedAt={dataUpdatedAt}
+                isFetching={isFetching && hasGames}
+                isError={isError && hasGames}
+              />
+            </View>
             <View className="mx-4 mt-3 border border-surface-border bg-surface">
               {view === "week" && (
                 <View className="flex-row items-center justify-between px-3 pt-3">
@@ -422,7 +449,9 @@ export default function ScheduleScreen() {
                 {format(parseApiDate(selectedDate) ?? new Date(), "EEEE, MMMM d").toLowerCase()}
               </SectionLabel>
 
-              {selectedGames.length === 0 ? (
+              {isLoading && !hasGames ? (
+                <SkeletonRows rows={3} rowHeight={104} />
+              ) : selectedGames.length === 0 ? (
                 <EmptyState
                   icon="calendar-outline"
                   title="no games on this day"
@@ -436,6 +465,7 @@ export default function ScheduleScreen() {
                     game={game}
                     userTeamIds={userTeamIds}
                     onPress={() => router.push(`/games/${game.id}`)}
+                    onPressIn={() => prefetchGameDetail(queryClient, game.id)}
                   />
                 ))
               )}

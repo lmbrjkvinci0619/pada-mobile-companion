@@ -1,5 +1,6 @@
 import { APP_USER_AGENT } from "@/constants/config";
 import { getValidAccessToken, getLastAuthFailure } from "@/services/auth";
+import { trackPerf } from "@/lib/perf";
 import { ApiError, AuthError, NetworkError } from "./errors";
 import { CacheManager } from "./api/cache";
 import { RetryPolicy, DEFAULT_RETRY_CONFIG, sleep } from "./api/retry";
@@ -50,6 +51,8 @@ interface RequestConfig {
   timeout?: number;
   skipAuth?: boolean;
   raw?: boolean;
+  /** Telemetry attribution; edge fallbacks that call direct use `direct`. */
+  via?: "direct" | "edge";
 }
 
 interface ApiResponseWrapper<T> {
@@ -141,12 +144,109 @@ function unwrapResponse<T>(data: unknown): T {
 const retryPolicy = new RetryPolicy(DEFAULT_RETRY_CONFIG);
 const GET_CACHE_TTL_MS = 60 * 1000;
 
+// ─── Telemetry helpers ───────────────────────────────────────────────────────
+
+/**
+ * Collapses a TopScore path to a route pattern with no query string and no
+ * raw ids: `/api/events/123/standings?x=1` → `/api/events/[id]/standings`.
+ */
+export function normalizeApiPathForPerf(path: string): string {
+  const pathname = path.split("?")[0].split("#")[0];
+  return pathname
+    .split("/")
+    .map((segment) => (/^\d+$/.test(segment) ? "[id]" : segment))
+    .join("/")
+    .slice(0, 120);
+}
+
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+// ─── GET concurrency limiter (plan §9) ───────────────────────────────────────
+
+export const MAX_CONCURRENT_GETS = 4;
+let activeGetFetches = 0;
+
+interface GetSlotWaiter {
+  cancelled: boolean;
+  signal: AbortSignal;
+  onAbort: () => void;
+  grant: () => void;
+  reject: (error: unknown) => void;
+}
+const getSlotWaiters: GetSlotWaiter[] = [];
+
+function abortError(): Error {
+  const error = new Error("Aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+function acquireGetSlot(signal: AbortSignal): Promise<() => void> {
+  if (signal.aborted) return Promise.reject(abortError());
+  if (activeGetFetches < MAX_CONCURRENT_GETS) {
+    activeGetFetches++;
+    return Promise.resolve(releaseGetSlot);
+  }
+  return new Promise<() => void>((resolve, reject) => {
+    const waiter: GetSlotWaiter = {
+      cancelled: false,
+      signal,
+      onAbort: () => {
+        if (waiter.cancelled) return;
+        waiter.cancelled = true;
+        const index = getSlotWaiters.indexOf(waiter);
+        if (index >= 0) getSlotWaiters.splice(index, 1);
+        reject(abortError());
+      },
+      grant: () => {
+        signal.removeEventListener("abort", waiter.onAbort);
+        activeGetFetches++;
+        resolve(releaseGetSlot);
+      },
+      reject,
+    };
+    signal.addEventListener("abort", waiter.onAbort, { once: true });
+    getSlotWaiters.push(waiter);
+  });
+}
+
+function releaseGetSlot(): void {
+  activeGetFetches = Math.max(0, activeGetFetches - 1);
+  while (activeGetFetches < MAX_CONCURRENT_GETS && getSlotWaiters.length > 0) {
+    const next = getSlotWaiters.shift() as GetSlotWaiter;
+    if (next.cancelled) continue;
+    next.grant();
+    break;
+  }
+}
+
+export function resetConcurrencyLimiterForTests(): void {
+  activeGetFetches = 0;
+  getSlotWaiters.length = 0;
+}
+
 async function buildHeaders(
   skipAuth: boolean | undefined,
   headers: Record<string, string> | undefined,
-  forceRefresh: boolean = false
+  tokenOverride?: string | null
 ): Promise<Record<string, string>> {
-  const token = skipAuth ? null : await getValidAccessToken(forceRefresh ? { forceRefresh: true } : undefined);
+  const token = skipAuth
+    ? null
+    : tokenOverride !== undefined
+      ? tokenOverride
+      : await getValidAccessToken();
   return {
     "Content-Type": "application/json",
     "User-Agent": APP_USER_AGENT,
@@ -171,8 +271,11 @@ async function request<T>(
     signal,
     timeout = DEFAULT_TIMEOUT,
     skipAuth = false,
+    via = "direct",
   } = config;
 
+  const startedAt = Date.now();
+  const stats = { status: 0, attempts: 0, bytes: 0 };
   const clampedTimeout = Math.min(Math.max(timeout, MIN_TIMEOUT), MAX_TIMEOUT);
   const cacheVariant = config.raw ? "raw" : "data";
 
@@ -189,7 +292,15 @@ async function request<T>(
 
   const url = `${normalizeTopScoreBaseUrl()}${path}`;
 
-  const doSingleAttempt = async (forceRefreshAuth: boolean): Promise<{ res: Response }> => {
+  /**
+   * Starts one HTTP attempt. The caller must invoke `finish()` once the
+   * response body has been consumed (or the attempt is abandoned) so the
+   * concurrency slot, timeout and external abort listener cover body reads as
+   * well as the initial fetch.
+   */
+  const doSingleAttempt = async (
+    tokenOverride?: string | null,
+  ): Promise<{ res: Response; finish: () => void }> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), clampedTimeout);
     const externalSignal = signal;
@@ -200,19 +311,34 @@ async function request<T>(
       else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
     }
 
+    let releaseSlot: (() => void) | null = null;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      releaseSlot?.();
+      releaseSlot = null;
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+    };
+
     try {
-      const requestHeaders = await buildHeaders(skipAuth, headers, forceRefreshAuth);
+      const requestHeaders = await buildHeaders(skipAuth, headers, tokenOverride);
       const bodyStr = method === "GET" || body === undefined ? undefined : JSON.stringify(body);
+      // Cap concurrent TopScore GETs (plan §9); other methods are rare writes.
+      if (method === "GET") releaseSlot = await acquireGetSlot(controller.signal);
+      stats.attempts++;
       const res = await fetch(url, {
         method,
         headers: requestHeaders,
         body: bodyStr,
         signal: controller.signal,
       });
-      return { res };
-    } finally {
-      clearTimeout(timeoutId);
-      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+      stats.status = res.status;
+      return { res, finish };
+    } catch (error) {
+      finish();
+      throw error;
     }
   };
 
@@ -222,6 +348,8 @@ async function request<T>(
       throw ApiError.fromStatus(res.status, details.message, details.field, details.data);
     }
     const responseText = await res.text();
+    stats.bytes = utf8ByteLength(responseText);
+    stats.status = res.status;
     let rawData: unknown = {};
     try {
       rawData = responseText.length > 0 ? JSON.parse(responseText) : {};
@@ -236,15 +364,30 @@ async function request<T>(
   };
 
   const execRequest = async (attemptIndex: number): Promise<T> => {
+    let attempt: { res: Response; finish: () => void } | null = null;
     try {
-      let { res } = await doSingleAttempt(false);
+      attempt = await doSingleAttempt();
+      let res = attempt.res;
 
       // 401 → force-refresh the access token once and retry within this attempt.
       if (res.status === 401 && !skipAuth) {
+        void res.body?.cancel?.().catch(() => {});
+        attempt.finish();
+        attempt = null;
         CacheManager.clear();
         const refreshed = await getValidAccessToken({ forceRefresh: true });
         if (refreshed) {
-          ({ res } = await doSingleAttempt(true));
+          // Retry with the freshly minted token directly so the retry does not
+          // force a second refresh.
+          attempt = await doSingleAttempt(refreshed);
+          res = attempt.res;
+          if (res.status === 401) {
+            void res.body?.cancel?.().catch(() => {});
+            attempt.finish();
+            attempt = null;
+            notifyAuthExpired();
+            throw new AuthError("Session expired");
+          }
         } else {
           // Distinguish a dead session from a transient renewal failure: a
           // network blip must not sign the user out.
@@ -260,6 +403,8 @@ async function request<T>(
 
       if (!res.ok) {
         const details = await parseErrorBody(res);
+        attempt.finish();
+        attempt = null;
 
         if (res.status >= 500) {
           if (retryPolicy.shouldRetry(attemptIndex, null, false, true)) {
@@ -291,6 +436,8 @@ async function request<T>(
         if (signal?.aborted) throw new NetworkError("Request aborted");
         // Internal timeout (our controller aborted) — treat as retryable network error for GETs.
         if (method === "GET" && retryPolicy.shouldRetry(attemptIndex, null, false, true)) {
+          attempt?.finish();
+          attempt = null;
           await sleep(retryPolicy.getDelay(attemptIndex), signal);
           return execRequest(attemptIndex + 1);
         }
@@ -298,13 +445,32 @@ async function request<T>(
       }
 
       if (method === "GET" && retryPolicy.shouldRetry(attemptIndex, null, false, true)) {
+        attempt?.finish();
+        attempt = null;
         await sleep(retryPolicy.getDelay(attemptIndex), signal);
         return execRequest(attemptIndex + 1);
       }
 
       throw new NetworkError("Network error. Please check your connection.");
+    } finally {
+      attempt?.finish();
     }
   };
+
+  const trackedRequest = execRequest(0).finally(() => {
+    trackPerf("api.request", {
+      durationMs: Date.now() - startedAt,
+      attrs: {
+        path: normalizeApiPathForPerf(path),
+        method,
+        status: stats.status,
+        ok: stats.status >= 200 && stats.status < 300,
+        attempts: stats.attempts,
+        bytes: stats.bytes,
+        via,
+      },
+    });
+  });
 
   let requestPromise: Promise<T>;
 
@@ -318,7 +484,7 @@ async function request<T>(
 
     CacheManager.setInFlight(cacheKey, requestPromise as unknown as Promise<unknown>);
 
-    execRequest(0)
+    trackedRequest
       .then((data) => {
         CacheManager.deleteInFlight(cacheKey);
         resolveInflight(data);
@@ -328,7 +494,7 @@ async function request<T>(
         rejectInflight(err);
       });
   } else {
-    requestPromise = execRequest(0);
+    requestPromise = trackedRequest;
   }
 
   return requestPromise;

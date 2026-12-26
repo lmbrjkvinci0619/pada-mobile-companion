@@ -29,5 +29,3 @@ export {
   unregisterAllPushTokensForUser,
   FETCH_ANNOUNCEMENTS_PAGE_SIZE,
 } from "./announcements";
-
-export { supabase, isSupabaseConfigured, resetSupabaseClient } from "./supabase";

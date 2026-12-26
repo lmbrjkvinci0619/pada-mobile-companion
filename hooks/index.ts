@@ -4,9 +4,11 @@ export * from "./api/useTeamsApi";
 export * from "./api/useEventsApi";
 export * from "./api/useAnnouncementsApi";
 export * from "./api/useDashboardApi";
+export * from "./api/useHomeBootstrap";
 
 // Re-export other hooks
 export { useAuthRedirect } from "./useAuthRedirect";
 export { useErrorHandler } from "./useErrorHandler";
 export { useCreateAnnouncement, useMarkAnnouncementRead, useSubmitFeedback } from "./useMutations";
 export { useOffline } from "./useOffline";
+export { useScreenPerf } from "./useScreenPerf";

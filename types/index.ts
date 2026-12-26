@@ -430,6 +430,8 @@ export type FetchAnnouncementsOptions = PaginationParams & {
 
 // ─── Notifications ───────────────────────────────────────────────────────────
 
+export type NotificationTiming = "immediate" | "batched" | "digest";
+
 export interface NotificationPreferences {
   pushEnabled: boolean;
   announcementsEnabled: boolean;
@@ -438,6 +440,8 @@ export interface NotificationPreferences {
   padaOrgAnnouncementsEnabled: boolean;
   scoreNotificationsEnabled: boolean;
   scheduleRemindersEnabled: boolean;
+  notificationTiming: NotificationTiming;
+  announcementCategories: string[];
 }
 
 export interface AppNotification {

@@ -1,46 +1,67 @@
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+export const SEVEN_DAYS_MS = 7 * DAY;
+
 export const CACHE_CONFIG = {
   defaultStaleTime: 60 * 1000,
-  defaultGcTime: 5 * 60 * 1000,
+  // Persisted queries must survive at least as long as the persisted snapshot.
+  defaultGcTime: SEVEN_DAYS_MS,
+  persistedMaxAge: SEVEN_DAYS_MS,
   maxCacheEntries: 50,
   cacheEvictionThreshold: 0.8,
 } as const;
 
+/**
+ * Client freshness policy (plan §10.1). This table is the single source of
+ * truth for React Query staleTime values; live/today overrides are applied by
+ * the hooks using `lib/live.ts` (live data is always stale, i.e. staleTime 0).
+ */
 export const STALE_TIME = {
   // Auth & User
-  user: 24 * 60 * 60 * 1000,        // 24 hours - user profile rarely changes
-  auth: 15 * 60 * 1000,             // 15 minutes - auth status
+  user: DAY,
+  auth: 15 * MINUTE,
+  capabilities: 12 * HOUR,
 
   // Events & Schedule
-  events: 2 * 60 * 1000,            // 2 minutes - events change frequently
-  schedule: 60 * 60 * 1000,         // 1 hour - team schedule
-  upcomingEvents: 2 * 60 * 1000,    // 2 minutes - upcoming events
-  pastEvents: 60 * 60 * 1000,       // 1 hour - past events are stable
-  eventDetail: 5 * 60 * 1000,       // 5 minutes - event details
-  game: 2 * 60 * 1000,              // 2 minutes - games
-  standings: 6 * 60 * 60 * 1000,    // 6 hours - standings don't change often
-  bracket: 6 * 60 * 60 * 1000,      // 6 hours - brackets are stable
+  events: 10 * MINUTE,              // current / future events list
+  schedule: HOUR,
+  upcomingEvents: 10 * MINUTE,
+  pastEvents: HOUR,
+  eventDetail: 30 * MINUTE,
+  eventFields: DAY,
+  eventProse: 7 * DAY,
+  game: 15 * MINUTE,                // future games; past games use gamePast below
+  gamePast: HOUR,
+  standings: 5 * MINUTE,
+  bracket: 5 * MINUTE,
+  personGames: 5 * MINUTE,          // canonical my-games; live override → 0
 
   // Teams & Rosters
-  teams: 6 * 60 * 60 * 1000,          // 6 hours - teams list
-  roster: 6 * 60 * 60 * 1000,       // 6 hours - rosters rarely change
-  teamDetail: 6 * 60 * 60 * 1000,   // 6 hours - team details
-  teamStats: 6 * 60 * 60 * 1000,    // 6 hours - team stats
-  scheduleExport: 6 * 60 * 60 * 1000, // 6 hours - schedule export
+  teams: 6 * HOUR,
+  roster: 12 * HOUR,
+  teamDetail: 12 * HOUR,
+  teamStats: 6 * HOUR,
+  scheduleExport: 6 * HOUR,
 
   // Announcements & Articles
-  announcements: 5 * 60 * 1000,     // 5 minutes - announcements
-  articles: 5 * 60 * 1000,          // 5 minutes - articles
+  announcements: 15 * MINUTE,
+  articles: 15 * MINUTE,
 
   // Attendance & Practices
-  attendance: 2 * 60 * 1000,        // 2 minutes - attendance
-  attendanceSurvey: 5 * 60 * 1000,  // 5 minutes - survey
-  practices: 6 * 60 * 60 * 1000,    // 6 hours - practices
+  attendance: 0,
+  attendanceSurvey: 15 * MINUTE,
+  practices: 6 * HOUR,
 
   // Locations
-  locations: 6 * 60 * 60 * 1000,    // 6 hours - locations are stable
+  locations: DAY,
 
   // Dashboard
-  dashboard: 2 * 60 * 1000,         // 2 minutes - dashboard data
+  dashboard: 2 * MINUTE,
+
+  // PADA.org snapshots
+  padaPage: 7 * DAY,
 } as const;
 
 export const REQUEST_CONFIG = {

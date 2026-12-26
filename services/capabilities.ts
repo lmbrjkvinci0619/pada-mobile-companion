@@ -1,7 +1,22 @@
-import { supabase, isSupabaseConfigured } from "./supabase";
+import { invokeEdge, isApiConfigured } from "@/lib/edge";
 import { getValidAccessToken, isAppScopedSession } from "./auth";
 import { normalizeTeamRole } from "@/lib/roles";
+import {
+  isCapabilityFresh,
+  loadCapabilitySnapshot,
+  saveCapabilitySnapshot,
+  type CapabilitySnapshot,
+} from "./capabilityCache";
 import type { TeamRole, User } from "@/types";
+
+export {
+  CAPABILITY_TTL_MS,
+  clearCapabilitySnapshot,
+  isCapabilityFresh,
+  loadCapabilitySnapshot,
+  saveCapabilitySnapshot,
+  type CapabilitySnapshot,
+} from "./capabilityCache";
 
 export interface UserCapabilities {
   isOrgAdmin: boolean;
@@ -16,6 +31,11 @@ interface CapabilitiesResponse {
   is_coordinator?: unknown;
   can_edit_site?: unknown;
   team_roles?: Record<string, unknown>;
+}
+
+interface MeBootstrapResponse {
+  person?: unknown;
+  capabilities?: CapabilitiesResponse;
 }
 
 function parseCapabilities(raw: unknown): UserCapabilities | null {
@@ -36,6 +56,23 @@ function parseCapabilities(raw: unknown): UserCapabilities | null {
   };
 }
 
+function snapshotToCapabilities(snapshot: CapabilitySnapshot): UserCapabilities {
+  return {
+    isOrgAdmin: snapshot.isOrgAdmin,
+    isCoordinator: snapshot.isCoordinator,
+    canEditSite: snapshot.canEditSite,
+    teamRoles: snapshot.teamRoles,
+  };
+}
+
+function applyCapabilities(capabilities: UserCapabilities, user: User): User {
+  return {
+    ...user,
+    isAdmin: capabilities.isOrgAdmin || user.isAdmin,
+    isCoordinator: capabilities.isCoordinator || user.isCoordinator,
+  };
+}
+
 /**
  * Server-derived capabilities for the signed-in person.
  *
@@ -49,40 +86,87 @@ function parseCapabilities(raw: unknown): UserCapabilities | null {
 export async function fetchUserCapabilities(options?: {
   includeTeamRoles?: boolean;
 }): Promise<UserCapabilities | null> {
-  if (!isSupabaseConfigured()) return null;
+  if (!isApiConfigured()) return null;
   if (await isAppScopedSession()) return null;
   const token = await getValidAccessToken();
   if (!token) return null;
 
-  try {
-    const { data, error } = await supabase.functions.invoke("user-capabilities", {
-      body: {
-        topscoreToken: token,
-        includeTeamRoles: options?.includeTeamRoles === true,
-      },
-    });
-    if (error) {
-      if (__DEV__) console.warn("Unable to load user capabilities:", error.message);
-      return null;
-    }
-    return parseCapabilities(data);
-  } catch (err) {
-    if (__DEV__) console.warn("Unable to load user capabilities:", err);
+  const { data, error } = await invokeEdge<CapabilitiesResponse>("user-capabilities", {
+    topscoreToken: token,
+    includeTeamRoles: options?.includeTeamRoles === true,
+  });
+  if (error) {
+    if (__DEV__) console.warn("Unable to load user capabilities:", error.message);
     return null;
   }
+  return parseCapabilities(data);
+}
+
+/**
+ * Consolidated identity/capabilities call (`me-bootstrap`). The edge function
+ * skips the TopScore role probes when `role_sync_state` is within its 24 h
+ * freshness window and runs them in parallel when it is not.
+ */
+async function fetchMeBootstrap(
+  token: string,
+  forceRoleSync = false,
+): Promise<UserCapabilities | null> {
+  const { data, error } = await invokeEdge<MeBootstrapResponse>("me-bootstrap", {
+    topscoreToken: token,
+    ...(forceRoleSync ? { forceRoleSync: true } : {}),
+  });
+  if (error || !data || typeof data !== "object") return null;
+  return parseCapabilities(data.capabilities ?? data);
+}
+
+/**
+ * Refresh capabilities + team roles for a user, using the AsyncStorage
+ * snapshot within its TTL. Falls back to the legacy `sync-my-roles` +
+ * `user-capabilities` pair if `me-bootstrap` is unavailable.
+ */
+export async function refreshCapabilitiesForUser(
+  userId: string,
+  options?: { force?: boolean; forceRoleSync?: boolean },
+): Promise<UserCapabilities | null> {
+  if (!isApiConfigured()) return null;
+  if (await isAppScopedSession()) return null;
+
+  if (!options?.force) {
+    const cached = await loadCapabilitySnapshot(userId);
+    if (cached && isCapabilityFresh(cached)) return snapshotToCapabilities(cached);
+  }
+
+  const token = await getValidAccessToken();
+  if (!token) return null;
+
+  let capabilities = await fetchMeBootstrap(token, options?.forceRoleSync === true);
+  if (!capabilities) {
+    await syncMyRoles();
+    capabilities = await fetchUserCapabilities({ includeTeamRoles: true });
+  }
+  if (capabilities) {
+    await saveCapabilitySnapshot(userId, { ...capabilities, syncedAt: Date.now() });
+  }
+  return capabilities;
+}
+
+/** Merge the cached snapshot (if any) onto a profile without any network call. */
+export async function applyCachedCapabilitiesToUser(
+  user: User,
+): Promise<{ user: User; fresh: boolean }> {
+  const snapshot = await loadCapabilitySnapshot(user.id);
+  if (!snapshot) return { user, fresh: false };
+  return { user: applyCapabilities(snapshotToCapabilities(snapshot), user), fresh: isCapabilityFresh(snapshot) };
 }
 
 /** Merge server-derived flags onto a profile fetched from TopScore. */
-export async function applyCapabilitiesToUser(user: User): Promise<User> {
-  // Self-seed first so a fresh login reflects current roles immediately.
-  await syncMyRoles();
-  const capabilities = await fetchUserCapabilities();
+export async function applyCapabilitiesToUser(
+  user: User,
+  options?: { force?: boolean; forceRoleSync?: boolean },
+): Promise<User> {
+  const capabilities = await refreshCapabilitiesForUser(user.id, options);
   if (!capabilities) return user;
-  return {
-    ...user,
-    isAdmin: capabilities.isOrgAdmin || user.isAdmin,
-    isCoordinator: capabilities.isCoordinator || user.isCoordinator,
-  };
+  return applyCapabilities(capabilities, user);
 }
 
 /**
@@ -94,24 +178,17 @@ export async function applyCapabilitiesToUser(user: User): Promise<User> {
  * mirror stays stale until the next login.
  */
 export async function syncMyRoles(): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   if (await isAppScopedSession()) return false;
   const token = await getValidAccessToken();
   if (!token) return false;
 
-  try {
-    const { error } = await supabase.functions.invoke("sync-my-roles", {
-      body: { topscoreToken: token },
-    });
-    if (error) {
-      if (__DEV__) console.warn("Unable to sync my roles:", error.message);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    if (__DEV__) console.warn("Unable to sync my roles:", err);
+  const { error } = await invokeEdge("sync-my-roles", { topscoreToken: token });
+  if (error) {
+    if (__DEV__) console.warn("Unable to sync my roles:", error.message);
     return false;
   }
+  return true;
 }
 
 /**
@@ -121,24 +198,17 @@ export async function syncMyRoles(): Promise<boolean> {
  * keeps using the existing mirror.
  */
 export async function syncTeamMembers(maxEvents = 5): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   if (await isAppScopedSession()) return false;
   const token = await getValidAccessToken();
   if (!token) return false;
 
-  try {
-    const { error } = await supabase.functions.invoke("sync-team-members", {
-      body: { topscoreToken: token, maxEvents },
-    });
-    if (error) {
-      if (__DEV__) console.warn("Unable to sync team members:", error.message);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    if (__DEV__) console.warn("Unable to sync team members:", err);
+  const { error } = await invokeEdge("sync-team-members", { topscoreToken: token, maxEvents });
+  if (error) {
+    if (__DEV__) console.warn("Unable to sync team members:", error.message);
     return false;
   }
+  return true;
 }
 
 /**
@@ -149,7 +219,13 @@ export async function syncTeamMembers(maxEvents = 5): Promise<boolean> {
  * registrations themselves) get working roles.
  */
 export async function fetchResolvedTeamRoles(): Promise<Record<string, TeamRole>> {
-  let capabilities = await fetchUserCapabilities({ includeTeamRoles: true });
+  if (!isApiConfigured()) return {};
+  if (await isAppScopedSession()) return {};
+  const token = await getValidAccessToken();
+  if (!token) return {};
+
+  let capabilities = await fetchMeBootstrap(token);
+  if (!capabilities) capabilities = await fetchUserCapabilities({ includeTeamRoles: true });
   if (!capabilities) return {};
 
   if (
@@ -158,7 +234,7 @@ export async function fetchResolvedTeamRoles(): Promise<Record<string, TeamRole>
   ) {
     const synced = await syncTeamMembers();
     if (synced) {
-      capabilities = (await fetchUserCapabilities({ includeTeamRoles: true })) ?? capabilities;
+      capabilities = (await fetchMeBootstrap(token)) ?? capabilities;
     }
   }
 

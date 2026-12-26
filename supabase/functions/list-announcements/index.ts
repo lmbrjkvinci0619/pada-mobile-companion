@@ -79,7 +79,8 @@ function addDivisionKeys(keys: Set<string>, event: Record<string, unknown>): voi
 }
 
 async function resolveAudienceKeys(
-  supabase: ReturnType<typeof createClient>,
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
   personId: string,
   token: string,
 ): Promise<string[]> {

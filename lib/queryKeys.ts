@@ -12,6 +12,7 @@ export const queryKeys = {
       ["events", "person", personId, scope, orderBy ?? "", perPage ?? 50, page ?? 1] as const,
     fields: (eventId: string) => ["events", eventId, "fields"] as const,
     personGames: (personId: string, from?: string, to?: string) => ["events", "person-games", personId, from ?? "", to ?? ""] as const,
+    personGamesPrefix: (personId?: string) => (personId ? ["events", "person-games", personId] as const : ["events", "person-games"] as const),
     byId: (id: string) => ["events", "id", id] as const,
     description: (slug: string) => ["events", "page-description", slug] as const,
     standings: (eventId: string) => ["events", eventId, "standings"] as const,
@@ -52,6 +53,28 @@ export const queryKeys = {
     teamDetail: (teamId: string) => ["team", teamId, "detail"] as const,
     eventDetail: (eventId: string) => ["event", eventId, "detail"] as const,
   },
+  padaPage: (slug: string) => ["pada-pages", "page", slug] as const,
+  home: {
+    bootstrap: (personId: string, from: string, to: string) =>
+      ["home-bootstrap", personId, from, to] as const,
+  },
 } as const;
 
 export type QueryKey = typeof queryKeys;
+
+/**
+ * Prefixes used by pull-to-refresh (`lib/refresh.ts`) and targeted
+ * invalidations. Kept next to the key builders so renaming a key is a
+ * single-file change.
+ */
+export const queryPrefixes = {
+  announcements: ["announcements"] as const,
+  events: ["events"] as const,
+  personGames: ["events", "person-games"] as const,
+  games: ["games"] as const,
+  teams: ["teams"] as const,
+  eventFields: (eventId: string) => ["events", eventId, "fields"] as const,
+  eventStandings: (eventId: string) => ["events", eventId, "standings"] as const,
+  eventBracket: (eventId: string) => ["events", eventId, "bracket"] as const,
+  homeBootstrap: ["home-bootstrap"] as const,
+} as const;

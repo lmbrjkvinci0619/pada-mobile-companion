@@ -17,8 +17,8 @@ jest.mock("@/constants/config", () => ({
   CACHE_TTL: {},
   EXPO_PROJECT_ID: undefined,
   TOPSCORE_BASE_URL: "https://pada.usetopscore.com",
-  SUPABASE_URL: "https://broker.supabase.co",
-  SUPABASE_ANON_KEY: "anon-key",
+  API_URL: "https://pada-api.example.workers.dev",
+  API_KEY: "test-api-key",
 }));
 
 const mockSecureStore = new Map<string, string>();
@@ -87,11 +87,11 @@ describe("token broker client", () => {
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe(
-      "https://broker.supabase.co/functions/v1/topscore-token"
+      "https://pada-api.example.workers.dev/v1/topscore-token"
     );
     expect(init.method).toBe("POST");
-    expect(init.headers.apikey).toBe("anon-key");
-    expect(init.headers.Authorization).toBe("Bearer anon-key");
+    expect(init.headers.apikey).toBe("test-api-key");
+    expect(init.headers.Authorization).toBe("Bearer test-api-key");
   });
 
   it("never sends a client_id or client_secret from the app", async () => {

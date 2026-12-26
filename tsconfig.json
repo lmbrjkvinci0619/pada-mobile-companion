@@ -16,7 +16,8 @@
   },
   "exclude": [
     "node_modules",
-    "supabase"
+    "supabase",
+    "workers"
   ],
   "include": [
     "**/*.ts",

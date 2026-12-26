@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { supabase, isSupabaseConfigured } from "./supabase";
+import { invokeEdge, isApiConfigured } from "@/lib/edge";
 import { sanitizeString } from "@/lib/validation";
 
 export type FeedbackCategory = "bug" | "feature";
@@ -30,7 +30,7 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<Feedback
     return { ok: false, error: "Please include both a summary and details." };
   }
 
-  if (!isSupabaseConfigured()) {
+  if (!isApiConfigured()) {
     return { ok: false, error: "Feedback is unavailable right now. Please try again later." };
   }
 
@@ -40,15 +40,14 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<Feedback
   }
 
   try {
-    const { error } = await supabase.from("feedback").insert({
+    const { error } = await invokeEdge("feedback", {
       category: payload.category,
       subject,
       description,
-      app_version: payload.appVersion ?? null,
+      appVersion: payload.appVersion,
       platform: payload.platform ?? Platform.OS,
-      os_version: payload.osVersion ?? String(Platform.Version),
-      topscore_person_id: payload.userId ?? null,
-      created_at: new Date().toISOString(),
+      osVersion: payload.osVersion ?? String(Platform.Version),
+      userId: payload.userId,
     });
 
     if (error) {

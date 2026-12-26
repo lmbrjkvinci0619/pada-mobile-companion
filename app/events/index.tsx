@@ -2,6 +2,7 @@ import React, { useMemo, useState, useCallback } from "react";
 import { View, FlatList, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { RemoteImage } from "@/components/ui/RemoteImage";
 import { formatApiDate, toLocalDateKey } from "@/lib/dateUtils";
 import { useAuthStore } from "@/store/authStore";
@@ -15,6 +16,12 @@ import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight, TileTitle, Subtitle } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { useMarkInteractive } from "@/lib/observability";
+import { useScreenPerf } from "@/hooks/useScreenPerf";
+import { refreshStale } from "@/lib/refresh";
+import { queryKeys } from "@/lib/queryKeys";
+import { prefetchEventDetail } from "@/lib/prefetch";
+import { FreshnessPill } from "@/components/ui/FreshnessPill";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import type { Event } from "@/types";
 
 function eventTypeLabel(event: Event): string {
@@ -88,10 +95,12 @@ const EventRow = React.memo(function EventRow({
   event,
   isRegistered,
   onPress,
+  onPressIn,
 }: {
   event: Event;
   isRegistered: boolean;
   onPress: () => void;
+  onPressIn?: () => void;
 }) {
   const colors = useColors();
   const typeLabel = eventTypeLabel(event);
@@ -104,6 +113,7 @@ const EventRow = React.memo(function EventRow({
   return (
     <TouchableOpacity
       onPress={onPress}
+      onPressIn={onPressIn}
       activeOpacity={0.85}
       className="mb-3 border border-surface-border bg-surface"
       style={{ borderColor: colors.surfaceBorder }}
@@ -114,6 +124,7 @@ const EventRow = React.memo(function EventRow({
           style={{ width: 88, height: 88 }}
           contentFit="cover"
           accessibilityLabel={event.title}
+          recyclingKey={event.id}
         />
         <View className="flex-1 p-3 justify-between">
           <View className="flex-row items-center justify-between gap-2">
@@ -138,6 +149,7 @@ const EventRow = React.memo(function EventRow({
 export default function EventsScreen() {
   useAuthRedirect();
   const colors = useColors();
+  const queryClient = useQueryClient();
   const { user } = useAuthStore();
 
   const [filterUpcoming, setFilterUpcoming] = useState(true);
@@ -149,11 +161,18 @@ export default function EventsScreen() {
   const [selectedArea, setSelectedArea] = useState<string>("all");
   const [refreshing, setRefreshing] = useState(false);
 
+  const listOptions = useMemo(
+    () => ({ start: "all" as const, orderBy: "date_desc" as const, perPage: 100 }),
+    [],
+  );
   const {
     data: allEvents = [],
     isLoading: allLoading,
-    refetch: refetchAll,
-  } = useEvents({ start: "all", orderBy: "date_desc", perPage: 100 });
+    isFetching: allFetching,
+    isStale: allStale,
+    isError: allError,
+    dataUpdatedAt,
+  } = useEvents(listOptions);
 
   const registeredIds = useRegisteredEventIds(user?.id);
 
@@ -197,18 +216,35 @@ export default function EventsScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetchAll();
-    setRefreshing(false);
-  }, [refetchAll]);
+    try {
+      const prefixes: Array<readonly unknown[]> = [queryKeys.events.listFiltered(listOptions)];
+      if (user?.id) prefixes.push(queryKeys.teams.byPerson(user.id, false));
+      await refreshStale(queryClient, prefixes, { surface: "events" });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [queryClient, listOptions, user?.id]);
 
   const isAllScope = !filterUpcoming && !filterRegistered;
   const isLoading = allLoading && combinedEvents.length === 0;
   useMarkInteractive(Boolean(user?.id) && !isLoading);
+  useScreenPerf("/events", {
+    hasCache: combinedEvents.length > 0,
+    isFresh: combinedEvents.length > 0 && !allFetching && !allStale,
+    interactive: !isLoading,
+  });
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]}>
       <PageHeader title="PADA Events" subtitle="PADA.org" back={() => router.back()} />
-      <LoaderBar visible={isLoading || refreshing} />
+      <LoaderBar visible={refreshing || (allFetching && combinedEvents.length > 0)} />
+      <View className="px-5 pt-2">
+        <FreshnessPill
+          updatedAt={dataUpdatedAt}
+          isFetching={allFetching && combinedEvents.length > 0}
+          isError={allError && combinedEvents.length > 0}
+        />
+      </View>
 
       <View className="px-5 pt-3 pb-2 border-b border-surface-border bg-bg gap-2">
         <View className="flex-row flex-wrap gap-2">
@@ -279,6 +315,7 @@ export default function EventsScreen() {
             event={item}
             isRegistered={registeredIds.has(item.id)}
             onPress={() => router.push(`/events/${item.id}`)}
+            onPressIn={() => prefetchEventDetail(queryClient, item.id)}
           />
         )}
         contentContainerClassName="px-5 pt-4 pb-8"
@@ -286,15 +323,21 @@ export default function EventsScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
         ListEmptyComponent={
-          !isLoading ? (
+          isLoading ? (
+            <SkeletonRows rows={4} rowHeight={96} />
+          ) : (
             <EmptyState
               icon="trophy-outline"
               title="no matching events"
               subtitle="Try adjusting your filters or check PADA.org for upcoming leagues and tournaments."
               accent="muted"
             />
-          ) : undefined
+          )
         }
       />
     </SafeAreaView>

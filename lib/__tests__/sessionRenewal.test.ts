@@ -19,8 +19,8 @@ jest.mock("@/constants/config", () => ({
   CACHE_TTL: {},
   EXPO_PROJECT_ID: undefined,
   TOPSCORE_BASE_URL: "https://pada.usetopscore.com",
-  SUPABASE_URL: "https://broker.supabase.co",
-  SUPABASE_ANON_KEY: "anon-key",
+  API_URL: "https://pada-api.example.workers.dev",
+  API_KEY: "test-api-key",
 }));
 
 const mockSecureStore = new Map<string, string>();
@@ -67,8 +67,10 @@ import {
   clearTokens,
   getValidAccessToken,
   getLastAuthFailure,
+  loadTokens,
+  saveTokens,
 } from "@/services/auth";
-import { deleteStoredItem } from "@/lib/secureStore";
+import { deleteStoredItem, getStoredItem } from "@/lib/secureStore";
 
 global.fetch = jest.fn();
 const fetchMock = global.fetch as jest.Mock;
@@ -179,5 +181,48 @@ describe("access token renewal", () => {
     expect(getLastAuthFailure()).toBe("invalid");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(deleteStoredItem).toHaveBeenCalledWith("padahub_tokens");
+  });
+});
+
+describe("token memory cache", () => {
+  const tokenReads = () =>
+    (getStoredItem as jest.Mock).mock.calls.filter(([key]) => key === "padahub_tokens").length;
+
+  function storeLiveToken(accessToken: string): void {
+    mockSecureStore.set(
+      "padahub_tokens",
+      JSON.stringify({ accessToken, expiresAt: Date.now() + 60 * 60 * 1000, scope: "user" }),
+    );
+  }
+
+  it("reads SecureStore at most once per session", async () => {
+    storeLiveToken("live-token");
+    (getStoredItem as jest.Mock).mockClear();
+
+    await loadTokens();
+    await loadTokens();
+    await expect(getValidAccessToken()).resolves.toBe("live-token");
+
+    expect(tokenReads()).toBe(1);
+  });
+
+  it("saveTokens keeps the memory copy coherent without a SecureStore token read", async () => {
+    await saveTokens({ accessToken: "fresh", expiresAt: Date.now() + 60_000, scope: "user" });
+    (getStoredItem as jest.Mock).mockClear();
+
+    await expect(loadTokens()).resolves.toMatchObject({ accessToken: "fresh" });
+    expect(tokenReads()).toBe(0);
+  });
+
+  it("clearTokens (logout / user switch) invalidates the memory copy", async () => {
+    storeLiveToken("user-a");
+    await expect(loadTokens()).resolves.toMatchObject({ accessToken: "user-a" });
+    expect(tokenReads()).toBe(1);
+
+    await clearTokens();
+    storeLiveToken("user-b");
+
+    await expect(loadTokens()).resolves.toMatchObject({ accessToken: "user-b" });
+    expect(tokenReads()).toBe(2);
   });
 });

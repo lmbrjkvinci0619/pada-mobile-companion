@@ -1,32 +1,29 @@
 import { submitFeedback } from "../feedback";
-import { supabase, isSupabaseConfigured } from "../supabase";
+import { invokeEdge, isApiConfigured } from "@/lib/edge";
 
-jest.mock("../supabase", () => ({
-  supabase: { from: jest.fn() },
-  isSupabaseConfigured: jest.fn(() => true),
+const mockInvoke = jest.fn();
+let mockConfigured = true;
+
+jest.mock("@/lib/edge", () => ({
+  invokeEdge: (...args: unknown[]) => mockInvoke(...args),
+  isApiConfigured: () => mockConfigured,
 }));
 
 describe("Feedback Service", () => {
-  const insert = jest.fn();
-
   beforeEach(() => {
     jest.clearAllMocks();
-    (isSupabaseConfigured as jest.Mock).mockReturnValue(true);
-    (supabase.from as jest.Mock).mockReturnValue({ insert });
-    insert.mockResolvedValue({ data: { id: "feedback-1" }, error: null });
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
+    mockConfigured = true;
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValue({ data: { success: true }, error: null });
   });
 
   it("rejects submissions without a subject or description", async () => {
     const result = await submitFeedback({ category: "bug", subject: "  ", description: "details" });
     expect(result.ok).toBe(false);
-    expect(insert).not.toHaveBeenCalled();
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 
-  it("inserts feedback into the feedback table", async () => {
+  it("posts feedback through the feedback route", async () => {
     const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
 
     const result = await submitFeedback({
@@ -40,25 +37,25 @@ describe("Feedback Service", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(supabase.from).toHaveBeenCalledWith("feedback");
-    expect(insert).toHaveBeenCalledWith(
+    expect(mockInvoke).toHaveBeenCalledWith(
+      "feedback",
       expect.objectContaining({
         category: "feature",
         subject: "Add field filter",
         description: "It would help on game days",
-        app_version: "1.0.0",
+        appVersion: "1.0.0",
         platform: "ios",
-        os_version: "18.0",
-        topscore_person_id: "user-123",
-      })
+        osVersion: "18.0",
+        userId: "user-123",
+      }),
     );
 
     nowSpy.mockRestore();
   });
 
-  it("returns a friendly error when the insert fails", async () => {
+  it("returns a friendly error when the route fails", async () => {
     const nowSpy = jest.spyOn(Date, "now").mockReturnValue(2_000_000);
-    insert.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
+    mockInvoke.mockResolvedValueOnce({ data: null, error: new Error("boom") });
 
     const result = await submitFeedback({
       category: "bug",
@@ -72,8 +69,8 @@ describe("Feedback Service", () => {
     nowSpy.mockRestore();
   });
 
-  it("reports when Supabase is not configured", async () => {
-    (isSupabaseConfigured as jest.Mock).mockReturnValue(false);
+  it("reports when the API is not configured", async () => {
+    mockConfigured = false;
 
     const result = await submitFeedback({
       category: "bug",
@@ -82,6 +79,11 @@ describe("Feedback Service", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(insert).not.toHaveBeenCalled();
+    expect(result.error).toBe("Feedback is unavailable right now. Please try again later.");
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 });
+
+// Keep imports referenced for mocks type expectations.
+void isApiConfigured;
+void invokeEdge;

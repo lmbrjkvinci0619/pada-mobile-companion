@@ -45,6 +45,7 @@ function TeamLine({ name, logoUrl, score, isUserTeam, scoreTone }: TeamLineProps
 export const GameTile = React.memo(function GameTile({
   game,
   onPress,
+  onPressIn,
   className,
   eyebrow,
   meta,
@@ -52,6 +53,7 @@ export const GameTile = React.memo(function GameTile({
 }: {
   game: Event;
   onPress: () => void;
+  onPressIn?: () => void;
   className?: string;
   /** Date/time line shown above the teams. */
   eyebrow?: string;
@@ -73,6 +75,7 @@ export const GameTile = React.memo(function GameTile({
   return (
     <TouchableOpacity
       onPress={onPress}
+      onPressIn={onPressIn}
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityLabel={`${homeName ?? "Home"} versus ${awayName ?? "Away"}`}

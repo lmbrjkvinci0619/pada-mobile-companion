@@ -1,6 +1,6 @@
 # PadaHub — Mobile Companion App
 
-**PadaHub** is the official mobile companion application for Pada.org. Built with React Native, Expo, and NativeWind, it leverages the TopScore API for read-only league viewing while using Supabase for custom features like announcements, captain-only live score reporting, and push notifications.
+**PadaHub** is the official mobile companion application for Pada.org. Built with React Native, Expo, and NativeWind, it leverages the TopScore API for read-only league viewing while using a Cloudflare Worker (`pada-api`, Workers + D1) for custom features like announcements, captain-only live score reporting, push notifications, feedback, and read-through caching. The legacy Supabase backend stays deployed as an instant rollback until the Cloudflare bake completes (see [`docs/cloudflare-migration-plan.md`](docs/cloudflare-migration-plan.md)).
 
 ## Features
 
@@ -38,10 +38,11 @@ directly without unwrapping yields an empty screen.
 - `app/` — Expo Router file-based screens and layouts.
 - `components/` — UI components and domain views (Button, Avatar, Card).
 - `constants/` — Config, colors, and Mock Data fixtures.
-- `services/` — TopScore API interactions and Supabase client definitions.
+- `services/` — TopScore API interactions and Worker API clients.
 - `store/` — Zustand state management (auth handling).
 - `types/` — Shared TypeScript models.
-- `supabase/` — Database schema, edge functions, and migrations.
+- `workers/` — Cloudflare Worker (`pada-api`) + D1 schema, shared modules, routes, and tests.
+- `supabase/` — Legacy Supabase schema, edge functions, and migrations (rollback only after cutover).
 
 ## Authentication Architecture
 
@@ -49,17 +50,19 @@ The TopScore OAuth `client_id` / `client_secret` **never ship in the app bundle*
 The app has no Basic Auth path and no `api_csrf` signer.
 
 ```
-app  ──►  Supabase edge function  ──►  TopScore OAuth
-         (topscore-token)              (client_id + client_secret live here)
+app  ──►  Cloudflare Worker (pada-api)  ──►  TopScore OAuth
+          /v1/topscore-token                 (client_id + client_secret live here)
 ```
 
-- `supabase/functions/topscore-token` holds `TOPSCORE_CLIENT_ID` and
-  `TOPSCORE_CLIENT_SECRET` as server-side secrets and supports only the
+- `workers/src/routes/token.ts` holds `TOPSCORE_CLIENT_ID` and
+  `TOPSCORE_CLIENT_SECRET` as Worker secrets and supports only the
   `password` and `refresh_token` grants. `client_credentials` is deliberately
   not exposed: it returns a token belonging to the OAuth key owner, which a
-  mobile client must never hold.
-- `services/auth.ts` calls that broker with the Supabase anon key and receives
-  short-lived access tokens. The app sends them as `Authorization: Bearer …`.
+  mobile client must never hold. The Worker fails closed unless `API_KEYS` is
+  configured and the request carries one of those keys.
+- `services/auth.ts` calls that broker at `${EXPO_PUBLIC_API_URL}/v1/topscore-token`
+  with the app key and receives short-lived access tokens. The app sends them as
+  `Authorization: Bearer …`.
 - `lib/apiClient.ts` refreshes an expired token on a `401` and retries once.
 - `services/auth.ts` tracks a session generation counter so an in-flight refresh
   that was started before sign-out can never write tokens back after logout.
@@ -69,25 +72,27 @@ Only these values are client-visible (`EXPO_PUBLIC_*` is embedded in the bundle)
 | Variable | Purpose |
 |---|---|
 | `EXPO_PUBLIC_TOPSCORE_BASE_URL` | TopScore REST base URL |
-| `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (RLS-protected) |
+| `EXPO_PUBLIC_API_URL` | Cloudflare Worker origin (`https://pada-api.<subdomain>.workers.dev`) |
+| `EXPO_PUBLIC_API_KEY` | Caller key matching the Worker `API_KEYS` secret (not a secret) |
 | `EXPO_PUBLIC_PROJECT_ID` | Optional Expo push project id |
-| `EXPO_PUBLIC_USE_MOCK_DATA` | Set to `true` for bundled mock data |
+| `EXPO_PUBLIC_USE_MOCK_DATA` | Deprecated; mock data mode was removed |
+| `EXPO_PUBLIC_PERF_LOGGING` | `1` sends sampled (15% of sessions) performance telemetry to the Worker `perf-log` route (set in EAS preview/production profiles) |
+| `EXPO_PUBLIC_EDGE_CACHE` | Optional kill switch; set to `0` to bypass the `topscore-cache` read-through cache and call TopScore directly |
 
-Server-side only (Supabase secrets / CI environment):
+Server-side only (Cloudflare Worker secrets; never in the app bundle):
 
 | Secret | Used by |
 |---|---|
 | `TOPSCORE_CLIENT_ID` | `topscore-token`, `notify-urgent-announcement`, `sync-team-members` |
 | `TOPSCORE_CLIENT_SECRET` | `topscore-token`, `notify-urgent-announcement`, `sync-team-members` |
 | `NOTIFY_FUNCTION_SECRET` | `notify-urgent-announcement` shared-secret check |
+| `SERVICE_SECRET` | Service bearer token for internal callers (falls back to `NOTIFY_FUNCTION_SECRET`) |
 | `EXPO_ACCESS_TOKEN` | Expo push delivery |
-| `SUPABASE_PUBLISHABLE_KEYS` | `topscore-token` caller check (JSON array; optional when `SUPABASE_ANON_KEY` is set) |
+| `API_KEYS` | Comma-separated or JSON-array caller keys accepted by the Worker (fails closed when unset) |
 
-`topscore-token` accepts only requests carrying this project's public API key
-and **fails closed** when no key is configured, so set
-`SUPABASE_PUBLISHABLE_KEYS` on projects that have migrated to
-`sb_publishable_…` keys.
+Optional Worker vars: `TOPSCORE_BASE_URL`, `TOPSCORE_OAUTH_URL`, `PADA_ORG_URL`.
+The legacy Supabase deployment still uses `SUPABASE_PUBLISHABLE_KEYS` for its
+`topscore-token` broker while it remains available for rollback.
 
 > **Known exposure.** A TopScore client secret was committed to this repository
 > before the broker architecture existed. The leaked values have been scrubbed
@@ -97,8 +102,23 @@ and **fails closed** when no key is configured, so set
 
 ## Data Access Rules
 
-Supabase is reached with the anon key only, and every table is protected by
-row-level security:
+Clients have **no direct database access**. Every backend call goes to the
+Worker as `POST ${EXPO_PUBLIC_API_URL}/v1/<route>` (or direct TopScore reads),
+and D1 is reachable only through Worker bindings:
+
+- `list-announcements` verifies the caller's TopScore token, resolves their
+  audience, and returns only announcements targeted at them. `announcement_reads`
+  stores read receipts; read state is also cached locally.
+- `announcement_signals` — content-free cursor rows (`{announcement_id, kind}`).
+  Clients poll it with `afterId` and refetch `list-announcements`; announcement
+  rows are never broadcast.
+- `user_preferences`, `register-push-token`, and `feedback` are the only write
+  paths for those tables, each verifying the caller's TopScore token.
+- `teams`, `team_members`, `divisions`, `app_roles`, and `role_sync_state` are
+  maintained server-side from TopScore.
+
+The legacy Supabase policies below apply only while the rollback deployment is
+still live:
 
 - `announcements` — **not** readable with the anon key. Reads go through the
   `list-announcements` edge function, which authenticates the TopScore token,
@@ -239,39 +259,49 @@ platform, React Native and Expo package versions plus the result of each font-lo
 
 ## Moving to Production
 
-The deploy order matters: **schema → secrets → edge functions → app config → build.**
+The deploy order matters: **D1 schema → Worker secrets → Worker deploy → app config → build.**
 
-1. Apply the schema to your Supabase project:
+> **Current deployment (2026-12-24):** Worker `pada-api` is live at
+> `https://pada-api.padahub.workers.dev` with D1 database `pada-api-db`
+> (`0001_init.sql` applied remotely), all Worker secrets configured, and cron
+> triggers `23 * * * *` + `17 3 * * *` active. The EAS project environments
+> `production`, `preview`, and `development` contain `EXPO_PUBLIC_API_URL`,
+> `EXPO_PUBLIC_API_KEY`, and `EXPO_PUBLIC_TOPSCORE_BASE_URL`; the legacy
+> Supabase variables were removed from EAS. The Supabase rollback stack also
+> has the 30-day perf-retention migration applied.
+
+For a fresh environment, follow these steps:
+
+1. Deploy the Worker backend:
    ```bash
-   npx supabase link --project-ref <your-project-ref>
-   npx supabase db push          # or paste supabase/schema.sql into the SQL editor
-   ```
-2. Set the server-side secrets (never in `.env`, never with an `EXPO_PUBLIC_` prefix):
-   ```bash
-   npx supabase secrets set \
-     TOPSCORE_CLIENT_ID=<new-client-id> \
-     TOPSCORE_CLIENT_SECRET=<new-client-secret> \
-     NOTIFY_FUNCTION_SECRET=<random-secret> \
-     EXPO_ACCESS_TOKEN=<expo-access-token>
+   cd workers
+   npm install
+   npx wrangler d1 create pada-api-db        # paste database_id into wrangler.jsonc
+   npx wrangler d1 migrations apply pada-api-db --remote
+   npx wrangler secret put TOPSCORE_CLIENT_ID
+   npx wrangler secret put TOPSCORE_CLIENT_SECRET
+   npx wrangler secret put NOTIFY_FUNCTION_SECRET
+   npx wrangler secret put SERVICE_SECRET
+   npx wrangler secret put EXPO_ACCESS_TOKEN
+   npx wrangler secret put API_KEYS
+   npm run deploy
    ```
    **Rotate the TopScore credentials first** — the previous pair is in the git
    history (see the note above).
-3. Deploy the edge functions (all ten are required for auth, announcements, and push):
-   ```bash
-   npx supabase functions deploy \
-     topscore-token create-announcement manage-announcement \
-     list-announcements user-capabilities sync-my-roles sync-team-members \
-     user-preferences register-push-token notify-urgent-announcement
-   ```
-4. Update `.env` with only the client-visible values matching `.env.example`:
+2. Update `.env` and the EAS environments (production/preview/development) with
+   only the client-visible values matching `.env.example`:
    - `EXPO_PUBLIC_TOPSCORE_BASE_URL=https://pada.usetopscore.com`
-   - `EXPO_PUBLIC_SUPABASE_URL=your_supabase_url`
-   - `EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key`
-5. Make sure `EXPO_PUBLIC_USE_MOCK_DATA` is **NOT** set to `"true"` in `.env` (mock mode was removed; the app always uses live data).
-6. Configure push notifications (FCM for Android, APNs for iOS) and the
+   - `EXPO_PUBLIC_API_URL=https://pada-api.<your-subdomain>.workers.dev`
+   - `EXPO_PUBLIC_API_KEY=<one of the Worker API_KEYS>`
+   Keep `EXPO_PUBLIC_API_KEY` in EAS environment variables (not `eas.json`).
+3. The legacy Supabase project and its edge functions stay untouched as rollback
+   during the bake window; see [`docs/cloudflare-migration-plan.md`](docs/cloudflare-migration-plan.md)
+   before decommissioning them.
+4. Make sure `EXPO_PUBLIC_USE_MOCK_DATA` is **NOT** set to `"true"` in `.env` (mock mode was removed; the app always uses live data).
+5. Configure push notifications (FCM for Android, APNs for iOS) and the
    Google Maps key for Android — see [`docs/native-credentials.md`](docs/native-credentials.md).
-7. Run `npx expo prebuild` then `npx expo run:android` or `npx expo run:ios` to build.
-8. Production builds upload JS source maps and native debug symbols for Expo
+6. Run `npx expo prebuild` then `npx expo run:android` or `npx expo run:ios` to build.
+7. Production builds upload JS source maps and native debug symbols for Expo
    Observe automatically (`eas.json`). See [`docs/observe.md`](docs/observe.md);
    set `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1` only when testing telemetry in
    a development build.
@@ -299,6 +329,12 @@ Debug builds stay silent unless `EXPO_PUBLIC_OBSERVE_DISPATCH_IN_DEBUG=1`.
 ```bash
 npm run typecheck    # tsc --noEmit
 npm test             # jest (unit)
+
+# Cloudflare Worker
+cd workers
+npm run typecheck
+npm test             # vitest (routes + shared modules)
+npm run deploy:dry-run
 ```
 
 End-to-end tests use [Maestro](https://maestro.mobile.dev/):
@@ -313,23 +349,23 @@ runs the typecheck, the unit tests, and a secret scan on every push and pull req
 
 ### How announcements flow in production
 
-1. Apply `supabase/schema.sql` (idempotent) in the Supabase SQL Editor. It creates the tables, RLS policies, indexes, the service-role-only SQL functions for audience-scoped reads, and points the `supabase_realtime` publication at `announcement_signals` (announcement rows themselves are never broadcast).
-2. Deploy the edge functions (all are required for auth, announcements, and push):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <your-project-ref>
-   npx supabase functions deploy topscore-token create-announcement manage-announcement list-announcements user-capabilities sync-team-members sync-my-roles user-preferences register-push-token notify-urgent-announcement
-   npx supabase secrets set EXPO_ACCESS_TOKEN=<expo-access-token>
-   ```
-   `create-announcement` invokes `notify-urgent-announcement` internally (service-role authenticated) after each urgent insert, so no database webhook is required. If you also configure a Database Webhook for announcement inserts, protect it with the `x-notify-secret` header and set the same value as the `NOTIFY_FUNCTION_SECRET` secret, or pushes will be sent twice.
+1. All backend routes are served by the single Cloudflare Worker `pada-api`
+   (`POST /v1/<name>`), with D1 schema in `workers/migrations/0001_init.sql`.
+   Deploy with `cd workers && npm run deploy` after applying D1 migrations and
+   Worker secrets (see "Moving to Production" above).
+2. `create-announcement` / `manage-announcement` emit content-free
+   `announcement_signals` rows (`created` / `updated` / `deleted`) in D1 and
+   invoke urgent push delivery in-process via `ctx.waitUntil(notifyUrgent(...))`.
+   `notify-urgent-announcement` remains callable as an authenticated route with
+   `x-notify-secret`, but no database webhook is required.
 3. Recipient resolution happens at send time directly against the TopScore API (no team sync required). Calls are paced (400ms apart) and retried on HTTP 429:
    - **Team announcement** -> games for that team (`/api/games?team_id=`) -> distinct recent/upcoming event ids -> `/api/persons?team_id&event_id=...` rosters.
    - **League/event announcement** (target id is an event) -> `/api/registrations?event_id=` (uses the author's token - coordinators/admins only, may 403) -> falls back to per-team rosters via `/api/teams?event_id=` + `/api/persons`.
    - **Division announcement** (target id is a division name) -> events whose division matches -> per-event resolution as above. On TopScore installs without event division data this resolves nobody; it then falls back to the `team_members` table.
    - **pada-global** (PADA org-wide) -> every registered device.
-   The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant made with the `TOPSCORE_CLIENT_ID` / `TOPSCORE_CLIENT_SECRET` function secrets. Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled and per-type toggles; only urgent posts push), deduplicated per device token, and sent via Expo Push. Dead tokens (`DeviceNotRegistered`) are deleted automatically. Marking an existing announcement urgent in the app triggers the same push path.
-4. Clients read announcements through the `list-announcements` edge function (the caller's TopScore token proves identity; the function resolves their audience and reads via service-role-only SQL functions). Live updates arrive as content-free `announcement_signals` rows on the `supabase_realtime` publication; the client refetches through `list-announcements` when a signal lands.
-5. Read receipts sync to `announcement_reads` (insert-only policy); push tokens sync through the `register-push-token` edge function (direct table writes are blocked by RLS).
-6. Org-admin / coordinator authority lives in the service-role-only `app_roles` table. `user-capabilities` returns those flags plus the caller's mirrored team roles; Every login self-seeds the caller's own rows via `sync-my-roles`: it probes `/api/teams?person_id=me&registration_role=<role>` (a live role filter, verified 2026-12-10) for team roles, plus the `coordinator`/`admin` probes for the org-level flags and a registrations 403/200 oracle as a weak cross-check. Seeder rows carry `source='api-seed'` and are refreshed/revoked on each login; manually granted rows (`source='manual'`) are never modified. `sync-team-members` remains for whole-org refreshes from `/api/registrations` (coordinator/admin token required).
+   The resolver prefers the **author token** (passed from `create-announcement`, letting coordinate-level roles read registrations); otherwise it uses a `client_credentials` grant made with the `TOPSCORE_CLIENT_ID` / `TOPSCORE_CLIENT_SECRET` Worker secrets. Final fallback is the `team_members` table. Delivery is filtered by `user_preferences` (push enabled and per-type toggles; only urgent posts push), deduplicated per device token, and sent via Expo Push using `EXPO_ACCESS_TOKEN`. Dead tokens (`DeviceNotRegistered`) are deleted automatically. Marking an existing announcement urgent in the app triggers the same push path.
+4. Clients read announcements through the Worker `list-announcements` route (the caller's TopScore token proves identity; the Worker resolves their audience). Live updates arrive by polling `announcement-signals` with a cursor (`afterId`); signals carry no content, and the client refetches through `list-announcements` when a new signal lands.
+5. Read receipts sync to `announcement_reads` through the Worker; push tokens sync through `register-push-token`, and preferences/feedback use their Worker routes (clients have no direct database access).
+6. Org-admin / coordinator authority lives in the D1 `app_roles` table. `user-capabilities` returns those flags plus the caller's mirrored team roles; every login self-seeds the caller's own rows via `sync-my-roles`: it probes `/api/teams?person_id=me&registration_role=<role>` (a live role filter, verified 2026-12-10) for team roles, plus the `coordinator`/`admin` probes for the org-level flags and a registrations 403/200 oracle as a weak cross-check. Seeder rows carry `source='api-seed'` and are refreshed/revoked on each login; manually granted rows (`source='manual'`) are never modified. `sync-team-members` remains for whole-org refreshes from `/api/registrations` (coordinator/admin token required).
 
 > Roster visibility caveat: the TopScore API only exposes rosters event-scoped (`/api/persons?team_id=X&event_id=Y`). "Current roster" for a team notification is therefore resolved from the team's most recent/upcoming events (up to 5). This matches how the app displays rosters.

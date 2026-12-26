@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useAnnouncements, useAnnouncementSubscription } from "@/hooks/useApi";
+import { useAnnouncements, useAnnouncementSubscription, useHomeBootstrap } from "@/hooks/useApi";
+import { canonicalPersonGamesRange } from "@/lib/gamesRange";
 import { useSessionRefresh } from "@/hooks/useSessionRefresh";
 import {
   addPushTokenRefreshListener,
@@ -16,6 +17,7 @@ import {
 import { useColors } from "@/lib/tokens";
 import { logObserveEvent } from "@/lib/observability";
 import { routeFromNotificationData } from "@/lib/notificationRoutes";
+import { prefetchNotificationTarget } from "@/lib/prefetch";
 import { LoaderBar } from "@/components/ui/LoaderBar";
 import { EyebrowTight } from "@/components/ui";
 
@@ -58,7 +60,16 @@ export default function TabsLayout() {
   useSessionRefresh();
   const { notifications, loadPreferences, lastSyncTimestamp } = useSettingsStore();
   const queryClient = useQueryClient();
-  const { data: announcements = [] } = useAnnouncements(user?.id || "");
+  // Single aggregated Home request (plan §8.1): runs for every tab surface
+  // while signed in; Home reads the seeded query keys without re-fetching.
+  const homeRange = useMemo(() => canonicalPersonGamesRange(), []);
+  const homeBootstrap = useHomeBootstrap(user?.id, homeRange);
+  // Badge reads the seeded announcements once bootstrap settles; while it is
+  // pending we stay quiet so cold Home is exactly one request.
+  const bootstrapPending = !!user?.id && homeBootstrap.isPending;
+  const { data: announcements = [] } = useAnnouncements(user?.id || "", {
+    enabled: !!user?.id && !bootstrapPending,
+  });
   useAnnouncementSubscription(user?.id);
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -112,13 +123,19 @@ export default function TabsLayout() {
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
     return setupNotificationListeners(
-      () => {
+      (notification) => {
         void queryClient.invalidateQueries({ queryKey: ["announcements"] });
+        prefetchNotificationTarget(
+          queryClient,
+          notification.request.content.data as Record<string, unknown> | undefined,
+          user.id,
+        );
       },
       (_notification, data) => {
         const route = routeFromNotificationData(data);
         logObserveEvent("notification.opened", { attributes: { target: route.target } });
         if (route.href) {
+          prefetchNotificationTarget(queryClient, data, user.id);
           router.push(route.href as Href);
         }
       },

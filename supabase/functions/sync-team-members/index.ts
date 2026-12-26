@@ -147,6 +147,7 @@ async function getAppToken(): Promise<string | null> {
         client_id: TS_CLIENT_ID,
         client_secret: TS_CLIENT_SECRET,
       }),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
       console.error("sync-team-members: client_credentials grant failed:", res.status);
@@ -160,7 +161,7 @@ async function getAppToken(): Promise<string | null> {
   }
 }
 
-async function isStaff(supabase: ReturnType<typeof createClient>, personId: string): Promise<boolean> {
+async function isStaff(supabase: any, personId: string): Promise<boolean> {
   const { data } = await supabase
     .from("app_roles")
     .select("is_org_admin, is_coordinator")

@@ -1,8 +1,13 @@
 import { create } from "zustand";
-import type { NotificationPreferences, UserRole } from "@/types";
-import { saveUserPreferences, mapDbToNotificationPreferences, loadAndSyncPreferences, saveAndSyncPreferences } from "@/services/preferences";
+import type { NotificationPreferences, NotificationTiming as SharedNotificationTiming, UserRole } from "@/types";
+import {
+  saveUserPreferences,
+  mapDbToNotificationPreferences,
+  loadAndSyncPreferences,
+  saveAndSyncPreferences,
+} from "@/services/preferences";
 
-export type NotificationTiming = "immediate" | "batched" | "digest";
+export type NotificationTiming = SharedNotificationTiming;
 export type ThemeMode = "light" | "dark" | "system";
 
 interface DisplaySettings {
@@ -40,6 +45,8 @@ interface SettingsState {
   syncPreferences: (userId: string) => Promise<void>;
 }
 
+// Defined locally (not imported from services/preferences) to keep the
+// store <-> preferences module dependency acyclic at module init time.
 const defaultNotifications: NotificationPreferences = {
   pushEnabled: true,
   announcementsEnabled: true,
@@ -48,6 +55,8 @@ const defaultNotifications: NotificationPreferences = {
   padaOrgAnnouncementsEnabled: true,
   scoreNotificationsEnabled: true,
   scheduleRemindersEnabled: true,
+  notificationTiming: "immediate",
+  announcementCategories: ["all"],
 };
 
 const initialState = {

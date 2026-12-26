@@ -1,13 +1,16 @@
 import * as auth from "../auth";
-import { fetchUserPreferences } from "../preferences";
+import {
+  fetchUserPreferences,
+  mapDbToNotificationPreferences,
+  saveUserPreferences,
+  type UserPreferences,
+} from "../preferences";
 
 const mockInvoke = jest.fn();
 
-jest.mock("../supabase", () => ({
+jest.mock("@/lib/edge", () => ({
   __esModule: true,
-  supabase: {
-    functions: { invoke: (...args: unknown[]) => mockInvoke(...args) },
-  },
+  invokeEdge: (...args: unknown[]) => mockInvoke(...args),
 }));
 
 jest.mock("../auth");
@@ -39,7 +42,9 @@ describe("fetchUserPreferences", () => {
   it("returns preferences when the server has a row", async () => {
     await expect(fetchUserPreferences("u1")).resolves.toEqual(row);
     expect(mockInvoke).toHaveBeenCalledWith("user-preferences", {
-      body: { topscore_person_id: "u1", topscore_token: "token", action: "get" },
+      topscore_person_id: "u1",
+      topscore_token: "token",
+      action: "get",
     });
   });
 
@@ -54,8 +59,76 @@ describe("fetchUserPreferences", () => {
     expect(mockInvoke).not.toHaveBeenCalled();
   });
 
-  it("throws when the edge function returns an error", async () => {
-    mockInvoke.mockResolvedValue({ data: null, error: { message: "boom" } });
+  it("throws when the route returns an error", async () => {
+    mockInvoke.mockResolvedValue({ data: null, error: new Error("boom") });
     await expect(fetchUserPreferences("u1")).rejects.toThrow("Failed to fetch preferences: boom");
+  });
+});
+
+describe("notification preference mapping", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    tokenMock.mockResolvedValue("token");
+    mockInvoke.mockResolvedValue({ data: { success: true }, error: null });
+  });
+
+  it("maps stored timing and categories with safe fallbacks", () => {
+    expect(mapDbToNotificationPreferences(row)).toMatchObject({
+      notificationTiming: "immediate",
+      announcementCategories: ["all"],
+    });
+
+    expect(
+      mapDbToNotificationPreferences({
+        ...row,
+        notification_timing: "digest",
+        announcement_categories: ["league", "game"],
+      }),
+    ).toMatchObject({
+      notificationTiming: "digest",
+      announcementCategories: ["league", "game"],
+    });
+
+    const malformed = {
+      ...row,
+      notification_timing: "sometimes",
+      announcement_categories: "not-json",
+    } as unknown as UserPreferences;
+    expect(mapDbToNotificationPreferences(malformed)).toMatchObject({
+      notificationTiming: "immediate",
+      announcementCategories: ["all"],
+    });
+
+    const overlong = {
+      ...row,
+      announcement_categories: ["ok", "", "x".repeat(51), 42],
+    } as unknown as UserPreferences;
+    expect(mapDbToNotificationPreferences(overlong).announcementCategories).toEqual(["ok"]);
+  });
+
+  it("saves timing and categories only when the caller provided them", async () => {
+    await expect(
+      saveUserPreferences("u1", {
+        notificationTiming: "batched",
+        announcementCategories: ["league", "pada_org"],
+      }),
+    ).resolves.toBe(true);
+
+    expect(mockInvoke).toHaveBeenCalledWith("user-preferences", {
+      topscore_person_id: "u1",
+      topscore_token: "token",
+      action: "upsert",
+      preferences: {
+        notification_timing: "batched",
+        announcement_categories: ["league", "pada_org"],
+      },
+    });
+
+    mockInvoke.mockClear();
+    await saveUserPreferences("u1", { pushEnabled: false });
+    const sent = mockInvoke.mock.calls[0][1].preferences;
+    expect(sent).toEqual({ push_enabled: false });
+    expect(sent).not.toHaveProperty("notification_timing");
+    expect(sent).not.toHaveProperty("announcement_categories");
   });
 });

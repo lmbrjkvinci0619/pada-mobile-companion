@@ -35,6 +35,23 @@ export interface CredentialEnvelopeData {
 }
 
 /**
+ * Decrypted envelope for the current app session. Once the OS has released it
+ * (cold-start biometric unlock, silent renewal, or the login that saved it) it
+ * stays in memory so a later token renewal never prompts the user twice.
+ * Cleared on logout/teardown and never written anywhere in plaintext.
+ */
+let unlockedEnvelope: CredentialEnvelopeData | null = null;
+
+export function hasUnlockedEnvelope(): boolean {
+  return unlockedEnvelope !== null;
+}
+
+/** Drop the in-memory copy without touching the OS-protected envelope. */
+export function lockCredentialEnvelope(): void {
+  unlockedEnvelope = null;
+}
+
+/**
  * Distinguishes "no envelope saved" from "the OS would not release it". The
  * latter must not destroy the session: a cancelled or failed biometric prompt
  * should be retryable, whereas genuinely missing credentials need a sign-in.
@@ -94,6 +111,7 @@ export async function saveCredentialEnvelope(
       requireAuthentication: true,
       authenticationPrompt: AUTH_PROMPT,
     });
+    unlockedEnvelope = { email: envelope.email, password };
     return true;
   } catch {
     return false;
@@ -108,6 +126,7 @@ export async function saveCredentialEnvelope(
  * user's credentials are gone".
  */
 export async function loadCredentialEnvelope(): Promise<CredentialEnvelopeResult> {
+  if (unlockedEnvelope) return { state: "ok", credentials: unlockedEnvelope };
   if (Platform.OS !== "ios" && Platform.OS !== "android") return { state: "missing" };
 
   let raw: string | null;
@@ -132,13 +151,15 @@ export async function loadCredentialEnvelope(): Promise<CredentialEnvelopeResult
     ) {
       return { state: "missing" };
     }
-    return { state: "ok", credentials: { email: parsed.email, password: parsed.password } };
+    unlockedEnvelope = { email: parsed.email, password: parsed.password };
+    return { state: "ok", credentials: unlockedEnvelope };
   } catch {
     return { state: "missing" };
   }
 }
 
 export async function clearCredentialEnvelope(): Promise<void> {
+  unlockedEnvelope = null;
   try {
     await deleteStoredItem(ENVELOPE_KEY);
   } catch {

@@ -5,6 +5,8 @@ import { useGameAppearances, useTeamRoster } from "@/hooks/useApi";
 import { useColors } from "@/lib/tokens";
 import { Body, EyebrowTight } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
+import { FreshnessPill } from "@/components/ui/FreshnessPill";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { memberDisplayName } from "@/lib/roster";
 import type { Event, TeamMember } from "@/types";
 
@@ -26,15 +28,14 @@ function shortName(member: TeamMember): string {
 /**
  * Per-game attendance for the user's team.
  *
- * Collapsed, it shows only totals (going / maybe / out). Tapping expands the
- * player chips per status (wrapping onto multiple rows) — scoped to the team
- * roster so opponent signups don't leak in. Attendance is shown for every
- * game, past or upcoming; rosters are event-scoped, so a game from an older
- * season matches against that event's roster.
+ * Collapsed, no attendance request is made (plan §6.7). Tapping expands the
+ * panel and fetches fresh attendance (`staleTime: 0`, `refetchOnMount:
+ * "always"`, short `gcTime`); a cached copy may render immediately while the
+ * fresh request is in flight ("updating…"). Player chips are scoped to the
+ * user's team roster so opponent signups never leak in.
  *
  * Either pass `roster` (the caller already fetched one) or `teamId`, in which
- * case the roster for this game's own event is fetched on demand. Queries are
- * keyed by (team, event), so many games from one event share a single fetch.
+ * case the roster for this game's own event is fetched on demand.
  */
 export function GameAttendance({
   game,
@@ -58,7 +59,15 @@ export function GameAttendance({
   );
   const roster = rosterProp ?? fetchedRoster ?? [];
 
-  const { data: appearances = [], isLoading: appearancesLoading } = useGameAppearances(game.id);
+  // Attendance is only requested once the panel is expanded.
+  const {
+    data: appearances = [],
+    isLoading: appearancesLoading,
+    isFetching: appearancesFetching,
+    isError: appearancesError,
+    dataUpdatedAt,
+  } = useGameAppearances(game.id, { enabled: expanded });
+  const hasCachedAppearances = appearances.length > 0 || dataUpdatedAt > 0;
 
   const rosterByPerson = useMemo(
     () => new Map(roster.map((m) => [m.personId, m])),
@@ -99,14 +108,6 @@ export function GameAttendance({
 
   const outerClass = className ?? "mt-2 pt-2 border-t border-surface-border";
 
-  if (appearancesLoading) {
-    return (
-      <View className={outerClass}>
-        <EyebrowTight tone="muted">attendance…</EyebrowTight>
-      </View>
-    );
-  }
-
   return (
     <View className={outerClass}>
       <TouchableOpacity
@@ -117,7 +118,7 @@ export function GameAttendance({
         accessibilityLabel={
           expanded
             ? "Hide attendance list"
-            : `Show attendance: ${totals.map((t) => `${t.count} ${t.label}`).join(", ")}`
+            : `Show attendance and roster${roster.length ? ` for ${roster.length} players` : ""}`
         }
         className="flex-row items-center gap-3"
       >
@@ -126,51 +127,76 @@ export function GameAttendance({
           size={14}
           color={colors.txtSecondary}
         />
-        {totals.map(({ key, label, colorKey, count }) => (
-          <View key={key} className="flex-row items-center gap-1">
-            <View
-              className="w-2 h-2 rounded-full"
-              style={{ backgroundColor: colors[colorKey] }}
-            />
-            <Body tone="secondary" className="text-xs tabular-nums">
-              {count} {label}
-            </Body>
-          </View>
-        ))}
+        {expanded ? (
+          totals.map(({ key, label, colorKey, count }) => (
+            <View key={key} className="flex-row items-center gap-1">
+              <View
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: colors[colorKey] }}
+              />
+              <Body tone="secondary" className="text-xs tabular-nums">
+                {count} {label}
+              </Body>
+            </View>
+          ))
+        ) : (
+          <Body tone="secondary" className="text-xs">
+            attendance &amp; roster
+          </Body>
+        )}
         <View className="flex-1" />
-        <EyebrowTight tone="secondary">roster</EyebrowTight>
+        <EyebrowTight tone="secondary">{expanded ? "hide" : "show"}</EyebrowTight>
       </TouchableOpacity>
 
       {expanded && (
         <View className="mt-2 gap-2">
-          {STATUS_META.map(({ key, label, colorKey }) => {
-            const members = groups[key];
-            if (members.length === 0) return null;
-            return (
-              <View key={key}>
-                <EyebrowTight tone="muted" className="mb-1" style={{ color: colors[colorKey] }}>
-                  {label} · {members.length}
-                </EyebrowTight>
-                <View className="flex-row flex-wrap gap-2">
-                  {members.map((member) => (
-                    <View
-                      key={member.personId}
-                      className="flex-row items-center gap-1.5 border border-surface-border bg-surface-raised rounded-full pl-1 pr-2 py-1"
-                    >
-                      <Avatar uri={member.avatarUrl} name={memberDisplayName(member)} size="xs" border={false} />
-                      <Body tone="secondary" className="text-xs">
-                        {shortName(member)}
-                      </Body>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            );
-          })}
-          {total === 0 && (
+          {appearancesLoading && !hasCachedAppearances ? (
+            <View className="gap-2">
+              <Skeleton height={14} width="40%" />
+              <Skeleton height={28} width="80%" radius={14} />
+              <Skeleton height={28} width="60%" radius={14} />
+            </View>
+          ) : appearancesError && !hasCachedAppearances ? (
             <Body tone="muted" className="text-xs">
-              Nobody has signed up yet.
+              Attendance could not be loaded. Close and reopen to try again.
             </Body>
+          ) : (
+            <>
+              <FreshnessPill
+                updatedAt={dataUpdatedAt}
+                isFetching={appearancesFetching}
+                isError={appearancesError}
+              />
+              {STATUS_META.map(({ key, label, colorKey }) => {
+                const members = groups[key];
+                if (members.length === 0) return null;
+                return (
+                  <View key={key}>
+                    <EyebrowTight tone="muted" className="mb-1" style={{ color: colors[colorKey] }}>
+                      {label} · {members.length}
+                    </EyebrowTight>
+                    <View className="flex-row flex-wrap gap-2">
+                      {members.map((member) => (
+                        <View
+                          key={member.personId}
+                          className="flex-row items-center gap-1.5 border border-surface-border bg-surface-raised rounded-full pl-1 pr-2 py-1"
+                        >
+                          <Avatar uri={member.avatarUrl} name={memberDisplayName(member)} size="xs" border={false} />
+                          <Body tone="secondary" className="text-xs">
+                            {shortName(member)}
+                          </Body>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
+              {total === 0 && (
+                <Body tone="muted" className="text-xs">
+                  Nobody has signed up yet.
+                </Body>
+              )}
+            </>
           )}
         </View>
       )}

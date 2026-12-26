@@ -173,7 +173,99 @@ ALTER TABLE feedback ADD COLUMN IF NOT EXISTS os_version TEXT;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS topscore_person_id TEXT;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
+-- Performance & cache tables (Phase 0-2 migrations).
+-- Mirrors supabase/migrations/20261220*.sql; created there and kept here as
+-- reference documentation. All four are service-role-only: RLS is enabled and
+-- NO anon/authenticated policies exist, so only edge functions using the
+-- service role can read or write. Clients never touch these tables.
+
+-- Telemetry sink for client performance events (perf-log edge function).
+-- Route is a pattern ("/games/[id]"), never a raw URL; attrs carry no PII
+-- (enforced by the perf-log validation layer). Rows are pruned nightly.
+CREATE TABLE IF NOT EXISTS perf_events (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  install_id UUID NOT NULL,
+  session_id UUID NOT NULL,
+  app_version TEXT NOT NULL,
+  build_variant TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  route TEXT,
+  duration_ms INTEGER,
+  attrs JSONB NOT NULL DEFAULT '{}'::jsonb,
+  CONSTRAINT perf_events_metric_chk CHECK (metric IN (
+    'cold_start.phase','screen.first_content','screen.fresh','screen.interactive',
+    'query.fetch','api.request','edge.call','refresh.pull','app.foreground','live.poll'
+  )),
+  CONSTRAINT perf_events_duration_chk CHECK (duration_ms IS NULL OR duration_ms BETWEEN 0 AND 600000),
+  CONSTRAINT perf_events_attrs_size_chk CHECK (pg_column_size(attrs) < 2048)
+);
+CREATE INDEX IF NOT EXISTS perf_events_metric_time_idx ON perf_events (metric, route, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS perf_events_occurred_at_idx ON perf_events (occurred_at DESC);
+
+CREATE OR REPLACE VIEW perf_screen_daily AS
+SELECT date_trunc('day', occurred_at) AS day,
+       build_variant, app_version, route, metric,
+       count(*) AS n,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
+       percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_ms) AS p90_ms
+FROM perf_events
+GROUP BY 1, 2, 3, 4, 5;
+
+-- Read-through cache for shared TopScore GETs (topscore-cache edge function).
+CREATE TABLE IF NOT EXISTS topscore_cache (
+  cache_key TEXT PRIMARY KEY,
+  resource TEXT NOT NULL,
+  params_hash TEXT NOT NULL,
+  body JSONB NOT NULL,
+  etag TEXT,
+  upstream_status SMALLINT NOT NULL DEFAULT 200,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fresh_until TIMESTAMPTZ NOT NULL,
+  stale_until TIMESTAMPTZ NOT NULL,
+  last_access_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS topscore_cache_stale_until_idx ON topscore_cache (stale_until);
+CREATE INDEX IF NOT EXISTS topscore_cache_resource_idx ON topscore_cache (resource);
+
+-- Snapshots of pada.org static pages + event prose (pada-pages edge function).
+CREATE TABLE IF NOT EXISTS pada_org_pages (
+  page_key TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  title TEXT,
+  content_html TEXT NOT NULL,
+  extracted_text TEXT,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fresh_until TIMESTAMPTZ NOT NULL,
+  stale_until TIMESTAMPTZ NOT NULL,
+  etag TEXT,
+  last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS pada_org_pages_stale_until_idx ON pada_org_pages (stale_until);
+
+-- Per-user role-sync freshness so cold starts skip the TopScore role probes
+-- while the snapshot is under the 24 h TTL (me-bootstrap edge function).
+CREATE TABLE IF NOT EXISTS role_sync_state (
+  topscore_person_id TEXT PRIMARY KEY,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_error TEXT
+);
+
+-- Retention:
+--   perf-events-retention (nightly 03:17 UTC): perf_events older than 90 days.
+--   cache-cleanup (hourly :23): topscore_cache / pada_org_pages past stale_until.
+
 -- ROW LEVEL SECURITY
+-- Service-role-only tables used by the performance edge functions (no
+-- anon/authenticated policies are created for them).
+ALTER TABLE perf_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE topscore_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pada_org_pages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_sync_state ENABLE ROW LEVEL SECURITY;
+
 -- 1. Announcements Policies
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Anyone can read announcements" ON announcements;

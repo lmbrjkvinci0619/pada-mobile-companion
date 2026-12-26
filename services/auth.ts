@@ -1,5 +1,5 @@
 import { getStoredItem, setStoredItem, deleteStoredItem } from "@/lib/secureStore";
-import { SESSION_DURATION_DAYS, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
+import { SESSION_DURATION_DAYS, API_URL, API_KEY } from "@/constants/config";
 import type { AuthTokens, User } from "@/types";
 import { checkLoginRateLimit, recordFailedLogin, clearLoginRateLimit } from "@/lib/validation";
 import { randomSessionId, SecureBuffer } from "@/lib/security";
@@ -20,8 +20,8 @@ import {
  * TopScore OAuth2 Authentication
  *
  * The TopScore client_id/client_secret are NEVER embedded in the app bundle.
- * All token grants go through the `topscore-token` Supabase edge function,
- * which holds the credentials server-side and returns short-lived tokens.
+ * All token grants go through the `topscore-token` Worker route, which holds
+ * the credentials server-side and returns short-lived tokens.
  *
  * NOTES ON TOKEN REFRESH (per TopScore API spec v1.0):
  *   - 401/403 from the refresh endpoint: refresh token invalid → tokens cleared
@@ -69,23 +69,23 @@ const BROKER_TIMEOUT_MS = 15000;
 async function requestBrokerToken(
   body: BrokerRequestBody
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  if (!API_URL || !API_KEY) {
     return {
       ok: false,
       status: 0,
-      data: { error: "supabase_not_configured", error_description: "Supabase is not configured on this build." },
+      data: { error: "api_not_configured", error_description: "The API is not configured on this build." },
     };
   }
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), BROKER_TIMEOUT_MS);
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/topscore-token`, {
+    const res = await fetch(`${API_URL.replace(/\/+$/, "")}/v1/topscore-token`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: API_KEY,
+        Authorization: `Bearer ${API_KEY}`,
       },
       body: JSON.stringify(body),
       signal: controller.signal,
@@ -112,6 +112,9 @@ async function requestBrokerToken(
 
 export async function saveTokens(tokens: AuthTokens): Promise<void> {
   await setStoredItem(TOKEN_KEY, JSON.stringify(tokens));
+  // Keep the in-memory copy coherent with what was persisted so API calls
+  // never go back to SecureStore for tokens.
+  memoryTokens = tokens;
   const sessionId = await getOrCreateSessionId();
   await setStoredItem(`${TOKEN_KEY}_session`, sessionId);
 }
@@ -122,7 +125,15 @@ export async function loadTokens(): Promise<AuthTokens | null> {
   }
   try {
     const raw = await getStoredItem(TOKEN_KEY);
-    return raw ? (JSON.parse(raw) as AuthTokens) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthTokens;
+    if (parsed && typeof parsed.accessToken === "string" && typeof parsed.expiresAt === "number") {
+      // One SecureStore read per session: subsequent calls (apiClient headers,
+      // expiry checks, renewals) read the in-memory copy.
+      memoryTokens = parsed;
+      return parsed;
+    }
+    return null;
   } catch {
     await deleteStoredItem(TOKEN_KEY);
     return null;

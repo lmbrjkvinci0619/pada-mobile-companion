@@ -14,6 +14,10 @@ interface RemoteImageProps {
   /** Ionicons name shown when every size variant fails. */
   fallbackIcon?: React.ComponentProps<typeof Ionicons>["name"];
   fallbackIconSize?: number;
+  /** Stable key for recycled list cells (expo-image recyclingKey). */
+  recyclingKey?: string;
+  /** Load priority; use "high" for above-the-fold heroes/logos. */
+  priority?: "low" | "normal" | "high";
 }
 
 /**
@@ -29,6 +33,8 @@ export function RemoteImage({
   accessibilityLabel,
   fallbackIcon = "trophy-outline",
   fallbackIconSize = 24,
+  recyclingKey,
+  priority,
 }: RemoteImageProps) {
   const colors = useColors();
   const { uri: current, exhausted, onError } = useImageFallback(uri);
@@ -54,6 +60,9 @@ export function RemoteImage({
       style={[{ backgroundColor: colors.surfaceOverlay }, style]}
       contentFit={contentFit}
       transition={transition}
+      cachePolicy="memory-disk"
+      recyclingKey={recyclingKey ?? current}
+      priority={priority}
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
       onError={(event) => {

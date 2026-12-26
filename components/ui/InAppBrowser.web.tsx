@@ -8,6 +8,7 @@ export { sanitizeWebUrl, hostFromUrl } from "./inAppBrowserUtils";
 
 interface InAppBrowserProps {
   url: string;
+  snapshotHtml?: string | null;
 }
 
 /**
@@ -15,7 +16,8 @@ interface InAppBrowserProps {
  * to its main content column. There is no WebView on the web, so the page is
  * offered as an external link instead.
  */
-export default function InAppBrowser({ url }: InAppBrowserProps) {
+export default function InAppBrowser({ url, snapshotHtml }: InAppBrowserProps) {
+  void snapshotHtml;
   const safeUrl = useMemo(() => sanitizeWebUrl(url), [url]);
 
   if (!safeUrl) {

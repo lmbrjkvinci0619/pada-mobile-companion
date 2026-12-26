@@ -76,7 +76,7 @@ describe("apiClient", () => {
     expect(JSON.parse(init.body as string)).toEqual({ subject: "hi" });
   });
 
-  it("refreshes the token and retries once after a 401", async () => {
+  it("refreshes the token once and retries once after a 401", async () => {
     mockFetchResponse({ errors: [{ message: "expired" }] }, 401);
     mockFetchResponse({ status: 200, count: 0, result: [] });
 
@@ -85,6 +85,28 @@ describe("apiClient", () => {
     expect(result).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(getValidAccessToken).toHaveBeenCalledWith({ forceRefresh: true });
+    expect(
+      (getValidAccessToken as jest.Mock).mock.calls.filter(
+        ([options]) => options?.forceRefresh === true,
+      ),
+    ).toHaveLength(1);
+    // The retry uses the refreshed token without asking for another refresh.
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toMatch(/^Bearer /);
+  });
+
+  it("notifies the app when a 401 persists after refreshing the token", async () => {
+    const onExpired = jest.fn();
+    setAuthExpiredHandler(onExpired);
+    (getValidAccessToken as jest.Mock)
+      .mockResolvedValueOnce("stale-token")
+      .mockResolvedValueOnce("fresh-token")
+      .mockResolvedValue("fresh-token");
+    mockFetchResponse({ errors: [{ message: "expired" }] }, 401);
+    mockFetchResponse({ errors: [{ message: "still expired" }] }, 401);
+
+    await expect(apiClient.get("/api/teams")).rejects.toThrow("Session expired");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
   it("notifies the app when the session can no longer be renewed", async () => {

@@ -1,10 +1,18 @@
 import { storage } from "@/lib/storage";
-import { supabase, isSupabaseConfigured } from "./supabase";
+import { AppState } from "react-native";
+import { invokeEdge, isApiConfigured } from "@/lib/edge";
 import type { Announcement, AnnouncementTargetType, AnnouncementType, FetchAnnouncementsResult, FetchAnnouncementsOptions, NotificationPreferences } from "@/types";
 import { getValidAccessToken } from "./auth";
 import { sanitizeString, sanitizeAnnouncementContent, htmlToPlainText } from "@/lib/validation";
 
 const READ_ANNOUNCEMENTS_PREFIX = "read_announcements_";
+
+/** How often subscribed clients poll the content-free `announcement-signals` cursor. */
+export const SIGNAL_POLL_INTERVAL_MS = 15_000;
+/** Upper bound for exponential backoff after consecutive poll failures. */
+export const SIGNAL_POLL_MAX_BACKOFF_MS = 5 * 60_000;
+const SIGNAL_POLL_LIMIT = 100;
+const SIGNAL_CURSOR_CACHE_LIMIT = 50;
 
 async function getLocalReadAnnouncementIds(userId: string): Promise<Set<string>> {
   try {
@@ -70,9 +78,9 @@ function mapAnnouncementRow(
 /**
  * The announcement feed.
  *
- * Reads go through `list-announcements`, which resolves the caller's audience
- * from their TopScore token. The announcements table is not readable with the
- * anon key (see supabase/schema.sql), so this is the only path.
+ * Reads go through the Worker's `list-announcements` route, which resolves the
+ * caller's audience from their TopScore token. The `announcements` table is
+ * never exposed directly to clients, so this is the only path.
  */
 export async function fetchAnnouncements(
   userId: string,
@@ -81,7 +89,7 @@ export async function fetchAnnouncements(
   const limit = clampLimit(options?.limit ?? FETCH_ANNOUNCEMENTS_PAGE_SIZE);
   const offset = Math.max(0, options?.offset ?? 0);
 
-  if (!isSupabaseConfigured()) {
+  if (!isApiConfigured()) {
     return {
       data: [],
       pagination: { total: 0, limit, offset, hasMore: false, nextOffset: offset },
@@ -95,8 +103,14 @@ export async function fetchAnnouncements(
     throw new Error("Failed to load announcements");
   }
 
-  const { data, error } = await supabase.functions.invoke("list-announcements", {
-    body: { topscoreToken: token, action: "list", limit, offset },
+  const { data, error } = await invokeEdge<{
+    data?: AnnouncementRow[];
+    pagination?: { total?: number; hasMore?: boolean; nextOffset?: number };
+  }>("list-announcements", {
+    topscoreToken: token,
+    action: "list",
+    limit,
+    offset,
   });
 
   if (error) {
@@ -104,15 +118,11 @@ export async function fetchAnnouncements(
     throw new Error("Failed to load announcements");
   }
 
-  const payload = data as {
-    data?: AnnouncementRow[];
-    pagination?: { total?: number; hasMore?: boolean; nextOffset?: number };
-  } | null;
-  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const rows = Array.isArray(data?.data) ? data.data : [];
   const announcements = rows.map((ann) => mapAnnouncementRow(ann, localReadIds));
 
-  const total = typeof payload?.pagination?.total === "number"
-    ? payload.pagination.total
+  const total = typeof data?.pagination?.total === "number"
+    ? data.pagination.total
     : offset + rows.length;
   const nextOffset = offset + rows.length;
   return {
@@ -121,7 +131,7 @@ export async function fetchAnnouncements(
       total,
       limit,
       offset,
-      hasMore: payload?.pagination?.hasMore ?? nextOffset < total,
+      hasMore: data?.pagination?.hasMore ?? nextOffset < total,
       nextOffset,
     },
   };
@@ -135,43 +145,271 @@ function clampLimit(value: number): number {
 export async function markAnnouncementAsRead(announcementId: string, userId: string): Promise<void> {
   await saveLocalReadAnnouncementId(announcementId, userId);
 
-  if (!isSupabaseConfigured()) return;
+  if (!isApiConfigured()) return;
 
-  // INSERT-only policy on announcement_reads; ignoreDuplicates keeps this
-  // working for repeats and for databases where the row already exists.
-  const { error } = await supabase
-    .from("announcement_reads")
-    .upsert(
-      { announcement_id: announcementId, user_id: userId },
-      { onConflict: "announcement_id,user_id", ignoreDuplicates: true }
-    );
-
-  if (error) {
-    if (__DEV__) console.warn("Unable to sync read receipt to Supabase:", error.message);
+  try {
+    const token = await getValidAccessToken();
+    if (!token) return;
+    // `announcement-reads` is INSERT OR IGNORE server-side, so repeats are safe.
+    const { error } = await invokeEdge("announcement-reads", {
+      topscoreToken: token,
+      announcementId,
+    });
+    if (error && __DEV__) {
+      console.warn("Unable to sync read receipt:", error.message);
+    }
+  } catch (err) {
+    if (__DEV__) console.warn("Unable to sync read receipt:", err);
   }
 }
 
-let announcementsChannelCounter = 0;
+interface AnnouncementSignalRow {
+  id: number;
+  announcement_id: string | null;
+  kind: string;
+  created_at: string;
+}
 
-export function subscribeToAnnouncements(onChange: () => void): () => void {
-  if (!isSupabaseConfigured()) return () => {};
+interface AnnouncementSignalsPayload {
+  data?: AnnouncementSignalRow[];
+  latestId?: number;
+  error?: string;
+}
 
-  // Each subscriber gets its own topic: supabase.channel() returns the *existing*
-  // channel when the topic already exists, so reusing one topic means the second
-  // caller registers `.on()` after `.subscribe()` and realtime-js throws.
-  const channel = supabase
-    .channel(`announcements-realtime-${++announcementsChannelCounter}`)
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "announcement_signals" },
-      () => {
-        onChange();
+interface SignalSubscriber {
+  onChange: () => void;
+  onStatusChange?: (status: string) => void;
+  lastStatus: string | null;
+}
+
+interface SignalChannel {
+  key: string;
+  userId: string | null;
+  subscribers: Set<SignalSubscriber>;
+  cursor: number | null;
+  inFlight: boolean;
+  stopped: boolean;
+  failures: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  appStateSubscription: { remove: () => void } | null;
+}
+
+// One shared poller per signed-in user so multiple subscribers (tabs layout,
+// screens, etc.) never create parallel polling loops. Anonymous subscribers
+// get a private channel.
+const signalChannels = new Map<string, SignalChannel>();
+// Remember the last cursor per user across unsubscribe/resubscribe so a remount
+// catches up instead of replaying the baseline.
+const signalCursorCache = new Map<string, number>();
+let anonymousChannelCounter = 0;
+
+function isAppActive(): boolean {
+  const state = AppState.currentState;
+  // Treat unknown/null startup states as active; only pause when the OS has
+  // explicitly put the app in the background or an inactive transition.
+  return state !== "background" && state !== "inactive";
+}
+
+function rememberSignalCursor(userId: string, cursor: number): void {
+  if (signalCursorCache.has(userId)) signalCursorCache.delete(userId);
+  signalCursorCache.set(userId, cursor);
+  while (signalCursorCache.size > SIGNAL_CURSOR_CACHE_LIMIT) {
+    const oldest = signalCursorCache.keys().next().value;
+    if (oldest === undefined) break;
+    signalCursorCache.delete(oldest);
+  }
+}
+
+function reportSignalStatus(channel: SignalChannel, status: string): void {
+  for (const subscriber of channel.subscribers) {
+    if (subscriber.lastStatus === status) continue;
+    subscriber.lastStatus = status;
+    try {
+      subscriber.onStatusChange?.(status);
+    } catch (err) {
+      if (__DEV__) console.warn("Signal status listener failed:", err);
+    }
+  }
+}
+
+function clearSignalTimer(channel: SignalChannel): void {
+  if (channel.timer !== null) {
+    clearTimeout(channel.timer);
+    channel.timer = null;
+  }
+}
+
+function scheduleSignalPoll(channel: SignalChannel, delayMs: number): void {
+  clearSignalTimer(channel);
+  if (channel.stopped || channel.subscribers.size === 0) return;
+  if (!isAppActive()) return;
+  channel.timer = setTimeout(() => {
+    channel.timer = null;
+    void pollSignalChannel(channel);
+  }, Math.max(0, delayMs));
+}
+
+function stopSignalChannel(channel: SignalChannel): void {
+  if (channel.stopped) return;
+  channel.stopped = true;
+  clearSignalTimer(channel);
+  channel.appStateSubscription?.remove();
+  channel.appStateSubscription = null;
+  if (channel.userId && channel.cursor !== null) {
+    rememberSignalCursor(channel.userId, channel.cursor);
+  }
+  if (signalChannels.get(channel.key) === channel) {
+    signalChannels.delete(channel.key);
+  }
+}
+
+async function pollSignalChannel(channel: SignalChannel): Promise<void> {
+  if (channel.stopped || channel.inFlight || channel.subscribers.size === 0) return;
+  if (!isAppActive()) return;
+  channel.inFlight = true;
+
+  let nextDelay = SIGNAL_POLL_INTERVAL_MS;
+  try {
+    const token = await getValidAccessToken();
+    if (channel.stopped) return;
+    if (!token) {
+      reportSignalStatus(channel, "CLOSED");
+      return;
+    }
+
+    const body: Record<string, unknown> = {
+      topscoreToken: token,
+      limit: SIGNAL_POLL_LIMIT,
+    };
+    if (channel.cursor !== null) body.afterId = channel.cursor;
+
+    const { data, error } = await invokeEdge<AnnouncementSignalsPayload>("announcement-signals", body);
+    if (channel.stopped) return;
+
+    if (error || !data || data.error) {
+      channel.failures += 1;
+      reportSignalStatus(channel, "CHANNEL_ERROR");
+      nextDelay = Math.min(
+        SIGNAL_POLL_INTERVAL_MS * 2 ** Math.min(channel.failures, 10),
+        SIGNAL_POLL_MAX_BACKOFF_MS,
+      );
+      return;
+    }
+
+    channel.failures = 0;
+    const latestId =
+      typeof data.latestId === "number" && Number.isFinite(data.latestId)
+        ? Math.floor(data.latestId)
+        : null;
+    const rows = Array.isArray(data.data) ? data.data : [];
+
+    if (channel.cursor === null) {
+      channel.cursor = latestId ?? 0;
+    } else {
+      let nextCursor = channel.cursor;
+      if (rows.length > 0) {
+        for (const row of rows) {
+          if (typeof row.id === "number" && row.id > nextCursor) nextCursor = row.id;
+        }
       }
-    )
-    .subscribe();
+      if (latestId !== null && latestId > nextCursor) nextCursor = latestId;
+      channel.cursor = nextCursor;
+      if (rows.length > 0) {
+        for (const subscriber of channel.subscribers) {
+          try {
+            subscriber.onChange();
+          } catch (err) {
+            if (__DEV__) console.warn("Signal change listener failed:", err);
+          }
+        }
+      }
+    }
+    if (channel.userId) rememberSignalCursor(channel.userId, channel.cursor);
 
+    reportSignalStatus(channel, "SUBSCRIBED");
+  } finally {
+    channel.inFlight = false;
+    if (!channel.stopped) {
+      // If the app went to background while the request was in flight, leave
+      // the timer cleared; the AppState listener resumes on foreground.
+      scheduleSignalPoll(channel, nextDelay);
+    }
+  }
+}
+
+/**
+ * Subscribes to announcement changes by polling the content-free
+ * `announcement-signals` cursor route (Phase 5a: no realtime sockets).
+ *
+ * The first poll establishes the cursor at the current head so historical
+ * signals are not replayed. Later polls fetch rows with `id > cursor` and call
+ * `onChange` when anything changed; callers refetch `list-announcements`.
+ * Status values mirror the old realtime channel vocabulary (`SUBSCRIBED`,
+ * `CHANNEL_ERROR`, `CLOSED`) so existing hooks keep working.
+ *
+ * When `userId` is provided all subscribers for that user share one poller
+ * and its cached cursor. Failed polls back off exponentially (capped at
+ * SIGNAL_POLL_MAX_BACKOFF_MS) and polling pauses while the app is not active.
+ */
+export function subscribeToAnnouncements(
+  onChange: () => void,
+  onStatusChange?: (status: string) => void,
+  userId?: string,
+): () => void {
+  if (!isApiConfigured()) return () => {};
+
+  const key = userId ? `user:${userId}` : `anon:${++anonymousChannelCounter}`;
+  let channel = signalChannels.get(key);
+  if (!channel) {
+    channel = {
+      key,
+      userId: userId ?? null,
+      subscribers: new Set(),
+      cursor: userId && signalCursorCache.has(userId) ? (signalCursorCache.get(userId) ?? null) : null,
+      inFlight: false,
+      stopped: false,
+      failures: 0,
+      timer: null,
+      appStateSubscription: null,
+    };
+    signalChannels.set(key, channel);
+    const watchedChannel = channel;
+    watchedChannel.appStateSubscription = AppState.addEventListener("change", (nextState) => {
+      if (watchedChannel.stopped) return;
+      if (nextState === "active") {
+        // Catch up right away when returning to the foreground.
+        watchedChannel.failures = 0;
+        if (!watchedChannel.inFlight) {
+          scheduleSignalPoll(watchedChannel, 0);
+        }
+      } else {
+        clearSignalTimer(watchedChannel);
+      }
+    });
+  }
+
+  const subscriber: SignalSubscriber = {
+    onChange,
+    onStatusChange,
+    lastStatus: null,
+  };
+  channel.subscribers.add(subscriber);
+
+  const activeChannel = channel;
+  if (activeChannel.timer === null && !activeChannel.inFlight && isAppActive()) {
+    // Poll immediately on first subscribe so the cursor is established without
+    // an extra timer tick; subsequent polls are scheduled after each attempt.
+    void pollSignalChannel(activeChannel);
+  }
+
+  let unsubscribed = false;
   return () => {
-    void supabase.removeChannel(channel);
+    if (unsubscribed) return;
+    unsubscribed = true;
+    activeChannel.subscribers.delete(subscriber);
+    if (activeChannel.subscribers.size === 0) {
+      stopSignalChannel(activeChannel);
+    }
   };
 }
 
@@ -191,21 +429,19 @@ export async function createAnnouncement(payload: {
   if (!token) return false;
 
   try {
-    const { error } = await supabase.functions.invoke("create-announcement", {
-      body: {
-        topscoreToken: token,
-        targetType: payload.targetType,
-        targetId: payload.targetId,
-        title: sanitizeString(payload.title),
-        content: sanitizeAnnouncementContent(payload.content),
-        isUrgent: payload.isUrgent,
-        announcementType: payload.announcementType || "league_longterm",
-        expiresAt: payload.expiresAt || null,
-      },
+    const { error } = await invokeEdge("create-announcement", {
+      topscoreToken: token,
+      targetType: payload.targetType,
+      targetId: payload.targetId,
+      title: sanitizeString(payload.title),
+      content: sanitizeAnnouncementContent(payload.content),
+      isUrgent: payload.isUrgent,
+      announcementType: payload.announcementType || "league_longterm",
+      expiresAt: payload.expiresAt || null,
     });
 
     if (error) {
-      if (__DEV__) console.error("Error creating announcement via edge function:", error);
+      if (__DEV__) console.error("Error creating announcement via worker:", error);
       return false;
     }
     return true;
@@ -220,18 +456,16 @@ export async function manageAnnouncement(
   action: "delete" | "expire" | "toggle_urgent",
   isUrgent?: boolean
 ): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   const token = await getValidAccessToken();
   if (!token) return false;
 
   try {
-    const { error } = await supabase.functions.invoke("manage-announcement", {
-      body: {
-        topscoreToken: token,
-        announcementId,
-        action,
-        isUrgent,
-      },
+    const { error } = await invokeEdge("manage-announcement", {
+      topscoreToken: token,
+      announcementId,
+      action,
+      isUrgent,
     });
     if (error) {
       if (__DEV__) console.error("Error managing announcement:", error);
@@ -248,14 +482,16 @@ export async function fetchAnnouncementById(
   id: string,
   userId?: string
 ): Promise<Announcement | null> {
-  if (!isSupabaseConfigured()) return null;
+  if (!isApiConfigured()) return null;
 
   const token = await getValidAccessToken();
   if (!token) return null;
 
   const [{ data, error }, localReadIds] = await Promise.all([
-    supabase.functions.invoke("list-announcements", {
-      body: { topscoreToken: token, action: "get", id },
+    invokeEdge<{ data?: AnnouncementRow | null }>("list-announcements", {
+      topscoreToken: token,
+      action: "get",
+      id,
     }),
     userId ? getLocalReadAnnouncementIds(userId) : Promise.resolve(new Set<string>()),
   ]);
@@ -265,7 +501,7 @@ export async function fetchAnnouncementById(
     return null;
   }
 
-  const row = (data as { data?: AnnouncementRow | null } | null)?.data;
+  const row = data?.data;
   if (!row) return null;
 
   // Expired announcements are still returned to their audience so a push deep
@@ -282,15 +518,15 @@ export async function syncUserPreferences(
   preferences: Partial<NotificationPreferences>
 ): Promise<boolean> {
   // Delegates to the shared preferences service, which routes through the
-  // `user-preferences` edge function (direct table writes are RLS-blocked).
+  // `user-preferences` Worker route.
   const { saveUserPreferences } = await import("./preferences");
   return saveUserPreferences(userId, preferences);
 }
 
 type PushTokenAction = "register" | "unregister" | "unregister_all";
 
-// Push tokens are written exclusively via the register-push-token edge function
-// (direct table writes are blocked by RLS).
+// Push tokens are written exclusively via the `register-push-token` Worker
+// route; the `user_push_tokens` table is never exposed directly.
 async function invokeRegisterPushToken(body: {
   action: PushTokenAction;
   topscore_person_id: string;
@@ -303,8 +539,9 @@ async function invokeRegisterPushToken(body: {
     if (__DEV__) console.warn("Cannot sync push token: no TopScore token available");
     return false;
   }
-  const { error } = await supabase.functions.invoke("register-push-token", {
-    body: { ...body, topscore_token: token },
+  const { error } = await invokeEdge("register-push-token", {
+    ...body,
+    topscore_token: token,
   });
   if (error) {
     if (__DEV__) console.error("Push token sync failed:", error);
@@ -319,7 +556,7 @@ export async function registerPushToken(
   deviceId?: string,
   platform: string = "expo"
 ): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   try {
     return await invokeRegisterPushToken({
       action: "register",
@@ -335,7 +572,7 @@ export async function registerPushToken(
 }
 
 export async function unregisterPushToken(userId: string, pushToken: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   try {
     return await invokeRegisterPushToken({
       action: "unregister",
@@ -349,7 +586,7 @@ export async function unregisterPushToken(userId: string, pushToken: string): Pr
 }
 
 export async function unregisterAllPushTokensForUser(userId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
+  if (!isApiConfigured()) return false;
   try {
     return await invokeRegisterPushToken({
       action: "unregister_all",

@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, FlatList, TouchableOpacity, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { format, formatDistanceToNow, isPast } from "date-fns";
 import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/lib/tokens";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -17,6 +18,12 @@ import { canCreateAnnouncement } from "@/lib/permissions";
 import { withTeamRoles } from "@/lib/roles";
 import { PageHeader } from "@/components/ui/Page";
 import { useMarkInteractive } from "@/lib/observability";
+import { useScreenPerf } from "@/hooks/useScreenPerf";
+import { refreshStale } from "@/lib/refresh";
+import { queryPrefixes } from "@/lib/queryKeys";
+import { prefetchAnnouncementDetail } from "@/lib/prefetch";
+import { FreshnessPill } from "@/components/ui/FreshnessPill";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Announcement, AnnouncementType } from "@/types";
 
 const keyExtractor = (item: Announcement) => item.id;
@@ -46,8 +53,10 @@ function accentFor(type: AnnouncementType, colors: ReturnType<typeof useColors>)
 
 const AnnouncementItem = React.memo(function AnnouncementItem({
   item,
+  onPressIn,
 }: {
   item: Announcement;
+  onPressIn?: () => void;
 }) {
   const colors = useColors();
   const accent = accentFor(item.announcementType, colors);
@@ -57,6 +66,7 @@ const AnnouncementItem = React.memo(function AnnouncementItem({
   return (
     <TouchableOpacity
       onPress={() => router.push(`/announcements/${item.id}`)}
+      onPressIn={onPressIn}
       activeOpacity={0.85}
       className={isExpired ? "opacity-50" : undefined}
     >
@@ -104,6 +114,7 @@ export default function AnnouncementsListScreen() {
   useAuthRedirect();
   const { user } = useAuthStore();
   const colors = useColors();
+  const queryClient = useQueryClient();
   const { data: myTeams = [] } = useTeams({ personId: user?.id, active: true, perPage: 100 });
   const { data: teamRoles = {} } = useMyTeamRoles(user?.id);
   const teamsWithRoles = useMemo(() => withTeamRoles(myTeams, teamRoles), [myTeams, teamRoles]);
@@ -113,7 +124,10 @@ export default function AnnouncementsListScreen() {
   const {
     data,
     isLoading,
+    isFetching,
+    isStale,
     isError,
+    dataUpdatedAt,
     refetch,
     fetchNextPage,
     hasNextPage,
@@ -128,13 +142,27 @@ export default function AnnouncementsListScreen() {
     [data],
   );
 
-  const onRefresh = async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
-  };
+    try {
+      // Stale-only refresh (plan §10.2); realtime invalidation already marks
+      // announcements stale when something changed.
+      await refreshStale(queryClient, [queryPrefixes.announcements], { surface: "announcements" });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [queryClient]);
+
+  const onRetry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   useMarkInteractive(Boolean(user?.id) && !isLoading);
+  useScreenPerf("/announcements", {
+    hasCache: announcements.length > 0,
+    isFresh: announcements.length > 0 && !isFetching && !isStale,
+    interactive: !isLoading,
+  });
 
   const loadMore = () => {
     if (isFetchingNextPage || !hasNextPage) return;
@@ -172,9 +200,11 @@ export default function AnnouncementsListScreen() {
         ) : undefined}
       />
 
-      {isLoading ? (
-        <LoaderBar visible />
-      ) : isError ? (
+      {isLoading && announcements.length === 0 ? (
+        <View className="px-5 pt-4">
+          <SkeletonRows rows={4} rowHeight={124} />
+        </View>
+      ) : isError && announcements.length === 0 ? (
         <View className="flex-1 justify-center items-center px-5">
           <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
           <Body tone="primary" className="text-center mt-2">
@@ -183,7 +213,7 @@ export default function AnnouncementsListScreen() {
           <TouchableOpacity
             className="mt-4 px-5 py-3"
             style={{ backgroundColor: colors.primary }}
-            onPress={onRefresh}
+            onPress={onRetry}
             accessibilityRole="button"
             accessibilityLabel="retry loading announcements"
             activeOpacity={0.85}
@@ -192,16 +222,29 @@ export default function AnnouncementsListScreen() {
           </TouchableOpacity>
         </View>
       ) : (
+        <>
+        <View className="px-5 pt-3">
+          <FreshnessPill
+            updatedAt={dataUpdatedAt}
+            isFetching={isFetching && announcements.length > 0}
+            isError={isError && announcements.length > 0}
+          />
+        </View>
         <FlatList
           data={announcements}
           contentContainerClassName="px-5 py-4 gap-3"
           keyExtractor={keyExtractor}
-          renderItem={({ item }) => <AnnouncementItem item={item} />}
+          renderItem={({ item }) => (
+            <AnnouncementItem
+              item={item}
+              onPressIn={() => prefetchAnnouncementDetail(queryClient, item.id, user?.id)}
+            />
+          )}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={renderFooter}
-          ListHeaderComponent={refreshing ? <LoaderBar visible /> : undefined}
+          ListHeaderComponent={(refreshing || (isFetching && announcements.length > 0)) ? <LoaderBar visible /> : undefined}
           ListEmptyComponent={
             <View className="mt-8 px-5">
               <EmptyState
@@ -217,6 +260,7 @@ export default function AnnouncementsListScreen() {
           windowSize={5}
           removeClippedSubviews
         />
+        </>
       )}
     </SafeAreaView>
   );
