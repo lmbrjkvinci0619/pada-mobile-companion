@@ -5,6 +5,7 @@
 
 import { runtime } from "./runtime.ts";
 import { readTextCapped } from "./http.ts";
+import { jsonResponse } from "./cors.ts";
 
 export const USER_AGENT = "Pada.org Mobile App/1.0";
 export const DEFAULT_TIMEOUT_MS = 8000;
@@ -230,20 +231,53 @@ export interface ResolvedPerson {
   raw: Record<string, unknown>;
 }
 
-/** Resolves the caller from `/api/persons/me`. Returns null for a rejected token. */
-export async function resolveCaller(token: string, retries = 0): Promise<ResolvedPerson | null> {
+export type ResolvedCaller =
+  | { ok: true; person: ResolvedPerson }
+  | { ok: false; reason: "invalid_token"; status: 401; message: string }
+  | { ok: false; reason: "upstream"; status: 502 | 503 | 504; message: string };
+
+export function upstreamFailureStatus(status: number): 502 | 503 | 504 {
+  if (status === 0 || status === 504) return 504;
+  if (status === 429) return 503;
+  return 502;
+}
+
+export function callerFailureResponse(failure: Extract<ResolvedCaller, { ok: false }>): Response {
+  return jsonResponse({ error: failure.message }, failure.status);
+}
+
+/**
+ * Resolves the caller from `/api/persons/me`. Only upstream 401/403/419 are
+ * reported as an invalid token; upstream outages and rate limits stay retryable.
+ */
+export async function resolveCaller(token: string, retries = 0): Promise<ResolvedCaller> {
   const res = await tsFetch("/api/persons/me", { token, retries });
-  if (res.status !== 200) return null;
+  if (res.status !== 200) {
+    if (res.status === 401 || res.status === 403 || res.status === 419) {
+      return { ok: false, reason: "invalid_token", status: 401, message: "Invalid TopScore token" };
+    }
+    return {
+      ok: false,
+      reason: "upstream",
+      status: upstreamFailureStatus(res.status),
+      message: res.error ?? `TopScore returned ${res.status}`,
+    };
+  }
   const result = (res.body as { result?: unknown } | null)?.result;
   const raw = Array.isArray(result) ? result[0] : result;
-  if (!raw || typeof raw !== "object") return null;
-  const record = raw as Record<string, unknown>;
-  const id = record.person_id ?? record.id;
-  if (id === undefined || id === null || id === "") return null;
+  const record = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  const id = record?.person_id ?? record?.id;
+  if (!record || id === undefined || id === null || id === "") {
+    return { ok: false, reason: "upstream", status: 502, message: "Invalid TopScore response" };
+  }
   return {
-    personId: String(id),
-    canEditSite: record.is_desktop_edit_enabled === true || record.is_mobile_edit_enabled === true,
-    raw: record,
+    ok: true,
+    person: {
+      personId: String(id),
+      canEditSite:
+        record.is_desktop_edit_enabled === true || record.is_mobile_edit_enabled === true,
+      raw: record,
+    },
   };
 }
 
@@ -594,7 +628,15 @@ export function startMsOfRow(game: unknown): number | null {
     (game as { start_datetime_tz?: unknown }).start_datetime_tz ??
     (game as { start_date?: unknown }).start_date;
   if (typeof raw !== "string" || raw.length === 0) return null;
-  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  let normalized: string;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    normalized = `${trimmed}T00:00:00Z`;
+  } else {
+    normalized = trimmed.includes("T") ? trimmed : trimmed.replace(" ", "T");
+    if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)) normalized = `${normalized}Z`;
+  }
   const ms = Date.parse(normalized);
   return Number.isFinite(ms) ? ms : null;
 }

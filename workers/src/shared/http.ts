@@ -184,6 +184,23 @@ export async function d1RateLimitReset(db: D1Database, key: string): Promise<voi
   await db.prepare("DELETE FROM rate_limits WHERE bucket_key = ?").bind(key).run();
 }
 
+/** Releases a single increment from the active window. */
+export async function d1RateLimitRelease(
+  db: D1Database,
+  key: string,
+  nowMs: number = Date.now(),
+): Promise<void> {
+  const nowIso = new Date(nowMs).toISOString();
+  await db
+    .prepare(
+      `UPDATE rate_limits
+       SET count = CASE WHEN count > 0 THEN count - 1 ELSE 0 END, updated_at = ?
+       WHERE bucket_key = ? AND reset_at > ?`,
+    )
+    .bind(nowIso, key, nowMs)
+    .run();
+}
+
 async function safeD1Hit(
   db: D1Database | undefined,
   key: string,

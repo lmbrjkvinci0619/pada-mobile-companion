@@ -55,6 +55,17 @@ interface NotifyAnnouncementRow {
   target_type: string;
   target_id: string;
   is_urgent: number | boolean;
+  expires_at: string | null;
+}
+
+function announcementIsExpired(announcement: NotifyAnnouncementRow, nowMs: number): boolean {
+  if (!announcement.expires_at) return false;
+  const expiresMs = Date.parse(announcement.expires_at);
+  return Number.isFinite(expiresMs) && expiresMs <= nowMs;
+}
+
+function announcementIsActiveUrgent(announcement: NotifyAnnouncementRow, nowMs: number): boolean {
+  return asBool(announcement.is_urgent) && !announcementIsExpired(announcement, nowMs);
 }
 
 export async function isNotifyAuthorized(req: Request): Promise<boolean> {
@@ -653,7 +664,7 @@ export async function processPushJob(
 
   const announcement = await db
     .prepare(
-      `SELECT id, title, content, announcement_type, target_type, target_id, is_urgent
+      `SELECT id, title, content, announcement_type, target_type, target_id, is_urgent, expires_at
        FROM announcements WHERE id = ?`,
     )
     .bind(job.announcement_id)
@@ -661,6 +672,10 @@ export async function processPushJob(
   if (!announcement) {
     const jobStatus = await failJobPass(db, jobId, JOB_MAX_ATTEMPTS, "Announcement not found", nowFn());
     return { claimed: true, done: false, notified: 0, staleRemoved: 0, error: "Announcement not found", jobStatus };
+  }
+  if (!announcementIsActiveUrgent(announcement, nowFn())) {
+    await saveJobProgress(db, jobId, recipients.length, 0, 0, true, nowFn());
+    return { claimed: true, done: true, notified: 0, staleRemoved: 0, error: null, jobStatus: "done" };
   }
 
   const expoAccessToken = runtime().expoAccessToken;
@@ -687,6 +702,10 @@ export async function processPushJob(
     } else if (nowFn() - startMs >= budgetMs) {
       await releaseJobPending(db, jobId, nowFn());
       return { claimed: true, done: false, notified: notifiedDelta, staleRemoved: staleDelta, error: null, jobStatus: "pending" };
+    }
+    if (!announcementIsActiveUrgent(announcement, nowFn())) {
+      await saveJobProgress(db, jobId, recipients.length, notifiedDelta, staleDelta, true, nowFn());
+      return { claimed: true, done: true, notified: notifiedDelta, staleRemoved: staleDelta, error: null, jobStatus: "done" };
     }
 
     const slice = recipients.slice(offset, offset + JOB_RECIPIENT_CHUNK);
@@ -904,7 +923,7 @@ export async function notifyUrgent(
 
   const announcement = await db
     .prepare(
-      `SELECT id, title, content, announcement_type, target_type, target_id, is_urgent
+      `SELECT id, title, content, announcement_type, target_type, target_id, is_urgent, expires_at
        FROM announcements WHERE id = ?`,
     )
     .bind(announcementId)
@@ -916,6 +935,9 @@ export async function notifyUrgent(
 
   if (!asBool(announcement.is_urgent)) {
     return { status: 200, body: { message: "Not urgent, no push sent", notified: 0 } };
+  }
+  if (announcementIsExpired(announcement, (options.now ?? Date.now)())) {
+    return { status: 200, body: { message: "Announcement expired, no push sent", notified: 0 } };
   }
 
   // One durable job per announcement (id == announcementId) makes retries and

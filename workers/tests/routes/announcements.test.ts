@@ -187,6 +187,25 @@ describe("create-announcement + list-announcements", () => {
     expect(await badGet.json()).toEqual({ error: "Invalid announcement id" });
   });
 
+  it("maps upstream verification outages instead of treating them as invalid tokens", async () => {
+    const { db } = createTestD1();
+    const env = { DB: db } as unknown as Env;
+    mockFetch(async () => jsonBody({ error: "down" }, 503));
+    const res = await handleListAnnouncements(
+      jsonRequest(`${base}/list-announcements`, {
+        topscoreToken: "member-token",
+        action: "list",
+        limit: 50,
+        offset: 0,
+      }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).not.toBe("Invalid TopScore token");
+  });
+
   it("validates payloads, roles, and authorization", async () => {
     const { db } = createTestD1();
     const env = { DB: db } as unknown as Env;
@@ -325,6 +344,11 @@ describe("manage-announcement", () => {
 
     expect((await manage({ action: "delete" }, "other-token")).status).toBe(403);
     expect((await manage({ action: "bogus" })).status).toBe(400);
+    const badToggle = await manage({ action: "toggle_urgent", isUrgent: "true" });
+    expect(badToggle.status).toBe(400);
+    expect((await badToggle.json()) as { error: string }).toEqual({
+      error: "isUrgent must be a boolean",
+    });
 
     const toggleOn = await manage({ action: "toggle_urgent", isUrgent: true });
     expect(toggleOn.status).toBe(200);

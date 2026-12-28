@@ -131,7 +131,7 @@ function buildRow(
     extracted_text: extracted.extractedText,
     fetched_at: new Date(now).toISOString(),
     fresh_until: new Date(now + ttl.freshMs).toISOString(),
-    stale_until: new Date(now + ttl.staleMs).toISOString(),
+    stale_until: new Date(now + ttl.freshMs + ttl.staleMs).toISOString(),
     etag,
     last_error: null,
   };
@@ -221,7 +221,7 @@ async function refresh(
         ...existing,
         fetched_at: new Date(now).toISOString(),
         fresh_until: new Date(now + refreshTtl.freshMs).toISOString(),
-        stale_until: new Date(now + refreshTtl.staleMs).toISOString(),
+        stale_until: new Date(now + refreshTtl.freshMs + refreshTtl.staleMs).toISOString(),
         last_error: null,
       };
       await upsertRow(db, refreshed);
@@ -315,6 +315,7 @@ export async function handlePadaPages(
             if (rowIsMissing(result.row)) return jsonResponse({ error: "No content", missing: true }, 404);
             return rowResponse(result.row, "upstream");
           }
+          return jsonResponse({ error: result.message }, result.status);
         }
         return rowResponse(existing, "stale");
       }

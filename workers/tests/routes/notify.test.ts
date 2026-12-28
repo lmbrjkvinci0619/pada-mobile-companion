@@ -25,19 +25,26 @@ function req(body: unknown, headers: Record<string, string> = {}): Request {
 
 async function seedAnnouncement(
   db: ReturnType<typeof createTestD1>["db"],
-  overrides: { isUrgent?: number; type?: string; targetType?: string; targetId?: string } = {},
+  overrides: {
+    isUrgent?: number;
+    type?: string;
+    targetType?: string;
+    targetId?: string;
+    expiresAt?: string | null;
+  } = {},
 ): Promise<void> {
   await db
     .prepare(
       `INSERT INTO announcements
-        (id, author_id, author_name, author_role, announcement_type, target_type, target_id, title, content, is_urgent)
-       VALUES ('a1', '1', 'Admin', 'admin', ?, ?, ?, 'Title', 'Body', ?)`,
+        (id, author_id, author_name, author_role, announcement_type, target_type, target_id, title, content, is_urgent, expires_at)
+       VALUES ('a1', '1', 'Admin', 'admin', ?, ?, ?, 'Title', 'Body', ?, ?)`,
     )
     .bind(
       overrides.type ?? "league_longterm",
       overrides.targetType ?? "league",
       overrides.targetId ?? "league-1",
       overrides.isUrgent ?? 0,
+      overrides.expiresAt ?? null,
     )
     .run();
 }
@@ -110,6 +117,67 @@ describe("notify-urgent-announcement", () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ message: "Not urgent, no push sent", notified: 0 });
+  });
+
+  it("sends nothing for expired urgent announcements", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db, { EXPO_ACCESS_TOKEN: "expo-token" });
+    configureRuntime(env);
+    await seedAnnouncement(db, {
+      isUrgent: 1,
+      targetType: "league",
+      targetId: "pada-global",
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await seedPushToken(db, "8", "ExponentPushToken[abc]");
+    let expoRequests = 0;
+    mockFetch(async () => {
+      expoRequests++;
+      return jsonBody({ data: [{ status: "ok" }] });
+    });
+
+    const res = await handleNotifyUrgentAnnouncement(
+      req({ announcement_id: "a1" }, { "x-notify-secret": "notify-secret" }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ message: "Announcement expired, no push sent", notified: 0 });
+    expect(expoRequests).toBe(0);
+    const job = await db
+      .prepare("SELECT id FROM push_delivery_jobs WHERE id = 'a1'")
+      .first<{ id: string }>();
+    expect(job).toBeNull();
+  });
+
+  it("stops a pending job when the announcement expires or is no longer urgent", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db, { EXPO_ACCESS_TOKEN: "expo-token" });
+    configureRuntime(env);
+    await seedAnnouncement(db, { isUrgent: 1, targetType: "league", targetId: "pada-global" });
+    await seedPushToken(db, "8", "ExponentPushToken[abc]");
+    await db
+      .prepare(
+        `INSERT INTO push_delivery_jobs (id, announcement_id, status, recipient_ids_json)
+         VALUES ('a1', 'a1', 'pending', '["8"]')`,
+      )
+      .run();
+    await db
+      .prepare("UPDATE announcements SET is_urgent = 0 WHERE id = 'a1'")
+      .run();
+    let expoRequests = 0;
+    mockFetch(async () => {
+      expoRequests++;
+      return jsonBody({ data: [{ status: "ok" }] });
+    });
+
+    const result = await processPushJob(db, "a1", { maxDurationMs: 5_000 });
+    expect(result).toMatchObject({ claimed: true, done: true, notified: 0, jobStatus: "done" });
+    expect(expoRequests).toBe(0);
+    const job = await db
+      .prepare("SELECT status, notified FROM push_delivery_jobs WHERE id = 'a1'")
+      .first<{ status: string; notified: number }>();
+    expect(job).toEqual({ status: "done", notified: 0 });
   });
 
   it("resolves division recipients with embedded Divisions and sends Expo pushes", async () => {

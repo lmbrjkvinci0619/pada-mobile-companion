@@ -18,6 +18,7 @@ import { enforceRateLimit, readJsonBody } from "../shared/http.ts";
 import { configureRuntime } from "../shared/runtime.ts";
 import {
   cacheKeyFor,
+  callerFailureResponse,
   canonicalParamsHash,
   DATE_RE,
   getAppToken,
@@ -89,7 +90,7 @@ export interface HomePayload {
   announcements: { data: unknown[]; pagination: Record<string, unknown> } | null;
   teams: { data: unknown[]; pagination: Record<string, unknown> } | null;
   events: { data: unknown[]; pagination: Record<string, unknown> } | null;
-  games: unknown[];
+  games: unknown[] | null;
   live: boolean;
   partialErrors?: string[];
 }
@@ -342,7 +343,7 @@ async function computeHome(
   }
 
   const nowMs = Date.now();
-  let games: unknown[] = [];
+  let games: unknown[] | null = null;
   if (gamesRes.status === "fulfilled" && gamesRes.value.ok) {
     games = gamesRes.value.games;
   } else {
@@ -356,7 +357,7 @@ async function computeHome(
     console.error("home-bootstrap games failed:", reason);
   }
 
-  const live = games.some((game) => isLiveWindowGame(game, nowMs));
+  const live = (games ?? []).some((game) => isLiveWindowGame(game, nowMs));
   const payload: HomePayload = {
     personId,
     generatedAt: new Date(nowMs).toISOString(),
@@ -418,7 +419,7 @@ async function refreshHome(
         upstream_status: 200,
         fetched_at: nowIso,
         fresh_until: new Date(nowMs + HOME_TTL.freshMs).toISOString(),
-        stale_until: new Date(nowMs + HOME_TTL.staleMs).toISOString(),
+        stale_until: new Date(nowMs + HOME_TTL.freshMs + HOME_TTL.staleMs).toISOString(),
         last_access_at: nowIso,
         last_error: null,
       });
@@ -454,9 +455,9 @@ export async function handleHomeBootstrap(
     if (!token) return jsonResponse({ error: "Missing topscoreToken" }, 400);
 
     const caller = await resolveCaller(token, 1);
-    if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
+    if (!caller.ok) return callerFailureResponse(caller);
 
-    const personId = caller.personId;
+    const personId = caller.person.personId;
     const range = body.range === undefined ? defaultRange() : parseRange(body.range);
     if (!range) return jsonResponse({ error: "Invalid range" }, 400);
 

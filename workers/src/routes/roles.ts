@@ -4,8 +4,14 @@
 import type { D1Database, D1PreparedStatement, Env, ExecutionContext } from "../types.ts";
 import { asBool, isRecord, jsonResponse, optionsResponse, timingSafeEqual } from "../shared/cors.ts";
 import { enforceRateLimit, readJsonBody } from "../shared/http.ts";
-import { hashToken, resolveCaller, tsFetch, type ResolvedPerson } from "../shared/topscore.ts";
-import { normalizeTeamRole, runRoleSync } from "../shared/roles.ts";
+import {
+  callerFailureResponse,
+  hashToken,
+  resolveCaller,
+  type ResolvedCaller,
+  type ResolvedPerson,
+} from "../shared/topscore.ts";
+import { MANAGED_MEMBER_ROLES, normalizeTeamRole, runRoleSync } from "../shared/roles.ts";
 import { inputChunks } from "../shared/sql.ts";
 import { runtime } from "../shared/runtime.ts";
 import { configureRuntime } from "../shared/runtime.ts";
@@ -68,13 +74,14 @@ async function recordRoleSyncFailure(db: D1Database, personId: string, message: 
   }
 }
 
-async function cachedResolveCaller(token: string): Promise<ResolvedPerson | null> {
+async function cachedResolveCaller(token: string): Promise<ResolvedCaller> {
   const key = await hashToken(token);
   const now = Date.now();
   const cached = personCache.get(key);
-  if (cached && cached.expiresAt > now) return cached.person;
-  const person = await resolveCaller(token, 1);
-  if (!person) return null;
+  if (cached && cached.expiresAt > now) return { ok: true, person: cached.person };
+  const resolved = await resolveCaller(token, 1);
+  if (!resolved.ok) return resolved;
+  const person = resolved.person;
   if (personCache.size >= MAX_PERSON_CACHE) {
     for (const [k, v] of personCache) {
       if (v.expiresAt <= now) personCache.delete(k);
@@ -86,7 +93,7 @@ async function cachedResolveCaller(token: string): Promise<ResolvedPerson | null
     }
   }
   personCache.set(key, { person, expiresAt: now + PERSON_CACHE_TTL_MS });
-  return person;
+  return { ok: true, person };
 }
 
 async function syncRolesOnce(
@@ -137,10 +144,10 @@ export async function handleMeBootstrap(
     if (!token) return jsonResponse({ error: "Missing topscoreToken" }, 400);
 
     const caller = await cachedResolveCaller(token);
-    if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
+    if (!caller.ok) return callerFailureResponse(caller);
 
     const db = env.DB;
-    const personId = caller.personId;
+    const personId = caller.person.personId;
     const now = Date.now();
 
     const syncRow = await db
@@ -192,11 +199,11 @@ export async function handleMeBootstrap(
 
     const response: Record<string, unknown> = {
       personId,
-      person: caller.raw,
+      person: caller.person.raw,
       capabilities: {
         is_org_admin: asBool(roleRow?.is_org_admin),
         is_coordinator: asBool(roleRow?.is_coordinator),
-        can_edit_site: caller.canEditSite,
+        can_edit_site: caller.person.canEditSite,
         team_roles: teamRoles,
       },
       rolesSyncedAt: syncedAtIso,
@@ -231,11 +238,11 @@ export async function handleSyncMyRoles(
     if (!token) return jsonResponse({ error: "Missing topscoreToken" }, 400);
 
     const caller = await resolveCaller(token);
-    if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
-    personId = caller.personId;
+    if (!caller.ok) return callerFailureResponse(caller);
+    personId = caller.person.personId;
 
-    const result = await runRoleSync(env.DB, caller.personId, token);
-    await recordRoleSyncSuccess(env.DB, caller.personId, new Date().toISOString());
+    const result = await runRoleSync(env.DB, caller.person.personId, token);
+    await recordRoleSyncSuccess(env.DB, caller.person.personId, new Date().toISOString());
     return jsonResponse({
       ok: true,
       teams: result.teams,
@@ -280,12 +287,12 @@ export async function handleUserCapabilities(
     if (!token) return jsonResponse({ error: "Missing topscoreToken" }, 400);
 
     const caller = await resolveCaller(token);
-    if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
+    if (!caller.ok) return callerFailureResponse(caller);
 
     const db = env.DB;
     const roleRow = await db
       .prepare("SELECT is_org_admin, is_coordinator FROM app_roles WHERE topscore_person_id = ?")
-      .bind(caller.personId)
+      .bind(caller.person.personId)
       .first<{ is_org_admin: number; is_coordinator: number }>();
 
     const result: {
@@ -296,7 +303,7 @@ export async function handleUserCapabilities(
     } = {
       is_org_admin: asBool(roleRow?.is_org_admin),
       is_coordinator: asBool(roleRow?.is_coordinator),
-      can_edit_site: caller.canEditSite,
+      can_edit_site: caller.person.canEditSite,
     };
 
     if (body.includeTeamRoles === true) {
@@ -307,7 +314,7 @@ export async function handleUserCapabilities(
            JOIN teams t ON t.id = tm.team_id
            WHERE tm.topscore_person_id = ?`,
         )
-        .bind(caller.personId)
+        .bind(caller.person.personId)
         .all<{ role: string | null; topscore_id: string | null }>();
       const teamRoles: Record<string, string> = {};
       for (const row of results ?? []) {
@@ -393,6 +400,62 @@ async function tsGetStaff(path: string, token: string): Promise<unknown | null> 
   return tsGetSequential(path, token, { attempts: 3, delayMs: 400, timeoutMs: 8000 });
 }
 
+interface StaffPagesResult {
+  ok: boolean;
+  rows: Array<Record<string, unknown>>;
+  complete: boolean;
+}
+
+function envelopeTotalPages(payload: unknown): number | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+  const raw = record.total_pages ?? record.totalPages;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+function envelopeCount(payload: unknown): number | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+  const raw = record.count ?? record.total;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+async function tsGetAllStaffPages(
+  path: string,
+  token: string,
+  maxPages: number,
+): Promise<StaffPagesResult> {
+  const rows: Array<Record<string, unknown>> = [];
+  const sep = path.includes("?") ? "&" : "?";
+  for (let page = 1; page <= maxPages; page++) {
+    const payload = await tsGetStaff(`${path}${sep}per_page=100&page=${page}`, token);
+    if (payload === null) return { ok: false, rows, complete: false };
+    const result = (payload as { result?: unknown } | null)?.result;
+    if (!Array.isArray(result)) return { ok: false, rows, complete: false };
+    const batch = result as Array<Record<string, unknown>>;
+    rows.push(...batch);
+
+    const totalPages = envelopeTotalPages(payload);
+    if (totalPages !== null) {
+      if (page >= totalPages) return { ok: true, rows, complete: true };
+      if (batch.length === 0) return { ok: true, rows, complete: false };
+      continue;
+    }
+    const count = envelopeCount(payload);
+    if (count !== null) {
+      if (rows.length >= count) return { ok: true, rows, complete: true };
+      if (batch.length === 0) return { ok: true, rows, complete: false };
+      continue;
+    }
+    if (batch.length < 100) return { ok: true, rows, complete: true };
+  }
+  return { ok: true, rows, complete: false };
+}
+
 export async function handleSyncTeamMembers(
   req: Request,
   env: Env,
@@ -434,8 +497,8 @@ export async function handleSyncTeamMembers(
     let callerPersonId: string | null = null;
     if (!isServiceCaller) {
       const caller = await resolveCaller(effectiveToken);
-      if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
-      callerPersonId = caller.personId;
+      if (!caller.ok) return callerFailureResponse(caller);
+      callerPersonId = caller.person.personId;
       const roleRow = await db
         .prepare("SELECT is_org_admin, is_coordinator FROM app_roles WHERE topscore_person_id = ?")
         .bind(callerPersonId)
@@ -451,22 +514,24 @@ export async function handleSyncTeamMembers(
       HARD_MAX_EVENTS,
     );
 
-    const eventsPayload = await tsGetStaff(
-      `/api/events?start=current&per_page=100&fields%5B%5D=Divisions`,
+    const eventsFetch = await tsGetAllStaffPages(
+      `/api/events?start=current&fields%5B%5D=Divisions`,
       effectiveToken,
+      5,
     );
-    if (eventsPayload === null) {
+    if (!eventsFetch.ok) {
       // Never treat an upstream failure as "zero events": that would look like
       // a successful empty sync and could later drive pruning.
       return jsonResponse({ error: "TopScore events lookup failed; nothing was changed" }, 502);
     }
-    const eventsResult = (eventsPayload as { result?: unknown } | null)?.result;
-    const events = Array.isArray(eventsResult) ? (eventsResult as Array<Record<string, unknown>>) : [];
-    const eventIds = events
+    const events = eventsFetch.rows;
+    const allEventIds = events
       .map((event) => event?.id)
       .filter((id): id is string | number => id !== undefined && id !== null)
-      .slice(0, maxEvents)
       .map(String);
+    let scanComplete =
+      eventsFetch.complete && events.length <= maxEvents && allEventIds.length === events.length;
+    const eventIds = allEventIds.slice(0, maxEvents);
 
     let registrations = 0;
     let teamRows = 0;
@@ -476,23 +541,19 @@ export async function handleSyncTeamMembers(
     const registrationsByEvent = new Map<string, Array<Record<string, unknown>>>();
 
     for (const eventId of eventIds) {
-      const rows: Array<Record<string, unknown>> = [];
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const payload = await tsGetStaff(
-          `/api/registrations?event_id=${encodeURIComponent(eventId)}&per_page=100&page=${page}`,
-          effectiveToken,
+      const registrationsFetch = await tsGetAllStaffPages(
+        `/api/registrations?event_id=${encodeURIComponent(eventId)}`,
+        effectiveToken,
+        MAX_PAGES,
+      );
+      if (!registrationsFetch.ok) {
+        return jsonResponse(
+          { error: "TopScore registrations lookup failed; nothing was changed" },
+          502,
         );
-        if (payload === null) {
-          return jsonResponse(
-            { error: "TopScore registrations lookup failed; nothing was changed" },
-            502,
-          );
-        }
-        const result = (payload as { result?: unknown } | null)?.result;
-        const batch = Array.isArray(result) ? (result as Array<Record<string, unknown>>) : [];
-        rows.push(...batch);
-        if (batch.length < 100) break;
       }
+      if (!registrationsFetch.complete) scanComplete = false;
+      const rows = registrationsFetch.rows;
       registrationsByEvent.set(eventId, rows);
       registrations += rows.length;
 
@@ -567,9 +628,18 @@ export async function handleSyncTeamMembers(
         const memberStatements = [...unique.values()].map((m) =>
           db
             .prepare(
-              `INSERT INTO team_members (id, team_id, topscore_person_id, role, joined_at)
-               VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT(team_id, topscore_person_id) DO UPDATE SET role = excluded.role`,
+              scanComplete
+                ? `INSERT INTO team_members (id, team_id, topscore_person_id, role, joined_at)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(team_id, topscore_person_id) DO UPDATE SET
+                     role = CASE
+                       WHEN team_members.role IN ('captain', 'coach', 'assistant_coach', 'admin')
+                         THEN team_members.role
+                       ELSE excluded.role
+                     END`
+                : `INSERT INTO team_members (id, team_id, topscore_person_id, role, joined_at)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(team_id, topscore_person_id) DO NOTHING`,
             )
             .bind(crypto.randomUUID(), m.team_id, m.topscore_person_id, m.role, nowIso),
         );
@@ -578,26 +648,34 @@ export async function handleSyncTeamMembers(
       }
 
       // Prune members of the synced teams who are no longer registered. Only
-      // reached after every upstream page succeeded, so transient TopScore
-      // failures can never remove valid memberships.
-      const syncedTeamIds = [...teamIdByTopscoreId.values()];
-      for (const chunk of inputChunks(syncedTeamIds, 60)) {
-        const placeholders = chunk.map(() => "?").join(", ");
-        const { results: existing } = await db
-          .prepare(
-            `SELECT id, team_id, topscore_person_id FROM team_members WHERE team_id IN (${placeholders})`,
-          )
-          .bind(...chunk)
-          .all<{ id: string; team_id: string; topscore_person_id: string }>();
-        const staleIds = (existing ?? [])
-          .filter((row) => !unique.has(`${row.team_id}:${row.topscore_person_id}`))
-          .map((row) => String(row.id));
-        if (staleIds.length > 0) {
-          await runStatements(
-            db,
-            staleIds.map((id) => db.prepare("DELETE FROM team_members WHERE id = ?").bind(id)),
-          );
-          membersRemoved += staleIds.length;
+      // reached after every event and upstream page was scanned completely, and
+      // role-sync-managed memberships are left for runRoleSync to prune.
+      if (scanComplete) {
+        const syncedTeamIds = [...teamIdByTopscoreId.values()];
+        for (const chunk of inputChunks(syncedTeamIds, 60)) {
+          const placeholders = chunk.map(() => "?").join(", ");
+          const { results: existing } = await db
+            .prepare(
+              `SELECT id, team_id, topscore_person_id, role FROM team_members WHERE team_id IN (${placeholders})`,
+            )
+            .bind(...chunk)
+            .all<{
+              id: string;
+              team_id: string;
+              topscore_person_id: string;
+              role: string | null;
+            }>();
+          const staleIds = (existing ?? [])
+            .filter((row) => !unique.has(`${row.team_id}:${row.topscore_person_id}`))
+            .filter((row) => !MANAGED_MEMBER_ROLES.has(normalizeTeamRole(row.role)))
+            .map((row) => String(row.id));
+          if (staleIds.length > 0) {
+            await runStatements(
+              db,
+              staleIds.map((id) => db.prepare("DELETE FROM team_members WHERE id = ?").bind(id)),
+            );
+            membersRemoved += staleIds.length;
+          }
         }
       }
     }
@@ -608,6 +686,7 @@ export async function handleSyncTeamMembers(
       teams: teamRows,
       members: memberRows,
       membersRemoved,
+      partial: !scanComplete,
       service: isServiceCaller,
       callerPersonId,
     });

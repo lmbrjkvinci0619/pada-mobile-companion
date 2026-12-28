@@ -137,6 +137,64 @@ describe("pada-pages route", () => {
     expect(Date.parse(row!.fresh_until)).toBeGreaterThan(now);
   });
 
+  it("returns an error when a stale negative snapshot fails to refresh", async () => {
+    const { db } = createTestD1();
+    const now = Date.now();
+    await db
+      .prepare(
+        `INSERT INTO pada_org_pages
+          (page_key, url, title, content_html, extracted_text, fetched_at, fresh_until, stale_until, etag, last_error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+      )
+      .bind(
+        "event:summer-league",
+        "https://pada.org/e/summer-league",
+        "",
+        "",
+        "",
+        new Date(now - 120_000).toISOString(),
+        new Date(now - 60_000).toISOString(),
+        new Date(now + 60_000).toISOString(),
+      )
+      .run();
+    mockFetch(() => jsonBody({ error: "upstream down" }, 503));
+
+    const res = await handlePadaPages(
+      req({ kind: "event", slug: "summer-league" }),
+      envWith(db),
+      testContext(),
+    );
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toBeTruthy();
+    expect(body.missing).toBeUndefined();
+  });
+
+  it("sets stale_until to fetched_at plus fresh and stale windows", async () => {
+    const { db } = createTestD1();
+    mockFetch(
+      () =>
+        new Response(PAGE_HTML, {
+          status: 200,
+          headers: { "Content-Type": "text/html", ETag: '"v1"' },
+        }),
+    );
+    const before = Date.now();
+    const res = await handlePadaPages(
+      req({ kind: "page", slug: "about" }),
+      envWith(db),
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    const row = await db
+      .prepare("SELECT fetched_at, fresh_until, stale_until FROM pada_org_pages WHERE page_key = 'page:about'")
+      .first<{ fetched_at: string; fresh_until: string; stale_until: string }>();
+    const fetched = Date.parse(row!.fetched_at);
+    expect(fetched).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(row!.fresh_until) - fetched).toBe(7 * 86_400_000);
+    expect(Date.parse(row!.stale_until) - fetched).toBe(37 * 86_400_000);
+  });
+
   it("returns upstream errors from a fresh negative cache miss as JSON errors", async () => {
     const { db } = createTestD1();
     mockFetch(() => jsonBody({ error: "nope" }, 503));

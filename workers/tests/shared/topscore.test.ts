@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setRuntimeForTests } from "../../src/shared/runtime.ts";
 import {
   bodyContainsLiveWindowGame,
   cacheKeyFor,
   canonicalParamsHash,
   isLiveWindowGame,
+  resolveCaller,
   resolveResource,
+  startMsOfRow,
   TTL,
 } from "../../src/shared/topscore.ts";
+import { jsonBody, mockFetch } from "../helpers/d1.ts";
 
 describe("topscore resource allowlist", () => {
   it("rejects internal-only resources", () => {
@@ -74,6 +78,43 @@ describe("topscore resource allowlist", () => {
   });
 });
 
+describe("resolveCaller upstream status mapping", () => {
+  beforeEach(() => {
+    setRuntimeForTests({ topscoreBaseUrl: "https://ts.test" });
+  });
+
+  it("maps only upstream auth failures to an invalid token and keeps outages retryable", async () => {
+    const cases: Array<[number, number]> = [
+      [401, 401],
+      [403, 401],
+      [419, 401],
+      [429, 503],
+      [500, 502],
+      [503, 502],
+    ];
+    for (const [upstream, expected] of cases) {
+      mockFetch(() => jsonBody({ error: "upstream" }, upstream));
+      const result = await resolveCaller("tok");
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.status).toBe(expected);
+      expect(result.message).not.toBe("");
+    }
+
+    mockFetch(() => {
+      throw new Error("network down");
+    });
+    const network = await resolveCaller("tok");
+    expect(network.ok).toBe(false);
+    if (!network.ok) expect(network.status).toBe(504);
+
+    mockFetch(() => jsonBody({ result: { first_name: "No Id" } }));
+    const malformed = await resolveCaller("tok");
+    expect(malformed.ok).toBe(false);
+    if (!malformed.ok) expect(malformed.status).toBe(502);
+  });
+});
+
 describe("live-window game detection", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
 
@@ -97,5 +138,16 @@ describe("live-window game detection", () => {
     };
     expect(bodyContainsLiveWindowGame(body, now)).toBe(true);
     expect(bodyContainsLiveWindowGame({ result: [{ id: 1, status: "completed" }] }, now)).toBe(false);
+  });
+
+  it("parses timestamps without an explicit offset as UTC", () => {
+    expect(startMsOfRow({ start_date: "2026-12-23 10:00:00" })).toBe(
+      Date.parse("2026-12-23T10:00:00Z"),
+    );
+    expect(startMsOfRow({ start_date: "2026-12-23" })).toBe(Date.parse("2026-12-23T00:00:00Z"));
+    expect(startMsOfRow({ start_date: "2026-12-23T10:00:00+02:00" })).toBe(
+      Date.parse("2026-12-23T08:00:00Z"),
+    );
+    expect(startMsOfRow({ start_date: "not-a-date" })).toBeNull();
   });
 });

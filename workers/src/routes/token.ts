@@ -12,8 +12,7 @@ import { corsHeaders, isRecord, jsonResponse, optionsResponse, timingSafeEqual }
 import {
   clientIp,
   d1RateLimitHit,
-  d1RateLimitIncrement,
-  d1RateLimitPeek,
+  d1RateLimitRelease,
   d1RateLimitReset,
   readJsonBody,
   readTextCapped,
@@ -51,26 +50,6 @@ function retryAfterFor(resetAt: number, nowMs: number): number {
   return Math.max(1, Math.ceil((resetAt - nowMs) / 1000));
 }
 
-/** Reads the current window without incrementing; fail-open on storage errors. */
-async function peekLimit(
-  db: D1Database | undefined,
-  key: string,
-  max: number,
-  nowMs: number,
-): Promise<LimitDecision> {
-  if (!db || typeof db.prepare !== "function") return { allowed: true, retryAfter: 0 };
-  try {
-    const snap = await d1RateLimitPeek(db, key, nowMs);
-    if (snap && snap.count >= max) {
-      return { allowed: false, retryAfter: retryAfterFor(snap.resetAt, nowMs) };
-    }
-    return { allowed: true, retryAfter: 0 };
-  } catch (err) {
-    console.error("topscore-token rate limit peek failed:", err instanceof Error ? err.message : String(err));
-    return { allowed: true, retryAfter: 0 };
-  }
-}
-
 /** Increments and checks a window; fail-open on storage errors. */
 async function hitLimit(
   db: D1Database | undefined,
@@ -92,16 +71,12 @@ async function hitLimit(
   }
 }
 
-async function recordFailure(
-  db: D1Database | undefined,
-  key: string,
-  windowMs: number,
-): Promise<void> {
+async function releaseBucket(db: D1Database | undefined, key: string, nowMs: number): Promise<void> {
   if (!db || typeof db.prepare !== "function") return;
   try {
-    await d1RateLimitIncrement(db, key, windowMs);
+    await d1RateLimitRelease(db, key, nowMs);
   } catch (err) {
-    console.error("topscore-token rate limit increment failed:", err instanceof Error ? err.message : String(err));
+    console.error("topscore-token rate limit release failed:", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -232,11 +207,26 @@ export async function handleTopScoreToken(
     }
 
     accountBucketKey = `account:${username.toLowerCase()}`;
-    const account = await peekLimit(db, accountBucketKey, PASSWORD_MAX_PER_ACCOUNT, nowMs);
+    const account = await hitLimit(
+      db,
+      accountBucketKey,
+      PASSWORD_MAX_PER_ACCOUNT,
+      PASSWORD_WINDOW_MS,
+      nowMs,
+    );
     if (!account.allowed) return tooManyRequests(account.retryAfter);
     clientBucketKey = `token-password:${clientId}`;
-    const client = await peekLimit(db, clientBucketKey, PASSWORD_MAX_PER_CLIENT, nowMs);
-    if (!client.allowed) return tooManyRequests(client.retryAfter);
+    const client = await hitLimit(
+      db,
+      clientBucketKey,
+      PASSWORD_MAX_PER_CLIENT,
+      PASSWORD_WINDOW_MS,
+      nowMs,
+    );
+    if (!client.allowed) {
+      await releaseBucket(db, accountBucketKey, nowMs);
+      return tooManyRequests(client.retryAfter);
+    }
 
     params.set("username", username);
     params.set("password", password);
@@ -258,37 +248,49 @@ export async function handleTopScoreToken(
     return noStoreResponse({ error: "Unsupported grant_type" }, 400);
   }
 
-  let upstream: Response;
+  let passwordOutcome: "neutral" | "success" | "rejected" = "neutral";
   try {
-    upstream = await requestTopScoreToken(params);
-  } catch (err) {
-    console.error("topscore-token: upstream request failed:", err instanceof Error ? err.message : err);
-    return noStoreResponse({ error: "Token service unavailable" }, 502);
-  }
-
-  const textResult = await readTextCapped(upstream, MAX_OAUTH_RESPONSE_BYTES);
-  if (!textResult.ok) {
-    return noStoreResponse({ error: "Invalid response from identity provider" }, 502);
-  }
-  let data: unknown = {};
-  if (textResult.text.length > 0) {
+    let upstream: Response;
     try {
-      data = JSON.parse(textResult.text);
-    } catch {
+      upstream = await requestTopScoreToken(params);
+    } catch (err) {
+      console.error("topscore-token: upstream request failed:", err instanceof Error ? err.message : err);
+      return noStoreResponse({ error: "Token service unavailable" }, 502);
+    }
+
+    const textResult = await readTextCapped(upstream, MAX_OAUTH_RESPONSE_BYTES);
+    if (!textResult.ok) {
       return noStoreResponse({ error: "Invalid response from identity provider" }, 502);
     }
-  }
+    let data: unknown = {};
+    if (textResult.text.length > 0) {
+      try {
+        data = JSON.parse(textResult.text);
+      } catch {
+        return noStoreResponse({ error: "Invalid response from identity provider" }, 502);
+      }
+    }
 
-  if (accountBucketKey && clientBucketKey) {
-    if (upstream.status === 400 || upstream.status === 401) {
-      await recordFailure(db, accountBucketKey, PASSWORD_WINDOW_MS);
-      await recordFailure(db, clientBucketKey, PASSWORD_WINDOW_MS);
-    } else if (upstream.ok) {
-      await clearBucket(db, accountBucketKey);
+    if (accountBucketKey && clientBucketKey) {
+      if (upstream.status === 400 || upstream.status === 401) {
+        passwordOutcome = "rejected";
+      } else if (upstream.ok) {
+        passwordOutcome = "success";
+      }
+    }
+
+    return noStoreResponse(whitelistOAuthResponse(data), upstream.status);
+  } finally {
+    if (accountBucketKey && clientBucketKey) {
+      if (passwordOutcome === "success") {
+        await clearBucket(db, accountBucketKey);
+        await releaseBucket(db, clientBucketKey, nowMs);
+      } else if (passwordOutcome === "neutral") {
+        await releaseBucket(db, accountBucketKey, nowMs);
+        await releaseBucket(db, clientBucketKey, nowMs);
+      }
     }
   }
-
-  return noStoreResponse(whitelistOAuthResponse(data), upstream.status);
 }
 
 export { jsonResponse };

@@ -99,6 +99,28 @@ describe("seedHomeBootstrap", () => {
     expect(client.getQueryData(queryKeys.announcements.all("u1"))).toBeUndefined();
     expect(client.getQueryData(queryKeys.teams.byPerson("u1", false))).toBeUndefined();
   });
+
+  it("skips partial sections and null games instead of seeding empty data", () => {
+    const client = makeClient();
+    seedHomeBootstrap(client, "u1", {
+      ...payload,
+      games: null,
+      partialErrors: ["events", "games"],
+    });
+
+    expect(client.getQueryData(queryKeys.announcements.all("u1"))).toEqual(payload.announcements!.data);
+    expect(client.getQueryData(queryKeys.teams.byPerson("u1", false))).toEqual(payload.teams!.data);
+    expect(client.getQueryData(queryKeys.events.listFiltered(payload.eventsParams))).toBeUndefined();
+    expect(
+      client.getQueryData(queryKeys.events.personGames("u1", RANGE.from, RANGE.to)),
+    ).toBeUndefined();
+
+    const nullGamesClient = makeClient();
+    seedHomeBootstrap(nullGamesClient, "u1", { ...payload, games: null });
+    expect(
+      nullGamesClient.getQueryData(queryKeys.events.personGames("u1", RANGE.from, RANGE.to)),
+    ).toBeUndefined();
+  });
 });
 
 describe("useHomeBootstrap", () => {

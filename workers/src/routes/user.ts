@@ -5,25 +5,16 @@ import type { Env, ExecutionContext } from "../types.ts";
 import { isRecord, jsonResponse, optionsResponse } from "../shared/cors.ts";
 import { enforceRateLimit, readJsonBody } from "../shared/http.ts";
 import { configureRuntime } from "../shared/runtime.ts";
-import { tsFetch } from "../shared/topscore.ts";
+import { callerFailureResponse, resolveCaller } from "../shared/topscore.ts";
 
 const EXPO_TOKEN_PATTERN = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_\-]+\]$/;
 
 async function verifyTokenOwnership(
   token: string,
 ): Promise<{ ok: true; personId: string } | { ok: false; response: Response }> {
-  const res = await tsFetch("/api/persons/me", { token });
-  if (res.status !== 200) {
-    return { ok: false, response: jsonResponse({ error: "Invalid TopScore token" }, 401) };
-  }
-  const result = (res.body as { result?: unknown } | null)?.result;
-  const raw = Array.isArray(result) ? result[0] : result;
-  const person = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-  const rawId = person?.person_id ?? person?.id;
-  if (rawId === undefined || rawId === null || rawId === "") {
-    return { ok: false, response: jsonResponse({ error: "Invalid TopScore response" }, 502) };
-  }
-  return { ok: true, personId: String(rawId) };
+  const resolved = await resolveCaller(token);
+  if (!resolved.ok) return { ok: false, response: callerFailureResponse(resolved) };
+  return { ok: true, personId: resolved.person.personId };
 }
 
 export async function handleRegisterPushToken(

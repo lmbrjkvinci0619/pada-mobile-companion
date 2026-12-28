@@ -274,6 +274,71 @@ describe("topscore-token broker", () => {
     expect(afterReset?.status).toBe(400);
   });
 
+  it("atomically caps concurrent password attempts per account", async () => {
+    let upstreamCalls = 0;
+    mockFetch(async () => {
+      upstreamCalls++;
+      return jsonBody({ error: "invalid_grant" }, 400);
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: 15 }, (_, i) =>
+        handleTopScoreToken(
+          req(
+            { grant_type: "password", username: "race@example.com", password: "bad" },
+            { "cf-connecting-ip": `10.9.1.${i}` },
+          ),
+          env(db),
+          testContext(),
+        ),
+      ),
+    );
+    const statuses = responses.map((response) => response.status);
+    expect(upstreamCalls).toBe(10);
+    expect(statuses.filter((status) => status === 400)).toHaveLength(10);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+  });
+
+  it("releases rate-limit increments on neutral outcomes and successful logins", async () => {
+    mockFetch(async () => jsonBody({ error: "upstream unavailable" }, 503));
+    for (let i = 0; i < 35; i++) {
+      const res = await handleTopScoreToken(
+        req(
+          { grant_type: "password", username: "neutral@example.com", password: "pw" },
+          { "cf-connecting-ip": "203.0.113.70" },
+        ),
+        env(db),
+        testContext(),
+      );
+      expect(res.status).toBe(503);
+    }
+    const afterNeutral = await db
+      .prepare(
+        "SELECT bucket_key, count FROM rate_limits WHERE bucket_key IN ('account:neutral@example.com', 'token-password:203.0.113.70')",
+      )
+      .all<{ bucket_key: string; count: number }>();
+    expect(afterNeutral.results.every((row) => row.count === 0)).toBe(true);
+
+    mockFetch(async () => jsonBody({ access_token: "fresh" }));
+    for (let i = 0; i < 35; i++) {
+      const res = await handleTopScoreToken(
+        req(
+          { grant_type: "password", username: "success@example.com", password: "pw" },
+          { "cf-connecting-ip": "203.0.113.71" },
+        ),
+        env(db),
+        testContext(),
+      );
+      expect(res.status).toBe(200);
+    }
+    const afterSuccess = await db
+      .prepare(
+        "SELECT bucket_key, count FROM rate_limits WHERE bucket_key IN ('account:success@example.com', 'token-password:203.0.113.71')",
+      )
+      .all<{ bucket_key: string; count: number }>();
+    expect(afterSuccess.results.every((row) => row.count === 0)).toBe(true);
+  });
+
   it("limits refresh-token calls per client IP across environments", async () => {
     mockFetch(async () => jsonBody({ access_token: "at" }));
     let last: Response | null = null;

@@ -14,6 +14,7 @@ import { configureRuntime } from "../shared/runtime.ts";
 import {
   bodyContainsLiveWindowGame,
   cacheKeyFor,
+  callerFailureResponse,
   canonicalParamsHash,
   getAppToken,
   hashToken,
@@ -83,10 +84,10 @@ export async function handleTopScoreCache(
     if (resolved.params.person_id === "me") {
       if (!callerToken) return jsonResponse({ error: "Missing topscoreToken" }, 401);
       const caller = await resolveCaller(callerToken);
-      if (!caller) return jsonResponse({ error: "Invalid TopScore token" }, 401);
+      if (!caller.ok) return callerFailureResponse(caller);
       const rebuilt = resolveResource(body.resource, {
         ...(isRecord(body.params) ? body.params : {}),
-        person_id: caller.personId,
+        person_id: caller.person.personId,
       });
       if ("error" in rebuilt) return jsonResponse({ error: rebuilt.error }, 400);
       resolved = rebuilt;

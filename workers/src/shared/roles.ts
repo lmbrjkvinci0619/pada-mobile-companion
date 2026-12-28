@@ -25,7 +25,7 @@ export const TEAM_ROLE_PROBES: Array<{ filter: string; stored: string }> = [
   { filter: "assistant coach", stored: "assistant_coach" },
   { filter: "admin", stored: "admin" },
 ];
-const MANAGED_MEMBER_ROLES = new Set(TEAM_ROLE_PROBES.map((r) => r.stored));
+export const MANAGED_MEMBER_ROLES = new Set(TEAM_ROLE_PROBES.map((r) => r.stored));
 const ROLE_PRIORITY: Record<string, number> = { captain: 0, admin: 1, coach: 2, assistant_coach: 3 };
 const COORDINATOR_PROBE = "coordinator";
 const ADMIN_PROBE = "admin";
@@ -79,17 +79,56 @@ function rowsOf(res: TsResult): Array<Record<string, unknown>> {
   return Array.isArray(result) ? (result as Array<Record<string, unknown>>) : [];
 }
 
-async function fetchAllPages(path: string, token: string): Promise<{ ok: boolean; rows: Array<Record<string, unknown>> }> {
+const PAGE_SIZE = 100;
+
+function envelopeTotalPages(body: Record<string, unknown> | null): number | null {
+  if (!body) return null;
+  const raw = body.total_pages ?? body.totalPages;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+function envelopeCount(body: Record<string, unknown> | null): number | null {
+  if (!body) return null;
+  const raw = body.count ?? body.total;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+interface PagesResult {
+  ok: boolean;
+  rows: Array<Record<string, unknown>>;
+  complete: boolean;
+}
+
+async function fetchAllPages(path: string, token: string): Promise<PagesResult> {
   const rows: Array<Record<string, unknown>> = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const sep = path.includes("?") ? "&" : "?";
-    const res = await tsGet(`${path}${sep}per_page=100&page=${page}`, token);
-    if (res.status !== 200) return { ok: false, rows };
-    const batch = rowsOf(res);
+    const res = await tsGet(`${path}${sep}per_page=${PAGE_SIZE}&page=${page}`, token);
+    if (res.status !== 200) return { ok: false, rows, complete: false };
+    const result = res.body?.result;
+    if (!Array.isArray(result)) return { ok: false, rows, complete: false };
+    const batch = result as Array<Record<string, unknown>>;
     rows.push(...batch);
-    if (batch.length < 100) return { ok: true, rows };
+
+    const totalPages = envelopeTotalPages(res.body);
+    if (totalPages !== null) {
+      if (page >= totalPages) return { ok: true, rows, complete: true };
+      if (batch.length === 0) return { ok: true, rows, complete: false };
+      continue;
+    }
+    const count = envelopeCount(res.body);
+    if (count !== null) {
+      if (rows.length >= count) return { ok: true, rows, complete: true };
+      if (batch.length === 0) return { ok: true, rows, complete: false };
+      continue;
+    }
+    if (batch.length < PAGE_SIZE) return { ok: true, rows, complete: true };
   }
-  return { ok: true, rows };
+  return { ok: true, rows, complete: false };
 }
 
 export interface RoleSyncResult {
@@ -150,8 +189,8 @@ export async function runRoleSync(
 
   const results = await mapLimit(allTasks, MAX_CONCURRENCY, (task) => task.run());
 
-  const base = results[0] as { ok: boolean; rows: Array<Record<string, unknown>> };
-  if (!base.ok) {
+  const base = results[0] as PagesResult;
+  if (!base.ok || !base.complete) {
     throw new Error("TopScore teams lookup failed; nothing was changed");
   }
 
@@ -169,10 +208,16 @@ export async function runRoleSync(
   const roleTeamIds: Record<string, Set<string>> = {};
   for (let i = 0; i < probeTasks.length; i++) {
     const { stored } = probeTasks[i];
-    const res = results[1 + i] as { ok: boolean; rows: Array<Record<string, unknown>> };
-    if (!res.ok) {
+    const res = results[1 + i] as PagesResult;
+    if (!res.ok || !res.complete) {
       probesOk = false;
-      roleTeamIds[stored] = new Set();
+      roleTeamIds[stored] = res.ok
+        ? new Set(
+            res.rows
+              .map((row) => (row.id === undefined || row.id === null ? null : String(row.id)))
+              .filter((id): id is string => id !== null),
+          )
+        : new Set();
       continue;
     }
     roleTeamIds[stored] = new Set(
@@ -236,7 +281,9 @@ export async function runRoleSync(
   }
 
   let membersUpserted = 0;
-  if (desired.size > 0) {
+  // A failed or truncated probe set can omit a caller's role on a team; never
+  // apply role changes until every probe completed.
+  if (probesOk && desired.size > 0) {
     const nowIso = new Date().toISOString();
     const rows = [...desired.entries()].map(([team_id, role]) => ({ team_id, role }));
     const statements = rows.map((row) =>
@@ -321,7 +368,10 @@ export async function runRoleSync(
     appRolesAction = "refreshed";
   }
 
-  const manualRow = existingRole && source !== "api-seed";
+  const persistedRole = await db
+    .prepare("SELECT is_org_admin, is_coordinator FROM app_roles WHERE topscore_person_id = ?")
+    .bind(personId)
+    .first<{ is_org_admin: number; is_coordinator: number }>();
   return {
     ok: true,
     probesOk,
@@ -332,7 +382,7 @@ export async function runRoleSync(
     adminTeams: adminCount,
     registrationsProbe,
     appRolesAction,
-    isCoordinator: manualRow ? existingRole?.is_coordinator === 1 : wantCoordinator,
-    isOrgAdmin: manualRow ? existingRole?.is_org_admin === 1 : wantOrgAdmin,
+    isCoordinator: persistedRole?.is_coordinator === 1,
+    isOrgAdmin: persistedRole?.is_org_admin === 1,
   };
 }

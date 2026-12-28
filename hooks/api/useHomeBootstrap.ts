@@ -25,7 +25,7 @@ export interface HomeBootstrapPayload {
   announcements: { data: Announcement[]; pagination?: Record<string, unknown> } | null;
   teams: { data: Team[]; pagination?: Record<string, unknown> } | null;
   events: { data: Event[]; pagination?: Record<string, unknown> } | null;
-  games: Event[];
+  games: Event[] | null;
   nextGame: Event | null;
   upcomingGames: Event[];
   recentGames: Event[];
@@ -44,16 +44,17 @@ export function seedHomeBootstrap(
   payload: HomeBootstrapPayload,
 ): void {
   if (!userId || payload.personId !== userId) return;
-  if (payload.announcements && Array.isArray(payload.announcements.data)) {
+  const partial = new Set(payload.partialErrors ?? []);
+  if (!partial.has("announcements") && payload.announcements && Array.isArray(payload.announcements.data)) {
     queryClient.setQueryData(queryKeys.announcements.all(userId), payload.announcements.data);
   }
-  if (payload.events && Array.isArray(payload.events.data)) {
+  if (!partial.has("events") && payload.events && Array.isArray(payload.events.data)) {
     queryClient.setQueryData(queryKeys.events.listFiltered(payload.eventsParams), payload.events.data);
   }
-  if (payload.teams && Array.isArray(payload.teams.data)) {
+  if (!partial.has("teams") && payload.teams && Array.isArray(payload.teams.data)) {
     queryClient.setQueryData(queryKeys.teams.byPerson(userId, false), payload.teams.data);
   }
-  if (Array.isArray(payload.games) && payload.range) {
+  if (!partial.has("games") && Array.isArray(payload.games) && payload.range) {
     queryClient.setQueryData(
       queryKeys.events.personGames(payload.personId, payload.range.from, payload.range.to),
       payload.games,

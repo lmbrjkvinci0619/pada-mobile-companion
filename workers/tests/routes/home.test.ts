@@ -164,6 +164,96 @@ describe("home-bootstrap route", () => {
     expect(rows?.n).toBe(0);
   });
 
+  it("maps upstream outages to retryable statuses instead of invalid token", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db);
+    mockFetch(async () => jsonBody({ error: "down" }, 500));
+    const outage = await handleHomeBootstrap(
+      req({ topscoreToken: "user-token" }),
+      env,
+      testContext(),
+    );
+    expect(outage.status).toBe(502);
+    expect((await outage.json()).error).not.toBe("Invalid TopScore token");
+
+    mockFetch(async () => jsonBody({ error: "slow down" }, 429));
+    const limited = await handleHomeBootstrap(
+      req({ topscoreToken: "user-token" }),
+      env,
+      testContext(),
+    );
+    expect(limited.status).toBe(503);
+
+    mockFetch(async () => {
+      throw new Error("network down");
+    });
+    const network = await handleHomeBootstrap(
+      req({ topscoreToken: "user-token" }),
+      env,
+      testContext(),
+    );
+    expect(network.status).toBe(504);
+  });
+
+  it("reports incomplete game fetches as partial and does not cache them", async () => {
+    resetAppTokenForTests();
+    const { db } = createTestD1();
+    const env = envWith(db);
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (url === "https://ts.test/oauth") return jsonBody({ access_token: "x.e30.y" });
+      if (parsed.pathname === "/api/persons/me") return jsonBody({ result: { person_id: 42 } });
+      if (parsed.pathname === "/api/events") return jsonBody({ result: [], count: 0 });
+      if (parsed.pathname === "/api/teams") return jsonBody({ result: [], count: 0 });
+      if (parsed.pathname === "/api/games") return jsonBody({ error: "down" }, 503);
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleHomeBootstrap(
+      req({ topscoreToken: "user-token" }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.games).toBeNull();
+    expect(body.partialErrors).toEqual(["games"]);
+    const row = await db
+      .prepare("SELECT COUNT(*) AS n FROM topscore_cache WHERE cache_key LIKE 'home.bootstrap:%'")
+      .first<{ n: number }>();
+    expect(row?.n).toBe(0);
+  });
+
+  it("sets stale_until to fetched_at plus fresh and stale windows", async () => {
+    resetAppTokenForTests();
+    const { db } = createTestD1();
+    const env = envWith(db);
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (url === "https://ts.test/oauth") return jsonBody({ access_token: "x.e30.y" });
+      if (parsed.pathname === "/api/persons/me") return jsonBody({ result: { person_id: 42 } });
+      if (parsed.pathname === "/api/events") return jsonBody({ result: [], count: 0 });
+      if (parsed.pathname === "/api/teams") return jsonBody({ result: [], count: 0 });
+      if (parsed.pathname === "/api/games") return jsonBody({ result: [], count: 0 });
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleHomeBootstrap(
+      req({ topscoreToken: "user-token" }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    const row = await db
+      .prepare(
+        "SELECT fetched_at, fresh_until, stale_until FROM topscore_cache WHERE cache_key LIKE 'home.bootstrap:%'",
+      )
+      .first<{ fetched_at: string; fresh_until: string; stale_until: string }>();
+    const fetched = Date.parse(row!.fetched_at);
+    expect(Date.parse(row!.fresh_until) - fetched).toBe(45_000);
+    expect(Date.parse(row!.stale_until) - fetched).toBe(45_000 + 10 * 60_000);
+  });
+
   it("validates the token and range", async () => {
     const { db } = createTestD1();
     const env = envWith(db);

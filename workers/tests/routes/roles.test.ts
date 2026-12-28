@@ -142,6 +142,84 @@ describe("roles — me-bootstrap and capabilities", () => {
     expect(invalid.status).toBe(401);
   });
 
+  it("fails closed when the base team list is incomplete", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db);
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/api/persons/me") return jsonBody({ result: { person_id: 42 } });
+      if (parsed.pathname === "/api/teams" && !parsed.searchParams.get("registration_role")) {
+        if (parsed.searchParams.get("page") === "1") {
+          return jsonBody({ result: [{ id: 77, name: "Fireflies" }], count: 200 });
+        }
+        return jsonBody({ result: [], count: 200 });
+      }
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleSyncMyRoles(
+      req("sync-my-roles", { topscoreToken: "tok" }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: "TopScore teams lookup failed; nothing was changed",
+    });
+  });
+
+  it("returns persisted roles and leaves managed memberships intact when a probe fails", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db);
+    await db
+      .prepare(
+        "INSERT INTO app_roles (topscore_person_id, is_org_admin, is_coordinator, source) VALUES ('42', 1, 1, 'api-seed')",
+      )
+      .run();
+    await db
+      .prepare("INSERT INTO teams (id, topscore_id, name) VALUES ('t1', '77', 'Fireflies')")
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO team_members (id, team_id, topscore_person_id, role) VALUES ('m1', 't1', '42', 'captain')",
+      )
+      .run();
+
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/api/persons/me") return jsonBody({ result: { person_id: 42 } });
+      if (parsed.pathname === "/api/teams") {
+        if (parsed.searchParams.get("registration_role") === "admin") {
+          return jsonBody({ error: "down" }, 503);
+        }
+        if (!parsed.searchParams.get("registration_role")) {
+          return jsonBody({ result: [{ id: 77, name: "Fireflies" }] });
+        }
+        return jsonBody({ result: [] });
+      }
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleSyncMyRoles(
+      req("sync-my-roles", { topscoreToken: "tok" }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      probesOk: false,
+      is_coordinator: true,
+      is_org_admin: true,
+      appRolesAction: "skipped-probe-failure",
+      teamMembersRemoved: 0,
+    });
+    const members = await db
+      .prepare("SELECT id, role FROM team_members WHERE topscore_person_id = '42'")
+      .all<{ id: string; role: string }>();
+    expect(members.results).toEqual([{ id: "m1", role: "captain" }]);
+  });
+
   it("sync-my-roles records failures in role_sync_state and clears them on success", async () => {
     const { db } = createTestD1();
     const env = envWith(db);
@@ -326,6 +404,110 @@ describe("sync-team-members", () => {
     expect(members.results).toEqual([
       { id: "m-keep", team_id: "t1", topscore_person_id: "42", role: "captain" },
       { id: "m-other", team_id: "t2", topscore_person_id: "55", role: "player" },
+    ]);
+  });
+
+  it("does not prune and reports partial when event pagination is incomplete", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db);
+    await db
+      .prepare("INSERT INTO teams (id, topscore_id, name) VALUES ('t1', '77', 'Fireflies')")
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO team_members (id, team_id, topscore_person_id, role) VALUES ('m-stale', 't1', '99', 'player')",
+      )
+      .run();
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (url === "https://ts.test/oauth") return jsonBody({ access_token: "x.e30.y" });
+      if (parsed.pathname === "/api/events") {
+        if (parsed.searchParams.get("page") === "1") {
+          return jsonBody({ result: [{ id: 10 }], count: 200 });
+        }
+        return jsonBody({ result: [], count: 200 });
+      }
+      if (parsed.pathname === "/api/registrations") {
+        return jsonBody({
+          result: [
+            {
+              person_id: 42,
+              team_id: 77,
+              role: "player",
+              Team: { id: 77, name: "Fireflies", division_name: "Open" },
+            },
+          ],
+          count: 1,
+        });
+      }
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleSyncTeamMembers(
+      req("sync-team-members", { serviceToken: "svc-secret", maxEvents: 1 }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      eventsScanned: 1,
+      membersRemoved: 0,
+      partial: true,
+    });
+    const members = await db
+      .prepare("SELECT id FROM team_members ORDER BY id")
+      .all<{ id: string }>();
+    expect(members.results.map((m) => m.id)).toContain("m-stale");
+  });
+
+  it("preserves managed roles during a complete scan and prunes only unmanaged stale rows", async () => {
+    const { db } = createTestD1();
+    const env = envWith(db);
+    await db
+      .prepare("INSERT INTO teams (id, topscore_id, name) VALUES ('t1', '77', 'Fireflies')")
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO team_members (id, team_id, topscore_person_id, role)
+         VALUES ('m-keep-role', 't1', '42', 'captain'), ('m-stale-role', 't1', '99', 'coach'), ('m-stale-player', 't1', '88', 'player')`,
+      )
+      .run();
+    mockFetch(async (url) => {
+      const parsed = new URL(url);
+      if (url === "https://ts.test/oauth") return jsonBody({ access_token: "x.e30.y" });
+      if (parsed.pathname === "/api/events") return jsonBody({ result: [{ id: 10 }], count: 1 });
+      if (parsed.pathname === "/api/registrations") {
+        return jsonBody({
+          result: [
+            {
+              person_id: 42,
+              team_id: 77,
+              role: "player",
+              Team: { id: 77, name: "Fireflies", division_name: "Open" },
+            },
+          ],
+          count: 1,
+        });
+      }
+      return jsonBody({ result: [] });
+    });
+
+    const res = await handleSyncTeamMembers(
+      req("sync-team-members", { serviceToken: "svc-secret", maxEvents: 1 }),
+      env,
+      testContext(),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      membersRemoved: 1,
+      partial: false,
+    });
+    const members = await db
+      .prepare("SELECT id, role FROM team_members ORDER BY id")
+      .all<{ id: string; role: string }>();
+    expect(members.results).toEqual([
+      { id: "m-keep-role", role: "captain" },
+      { id: "m-stale-role", role: "coach" },
     ]);
   });
 
